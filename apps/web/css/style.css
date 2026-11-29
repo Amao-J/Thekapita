@@ -424,6 +424,16 @@ input:focus-visible,
   fill: var(--black);
 }
 
+.wallet-btn {
+  color: var(--black);
+  text-decoration: none;
+}
+
+.wallet-btn svg {
+  fill: none;
+  stroke: var(--black);
+}
+
 /* Notification Badge */
 .notif-badge {
   position: absolute;

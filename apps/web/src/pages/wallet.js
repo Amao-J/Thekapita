@@ -57,10 +57,107 @@ function renderWalletLimits() {
   if (paymentBalance) paymentBalance.textContent = getBalanceDisplay();
 }
 
+const naira = (n) => `₦${Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const CHANNEL_STYLE = {
+  orders: ['eats', 'fastfood'], bills: ['bills', 'receipt_long'], rides: ['ride', 'directions_car'],
+  transfers: ['market', 'swap_horiz'], withdrawals: ['bills', 'account_balance'],
+};
+
+function setText(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+function renderAnalytics(data) {
+  const inflow = Number(data.current_month_inflow) || 0;
+  const outflow = Number(data.current_month_outflow) || 0;
+  setText('walletAnalyticsInflow', naira(inflow));
+  setText('walletAnalyticsOutflow', naira(outflow));
+  setText('walletAnalyticsNet', `${inflow - outflow < 0 ? '-' : ''}${naira(Math.abs(inflow - outflow))}`);
+  setText('overviewWalletInflow', naira(inflow));
+  setText('overviewWalletOutflow', naira(outflow));
+
+  const total = inflow + outflow;
+  const inPct = total > 0 ? (inflow / total) * 100 : 50;
+  const barIn = document.getElementById('overviewBarIn');
+  const barOut = document.getElementById('overviewBarOut');
+  if (barIn) barIn.style.width = `${inPct}%`;
+  if (barOut) barOut.style.width = `${100 - inPct}%`;
+
+  const chart = document.getElementById('walletAnalyticsChart');
+  if (chart) {
+    const months = data.months || [];
+    const peak = Math.max(1, ...months.flatMap((m) => [Number(m.inflow) || 0, Number(m.outflow) || 0]));
+    const bar = (cls, value, label) => {
+      const el = document.createElement('div');
+      el.className = `bar ${cls}`;
+      el.style.height = `${Math.max(((Number(value) || 0) / peak) * 100, Number(value) > 0 ? 2 : 0)}%`;
+      el.title = `${label}: ${naira(value)}`;
+      return el;
+    };
+    chart.replaceChildren(...months.map((m, index) => {
+      const group = document.createElement('div');
+      group.className = `bar-group${index === months.length - 1 ? ' active' : ''}`;
+      const wrap = document.createElement('div');
+      wrap.className = 'bar-wrapper';
+      wrap.append(bar('inflow', m.inflow, 'Inflow'), bar('outflow', m.outflow, 'Outflow'));
+      const label = document.createElement('span');
+      label.className = 'bar-label';
+      const [year, month] = m.month.split('-').map(Number);
+      label.textContent = new Date(year, month - 1, 1).toLocaleString('en-US', { month: 'short' });
+      group.append(wrap, label);
+      return group;
+    }));
+  }
+
+  const grid = document.getElementById('walletAnalyticsChannels');
+  if (grid) {
+    const channels = data.channels || [];
+    const spend = channels.reduce((sum, c) => sum + Number(c.amount), 0);
+    if (!channels.length) {
+      const empty = document.createElement('p');
+      empty.className = 'tab-subtitle';
+      empty.textContent = 'No spending yet this month.';
+      grid.replaceChildren(empty);
+    } else {
+      grid.replaceChildren(...channels.map((c) => {
+        const [cls, icon] = CHANNEL_STYLE[c.key] || ['bills', 'payments'];
+        const card = document.createElement('div');
+        card.className = 'channel-card';
+        const info = document.createElement('div');
+        info.className = 'channel-info';
+        const iconBox = document.createElement('div');
+        iconBox.className = `channel-icon ${cls}`;
+        const glyph = document.createElement('span');
+        glyph.className = 'material-symbols-outlined';
+        glyph.setAttribute('aria-hidden', 'true');
+        glyph.textContent = icon;
+        iconBox.append(glyph);
+        const text = document.createElement('div');
+        const name = document.createElement('strong');
+        name.textContent = c.label;
+        const share = document.createElement('p');
+        share.textContent = `${Math.round((Number(c.amount) / spend) * 100)}% of this month's spend`;
+        text.append(name, share);
+        info.append(iconBox, text);
+        const amount = document.createElement('span');
+        amount.className = 'channel-amount';
+        amount.textContent = naira(c.amount);
+        card.append(info, amount);
+        return card;
+      }));
+    }
+  }
+}
+
 async function hydrateWalletAnalytics() {
-  for (const id of ['walletAnalyticsInflow', 'walletAnalyticsOutflow', 'walletAnalyticsNet', 'overviewWalletInflow', 'overviewWalletOutflow']) {
-    const element = document.getElementById(id);
-    if (element) element.textContent = 'Loading';
+  try {
+    renderAnalytics(await loadWalletAnalytics());
+  } catch (err) {
+    console.error('Could not load wallet analytics:', err);
+    for (const id of ['walletAnalyticsInflow', 'walletAnalyticsOutflow', 'walletAnalyticsNet', 'overviewWalletInflow', 'overviewWalletOutflow']) {
+      setText(id, 'Unavailable');
+    }
   }
 }
 
@@ -311,7 +408,7 @@ function openWalletModal(actionType, recipientId = '') {
     title.textContent = 'Withdraw Funds';
     subtitle.textContent = 'Send money to your own bank account (1.5% fee + bank transfer fee)';
     content.replaceChildren();
-    renderWithdrawFlow(content, { onChange: () => { hydrateBalance(); hydrateTransactions(); } });
+    renderWithdrawFlow(content, { onChange: () => { hydrateBalance(); hydrateTransactions(); hydrateWalletAnalytics(); }, onClose: closeWalletModal });
   } else if (actionType === 'scan') {
     title.textContent = 'Scan & Pay QR';
     subtitle.textContent = 'Scan a Kapita ID to start a transfer';
@@ -681,8 +778,16 @@ function copyMyKapitaId() {
   alert('ID Copied!');
 }
 
-function openBillPay() {
-  if (window.showToast) window.showToast('Bill payments are unavailable until a biller provider is connected.', 'info');
+// Quick utilities hand over to the live Bills page, which opens the matching payment form.
+const BILL_KINDS = { 'Airtime & Data': 'airtime', Electricity: 'utilities', 'Cable TV': 'cable', Internet: 'internet' };
+
+function openBillPay(label) {
+  const kind = BILL_KINDS[label];
+  if (kind) {
+    window.location.assign(`bills.html?pay=${kind}`);
+    return;
+  }
+  if (window.showToast) window.showToast(`${label} payments are not available yet.`, 'info');
 }
 
 function initRecipientsEngine() {
@@ -859,6 +964,7 @@ async function recoverPendingTopups() {
 
 document.addEventListener('DOMContentLoaded', () => {
   handleFundingReturn().then(recoverPendingTopups);
+  hydrateWalletAnalytics();
   hydrateBalance();
   hydrateTransactions();
   initRecipientsEngine();

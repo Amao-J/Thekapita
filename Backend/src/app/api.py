@@ -331,10 +331,32 @@ def get_wallet_analytics(request):
         for month in month_starts
     ]
     current = totals.get(current_month, {})
+
+    # Where this month's money went. Refund entries are netted off their channel.
+    month_start = timezone.make_aware(datetime.combine(current_month, time.min))
+    by_kind = {
+        row["kind"]: row["total"] or Decimal("0.00")
+        for row in request.auth.wallet.entries.filter(created_at__gte=month_start).values("kind").annotate(total=Sum("amount"))
+    }
+    K = LedgerEntry.Kind
+    groups = [
+        ("orders", "Eats & Marketplace", (K.ESCROW_HOLD, K.ESCROW_REFUND)),
+        ("bills", "Bills & Utility", (K.BILL_PAYMENT, K.BILL_REFUND)),
+        ("rides", "Rides", (K.RIDE_CHARGE, K.RIDE_REFUND)),
+        ("transfers", "Transfers sent", (K.TRANSFER_OUT,)),
+        ("withdrawals", "Withdrawals", (K.WITHDRAWAL, K.WITHDRAWAL_REFUND)),
+    ]
+    channels = []
+    for key, label, kinds in groups:
+        spent = -sum((by_kind.get(k, Decimal("0.00")) for k in kinds), Decimal("0.00"))
+        if spent > 0:
+            channels.append({"key": key, "label": label, "amount": spent.quantize(Decimal("0.01"))})
+    channels.sort(key=lambda c: c["amount"], reverse=True)
     return {
         "months": months,
         "current_month_inflow": current.get("inflow") or Decimal("0.00"),
         "current_month_outflow": current.get("outflow") or Decimal("0.00"),
+        "channels": channels,
     }
 
 

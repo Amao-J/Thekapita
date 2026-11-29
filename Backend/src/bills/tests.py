@@ -464,6 +464,21 @@ class WithdrawalTests(TestCase):
         self.assertEqual(q["account_name"], "LOVELACE ADA AUGUSTA")
         self.assertEqual(self.balance(), Decimal("100000"))    # a quote never moves money
 
+    def test_resolve_returns_the_account_name_without_an_amount(self):
+        r = self.client.post("/api/withdrawals/resolve", {"bank_code": "058", "account_number": "0123456789"},
+                             content_type="application/json", **self.h)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json(), {"bank_name": "GTBank", "account_number": "0123456789", "account_name": "LOVELACE ADA AUGUSTA"})
+        self.m_fee.assert_not_called()
+
+    def test_resolve_applies_the_own_name_rule_and_validates_input(self):
+        post = lambda **b: self.client.post("/api/withdrawals/resolve", {"bank_code": "058", "account_number": "0123456789", **b},
+                                            content_type="application/json", **self.h)
+        self.m_resolve.return_value = {"account_name": "JOHN SMITH"}
+        self.assertEqual(post().status_code, 422)
+        self.assertEqual(post(account_number="12").status_code, 400)
+        self.assertEqual(post(bank_code="999").status_code, 400)
+
     def test_platform_fee_rounds_half_up_to_the_kobo(self):
         r = self.quote(amount="101.50")      # 1.5% = 1.5225
         self.assertEqual(r.json()["platform_fee"], 1.52)
@@ -603,6 +618,19 @@ class WithdrawalTests(TestCase):
         r = self.client.get("/api/withdrawals/history", **bearer(other))
         self.assertEqual(r.json(), [])
         self.assertEqual(len(self.client.get("/api/withdrawals/history", **self.h).json()), 1)
+
+    def test_analytics_breaks_spend_down_by_channel_and_nets_refunds(self):
+        ledger.charge_bill(self.user, Decimal("500"), "B1")
+        ledger.charge_bill(self.user, Decimal("300"), "B2")
+        ledger.refund_bill(self.user, Decimal("300"), "B2")
+        self.withdraw()
+        r = self.client.get("/api/wallet/analytics", **self.h)
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertEqual([(c["key"], Decimal(c["amount"])) for c in body["channels"]],
+                         [("withdrawals", Decimal("10176.88")), ("bills", Decimal("500.00"))])
+        self.assertEqual(len(body["months"]), 6)
+        self.assertEqual(Decimal(body["current_month_inflow"]), Decimal("100300"))   # seed + bill refund
 
     def test_banks_endpoint(self):
         r = self.client.get("/api/withdrawals/banks", **self.h)

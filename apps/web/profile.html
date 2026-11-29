@@ -123,6 +123,7 @@
 
             <div class="wallet-actions" aria-label="Quick Wallet Actions">
               <button type="button" class="action-btn" id="topupBtn" onclick="openTopupModal()"><span class="material-symbols-outlined btn-ic" aria-hidden="true">add</span> Top up</button>
+              <button type="button" class="action-btn" id="withdrawBtn" onclick="openWithdrawModal()"><span class="material-symbols-outlined btn-ic" aria-hidden="true">account_balance</span> Withdraw</button>
               <a class="action-btn" href="wallet.html"><span class="material-symbols-outlined btn-ic" aria-hidden="true">north_east</span> Send</a>
               <a class="action-btn" href="wallet.html"><span class="material-symbols-outlined btn-ic" aria-hidden="true">history</span> Wallet</a>
             </div>
@@ -554,6 +555,17 @@
           <button type="submit" class="btn-primary" id="topupSubmit">Continue to pay</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="withdrawModal" tabindex="-1" aria-hidden="true" onclick="closeWithdrawModal(event)">
+    <div class="edit-modal-card" role="dialog" aria-modal="true" aria-labelledby="withdrawModalTitle" onclick="event.stopPropagation()">
+      <button type="button" class="close-modal-btn" onclick="closeWithdrawModal()" aria-label="Close withdrawal">✕</button>
+      <div class="edit-modal-header">
+        <h2 id="withdrawModalTitle" class="modal-title-md">Withdraw to your bank</h2>
+        <p>Send money to your own bank account (1.5% fee + bank transfer fee).</p>
+      </div>
+      <div id="withdrawContent"></div>
     </div>
   </div>
 

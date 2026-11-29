@@ -131,10 +131,17 @@ class WalletMonthOut(Schema):
     outflow: Decimal
 
 
+class WalletChannelOut(Schema):
+    key: str
+    label: str
+    amount: Decimal   # net spend this month (refunds already taken off)
+
+
 class WalletAnalyticsOut(Schema):
     months: list[WalletMonthOut]
     current_month_inflow: Decimal
     current_month_outflow: Decimal
+    channels: list[WalletChannelOut] = []
 
 
 class FundWalletIn(Schema):

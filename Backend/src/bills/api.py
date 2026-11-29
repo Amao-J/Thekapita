@@ -258,6 +258,17 @@ class BankOut(Schema):
     name: str
 
 
+class ResolveIn(Schema):
+    bank_code: str
+    account_number: str
+
+
+class ResolveOut(Schema):
+    bank_name: str
+    account_number: str
+    account_name: str
+
+
 class WithdrawQuoteIn(Schema):
     bank_code: str
     account_number: str
@@ -313,6 +324,13 @@ def _wd_guard():
 def withdrawal_banks(request):
     _wd_guard()
     return _run(withdrawals.banks)
+
+
+@withdraw_router.post("/resolve", response=ResolveOut, auth=JWTAuth(), throttle=[user_throttle("withdraw_resolve", "120/h")])
+def withdrawal_resolve(request, payload: ResolveIn):
+    """Account holder's name, shown under the account number before an amount is entered."""
+    _wd_guard()
+    return _run(withdrawals.resolve_account, request.auth, payload.bank_code, payload.account_number)
 
 
 @withdraw_router.post("/quote", response=WithdrawQuoteOut, auth=JWTAuth(), throttle=[user_throttle("withdraw_quote", "60/h")])

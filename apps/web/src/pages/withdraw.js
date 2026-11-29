@@ -13,7 +13,7 @@ const POLL_TRIES = 6;
 
 const toast = (message, type = 'info') => window.showToast?.(message, type);
 
-export async function renderWithdrawFlow(root, { onChange = () => {} } = {}) {
+export async function renderWithdrawFlow(root, { onChange = () => {}, onClose = () => window.closeWalletModal?.() } = {}) {
   let banks = [];
   let draft = { bank_code: '', account_number: '', amount: '' };
   let quote = null;
@@ -52,7 +52,41 @@ export async function renderWithdrawFlow(root, { onChange = () => {} } = {}) {
       id: 'wdAmount', class: 'form-control', type: 'number', min: String(MIN), max: String(MAX), step: '0.01',
       inputmode: 'decimal', placeholder: '0.00', required: true, value: draft.amount,
     });
-    const submit = h('button', { type: 'submit', class: 'btn-primary w-full', id: 'wdReviewBtn' }, 'Review withdrawal');
+    const submit = h('button', { type: 'submit', class: 'btn-primary w-full', id: 'wdReviewBtn', disabled: true }, 'Review withdrawal');
+    // The account holder's name appears under the number as soon as it is complete, before any amount is typed.
+    const holder = h('div', { id: 'wdAccountName', role: 'status', 'aria-live': 'polite', style: 'min-height:20px;margin-top:6px;font-size:14px;font-weight:600;' });
+    let lookup = 0;
+    const showHolder = (text, color) => {
+      holder.textContent = text;
+      holder.style.color = color;
+    };
+    async function resolveAccount() {
+      const number = account.value.trim();
+      const ticket = ++lookup;
+      submit.disabled = true;
+      if (!/^\d{10}$/.test(number)) {
+        showHolder('', '');
+        return;
+      }
+      if (!bank.value) {
+        showHolder('Choose your bank to verify this account.', '#64748b');
+        return;
+      }
+      showHolder('Checking account…', '#64748b');
+      try {
+        const found = await authorizedRequest(ENDPOINTS.withdrawals.resolve, {
+          method: 'POST', body: { bank_code: bank.value, account_number: number },
+        });
+        if (ticket !== lookup) return;       // a newer lookup superseded this one
+        showHolder(found.account_name, '#047857');
+        submit.disabled = false;
+      } catch (err) {
+        if (ticket !== lookup) return;
+        showHolder(err.message || 'Could not verify this account.', '#dc2626');
+      }
+    }
+    account.addEventListener('input', resolveAccount);
+    bank.addEventListener('change', resolveAccount);
 
     const form = h('form', {
       class: 'wallet-modal-form',
@@ -75,13 +109,13 @@ export async function renderWithdrawFlow(root, { onChange = () => {} } = {}) {
       },
     },
     h('div', { class: 'form-group' }, h('label', { for: 'wdBank' }, 'Bank'), bank),
-    h('div', { class: 'form-group' }, h('label', { for: 'wdAccount' }, 'Account number'), account),
+    h('div', { class: 'form-group' }, h('label', { for: 'wdAccount' }, 'Account number'), account, holder),
     h('div', { class: 'form-group' },
       h('label', { for: 'wdAmount' }, 'Amount to receive (₦)'), amount,
       h('small', { class: 'form-hint' }, `Between ${money(MIN)} and ${money(MAX)}. A ${FEE_RATE_LABEL} fee plus the bank transfer fee is added.`)),
-    h('p', { class: 'wallet-form-help' }, 'You can only withdraw to a bank account in your own name.'),
     submit);
     show(...(errorText ? [h('p', { role: 'alert', class: 'wallet-form-help' }, errorText)] : []), form);
+    if (draft.account_number) resolveAccount();    // returning from the review step: show the name again
   }
 
   function row(label, value, strong = false) {
@@ -140,7 +174,7 @@ export async function renderWithdrawFlow(root, { onChange = () => {} } = {}) {
     show(
       h('div', { class: 'text-center', role: 'status' }, h('h4', {}, heading), h('p', {}, text),
         h('p', { class: 'wallet-form-help' }, `Reference ${w.reference}`)),
-      h('button', { type: 'button', class: 'btn-secondary w-full', onclick: () => window.closeWalletModal?.() }, 'Done'));
+      h('button', { type: 'button', class: 'btn-secondary w-full', onclick: () => onClose() }, 'Done'));
     if (!done && !failed) pollUntilSettled(w.reference);
   }
 

@@ -13,6 +13,9 @@ document.addEventListener('DOMContentLoaded', () => {
   initNetworkListeners();
   fetchLiveWalletBalance();
   fetchLivePaymentHistory();
+  // Arrive from the wallet's Quick Utilities with ?pay=airtime|utilities|cable|internet.
+  const pay = new URLSearchParams(window.location.search).get('pay');
+  if (pay && LIVE_KINDS.has(pay)) openBillModal(pay);
 });
 
 /* 1. Network & Offline Listeners */

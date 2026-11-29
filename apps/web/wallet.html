@@ -236,8 +236,8 @@
 
             <div class="spending-breakdown">
               <div class="spending-bar-wrapper" role="img" aria-label="Monthly wallet inflow and outflow">
-                <div class="spending-segment eats" style="width: 50%;" title="Money in"></div>
-                <div class="spending-segment ride" style="width: 50%;" title="Money out"></div>
+                <div class="spending-segment eats" id="overviewBarIn" style="width: 50%;" title="Money in"></div>
+                <div class="spending-segment ride" id="overviewBarOut" style="width: 50%;" title="Money out"></div>
               </div>
 
               <div class="insight-legend">
@@ -504,112 +504,12 @@
             </div>
           </div>
 
-          <div class="bar-chart-container" id="walletAnalyticsChart" role="img" aria-label="Six month wallet inflow and outflow">
-            <div class="bar-group">
-              <div class="bar-wrapper">
-                <div class="bar inflow" style="height: 60%;" title="Inflow: ₦300,000"></div>
-                <div class="bar outflow" style="height: 40%;" title="Outflow: ₦140,000"></div>
-              </div>
-              <span class="bar-label">Mar</span>
-            </div>
-
-            <div class="bar-group">
-              <div class="bar-wrapper">
-                <div class="bar inflow" style="height: 75%;" title="Inflow: ₦380,000"></div>
-                <div class="bar outflow" style="height: 45%;" title="Outflow: ₦160,000"></div>
-              </div>
-              <span class="bar-label">Apr</span>
-            </div>
-
-            <div class="bar-group">
-              <div class="bar-wrapper">
-                <div class="bar inflow" style="height: 65%;" title="Inflow: ₦320,000"></div>
-                <div class="bar outflow" style="height: 35%;" title="Outflow: ₦120,000"></div>
-              </div>
-              <span class="bar-label">May</span>
-            </div>
-
-            <div class="bar-group">
-              <div class="bar-wrapper">
-                <div class="bar inflow" style="height: 85%;" title="Inflow: ₦420,000"></div>
-                <div class="bar outflow" style="height: 50%;" title="Outflow: ₦190,000"></div>
-              </div>
-              <span class="bar-label">Jun</span>
-            </div>
-
-            <div class="bar-group">
-              <div class="bar-wrapper">
-                <div class="bar inflow" style="height: 80%;" title="Inflow: ₦400,000"></div>
-                <div class="bar outflow" style="height: 55%;" title="Outflow: ₦210,000"></div>
-              </div>
-              <span class="bar-label">Jul</span>
-            </div>
-
-            <div class="bar-group active">
-              <div class="bar-wrapper">
-                <div class="bar inflow" style="height: 95%;" title="Inflow: ₦475,000"></div>
-                <div class="bar outflow" style="height: 48%;" title="Outflow: ₦185,400"></div>
-              </div>
-              <span class="bar-label">Aug</span>
-            </div>
-          </div>
+          <div class="bar-chart-container" id="walletAnalyticsChart" role="img" aria-label="Six month wallet inflow and outflow"></div>
         </div>
 
         <div class="service-analytics-section">
-          <h3>Top Ecosystem Channels</h3>
-          <div class="channel-distribution-grid">
-            <div class="channel-card">
-              <div class="channel-info">
-                <div class="channel-icon eats">
-                  <span class="material-symbols-outlined" aria-hidden="true">fastfood</span>
-                </div>
-                <div>
-                  <strong>theKapita Eats</strong>
-                  <p>28% of monthly spend</p>
-                </div>
-              </div>
-              <span class="channel-amount">₦52,000.00</span>
-            </div>
-
-            <div class="channel-card">
-              <div class="channel-info">
-                <div class="channel-icon bills">
-                  <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
-                </div>
-                <div>
-                  <strong>Bills &amp; Utility</strong>
-                  <p>24% of monthly spend</p>
-                </div>
-              </div>
-              <span class="channel-amount">₦45,000.00</span>
-            </div>
-
-            <div class="channel-card">
-              <div class="channel-info">
-                <div class="channel-icon ride">
-                  <span class="material-symbols-outlined" aria-hidden="true">directions_car</span>
-                </div>
-                <div>
-                  <strong>theKapita Ride</strong>
-                  <p>21% of monthly spend</p>
-                </div>
-              </div>
-              <span class="channel-amount">₦38,500.00</span>
-            </div>
-
-            <div class="channel-card">
-              <div class="channel-info">
-                <div class="channel-icon market">
-                  <span class="material-symbols-outlined" aria-hidden="true">shopping_bag</span>
-                </div>
-                <div>
-                  <strong>Marketplace</strong>
-                  <p>17% of monthly spend</p>
-                </div>
-              </div>
-              <span class="channel-amount">₦31,900.00</span>
-            </div>
-          </div>
+          <h3>Where your money went this month</h3>
+          <div class="channel-distribution-grid" id="walletAnalyticsChannels"><p class="tab-subtitle">Loading…</p></div>
         </div>
 
         <div class="analytics-footer-action">

@@ -9,6 +9,7 @@ import { refreshBalance, getBalanceDisplay, loadTransactions } from '../state/le
 import { authorizedRequest } from '../state/session.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { h } from '../ui/dom.js';
+import { renderWithdrawFlow } from './withdraw.js';
 import { startTopup, validateTopupAmount, topupLimitsHint, TOPUP_MIN, TOPUP_MAX } from '../ui/topup.js';
 import { renderKapitaQr } from '../ui/kapitaQr.js';
 import {
@@ -473,6 +474,27 @@ function closeTopupModal(event) {
   modal?.setAttribute('aria-hidden', 'true');
 }
 
+function openWithdrawModal() {
+  const modal = document.getElementById('withdrawModal');
+  const content = document.getElementById('withdrawContent');
+  if (!modal || !content) return;
+  content.replaceChildren();
+  modal.classList.add('active');
+  modal.setAttribute('aria-hidden', 'false');
+  renderWithdrawFlow(content, {
+    onChange: () => { hydrateBalance(); hydrateLedger(); },
+    onClose: closeWithdrawModal,
+  });
+}
+
+function closeWithdrawModal(event) {
+  if (event && event.target !== event.currentTarget) return;
+  const modal = document.getElementById('withdrawModal');
+  modal?.classList.remove('active');
+  modal?.setAttribute('aria-hidden', 'true');
+  document.getElementById('withdrawContent')?.replaceChildren();
+}
+
 async function submitTopup(event) {
   event.preventDefault();
   const amount = parseFloat(document.getElementById('topupAmount').value);
@@ -525,3 +547,5 @@ window.signOut = signOut;
 window.openTopupModal = openTopupModal;
 window.closeTopupModal = closeTopupModal;
 window.submitTopup = submitTopup;
+window.openWithdrawModal = openWithdrawModal;
+window.closeWithdrawModal = closeWithdrawModal;

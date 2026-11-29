@@ -70,6 +70,34 @@ def _withdrawn_today(user):
     return total or Decimal("0")
 
 
+def _resolve(user, bank_code, account_number):
+    """Verify the destination with Flutterwave and apply the own-name rule. -> (bank dict, account name)."""
+    bank = next((b for b in banks() if b["code"] == bank_code), None)
+    if not bank:
+        raise BillError("Choose a bank from the list.")
+    try:
+        account_name = (flw.resolve_account(account_number, bank_code).get("account_name") or "").strip()
+    except FlutterwaveError as exc:
+        if exc.definitive:
+            raise BillError("We couldn't find that account. Check the number and bank.")
+        raise BillError("Could not verify the account right now. Try again shortly.", 502)
+    if not account_name:
+        raise BillError("We couldn't find that account. Check the number and bank.")
+    if settings.WITHDRAWAL_REQUIRE_NAME_MATCH and not _name_matches(user, account_name):
+        raise BillError("You can only withdraw to a bank account in your own name.", 422)
+    return bank, account_name
+
+
+def resolve_account(user, bank_code, account_number):
+    """Look up the account holder as soon as the number is typed, before any amount exists."""
+    bank_code = (bank_code or "").strip()
+    account_number = (account_number or "").strip()
+    if not re.fullmatch(r"\d{10}", account_number):
+        raise BillError("Account numbers have 10 digits.")
+    bank, name = _resolve(user, bank_code, account_number)
+    return {"bank_name": bank["name"], "account_number": account_number, "account_name": name}
+
+
 def _prepare(user, bank_code, account_number, amount):
     """Validate everything the server can check and return the figures. Never trusts client-supplied names or fees."""
     amount = _money(amount)
@@ -86,19 +114,7 @@ def _prepare(user, bank_code, account_number, amount):
     if _withdrawn_today(user) + amount > settings.WITHDRAWAL_DAILY_LIMIT:
         raise BillError("This would exceed your daily withdrawal limit.", 422)
 
-    bank = next((b for b in banks() if b["code"] == bank_code), None)
-    if not bank:
-        raise BillError("Choose a bank from the list.")
-    try:
-        account_name = (flw.resolve_account(account_number, bank_code).get("account_name") or "").strip()
-    except FlutterwaveError as exc:
-        if exc.definitive:
-            raise BillError("We couldn't find that account. Check the number and bank.")
-        raise BillError("Could not verify the account right now. Try again shortly.", 502)
-    if not account_name:
-        raise BillError("We couldn't find that account. Check the number and bank.")
-    if settings.WITHDRAWAL_REQUIRE_NAME_MATCH and not _name_matches(user, account_name):
-        raise BillError("You can only withdraw to a bank account in your own name.", 422)
+    bank, account_name = _resolve(user, bank_code, account_number)
 
     try:
         flw_fee = _money(flw.transfer_fee(amount), "fee")

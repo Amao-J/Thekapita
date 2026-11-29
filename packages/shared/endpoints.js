@@ -87,6 +87,8 @@ export const ENDPOINTS = Object.freeze({
   },
   withdrawals: {
     banks: '/withdrawals/banks',
+    resolve: '/withdrawals/resolve', // POST {bank_code, account_number} -> account holder name, shown as soon as the number is typed
+    resolve: '/withdrawals/resolve', // POST {bank_code, account_number} -> account holder name, shown as soon as the number is typed
     quote: '/withdrawals/quote', // POST {bank_code, account_number, amount} -> verified account name + fee breakdown
     create: '/withdrawals/new', // POST same body + expected_total, Idempotency-Key required
     history: '/withdrawals/history',
