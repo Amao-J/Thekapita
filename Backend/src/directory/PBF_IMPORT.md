@@ -159,3 +159,9 @@ file's licence on Commons, downloads a web-size copy, stores it in the bucket an
 - The apps show the credit ("Photo: <author>, CC BY-SA 4.0, via Wikimedia Commons") on the photo, as the licence requires.
 - Very few places are tagged (about 135 of 3,350 in the Abuja/Lagos snapshot, mostly landmarks, rarely restaurants).
 - Uploading a new photo (app or admin) replaces the Commons photo and its credit.
+
+## All photo sources in one run (`fetch_listing_photos`)
+
+`python manage.py fetch_listing_photos --dry-run --verbose`, then without `--dry-run`. It runs Wikimedia Commons first, then
+Google for the places still without a photo. Each photo is saved the moment it is found, so the website shows it on its next
+page load while the command is still running. If one source fails (e.g. Google billing), the other still runs.

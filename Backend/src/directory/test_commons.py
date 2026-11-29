@@ -132,3 +132,36 @@ class FetchCommonsCommand(TestCase):
             summary = self.run_it("--dry-run")
         self.assertIn("Would store 1 photo(s); 1 already had one", summary)
         put.assert_not_called()
+
+
+class FetchListingPhotos(TestCase):
+    def run_it(self, *args):
+        out = io.StringIO()
+        call_command("fetch_listing_photos", *args, stdout=out, stderr=io.StringIO())
+        return out.getvalue()
+
+    def test_runs_commons_then_google(self):
+        with patch("directory.management.commands.fetch_listing_photos.call_command") as run:
+            self.run_it("--dry-run", "--limit", "5", "--city", "Abuja")
+        self.assertEqual([c.args[0] for c in run.call_args_list], ["fetch_commons_photos", "fetch_google_photos"])
+        self.assertTrue(all(c.kwargs["dry_run"] for c in run.call_args_list))
+        self.assertEqual(run.call_args_list[1].kwargs["city"], "Abuja")
+        self.assertEqual(run.call_args_list[1].kwargs["limit"], 5)
+
+    def test_one_source_failing_does_not_stop_the_other(self):
+        from django.core.management.base import CommandError
+        calls = []
+
+        def fake(name, **kw):
+            calls.append(name)
+            if name == "fetch_commons_photos":
+                raise CommandError("snapshot missing")
+        with patch("directory.management.commands.fetch_listing_photos.call_command", side_effect=fake):
+            with self.assertRaises(CommandError):
+                self.run_it()
+        self.assertEqual(calls, ["fetch_commons_photos", "fetch_google_photos"])
+
+    def test_rejects_an_unknown_source(self):
+        from django.core.management.base import CommandError
+        with self.assertRaises(CommandError):
+            self.run_it("--sources", "bing")
