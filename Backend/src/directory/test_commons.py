@@ -25,6 +25,10 @@ def jpeg_bytes():
 
 
 class CommonsModule(TestCase):
+    def test_plain_metadata_handles_non_string_values(self):
+        self.assertEqual(commons._plain(1234.0), "1234.0")
+        self.assertEqual(commons._plain(None), "")
+
     def test_normalize_title(self):
         self.assertEqual(commons.normalize_title("File:A b.jpg"), "File:A b.jpg")
         self.assertEqual(commons.normalize_title("A b.jpg"), "File:A b.jpg")

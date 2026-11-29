@@ -45,6 +45,8 @@ def _json(base, **params):
 
 
 def _plain(html):
+    if not isinstance(html, str):
+        html = "" if html is None else str(html)
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", html or "")).strip()
 
 
