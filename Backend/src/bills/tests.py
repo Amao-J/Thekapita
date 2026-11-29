@@ -1,0 +1,350 @@
+import io
+import json
+import urllib.error
+from decimal import Decimal
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+
+from app import ledger
+from app.auth import issue_token_pair
+from app.models import LedgerEntry, Wallet, WalletFundingRequest
+
+from . import flutterwave as flw
+from .models import BillPayment
+
+User = get_user_model()
+FLW_ON = dict(FLW_SECRET_KEY="FLWSECK_TEST-x", FLW_SECRET_HASH="s3cret", FLW_BASE_URL="https://flw.test/v3")
+
+AIRTIME_ITEM = {"item_code": "AT099", "biller_code": "BIL099", "name": "MTN Airtime", "biller_name": "MTN", "amount": 0, "fee": 0}
+DATA_ITEM = {"item_code": "MD1", "biller_code": "BIL108", "name": "MTN 1.5GB", "biller_name": "MTN", "amount": 1000, "fee": 0}
+POWER_ITEM = {"item_code": "UB1", "biller_code": "BIL112", "name": "EKEDC PREPAID", "biller_name": "EKEDC", "amount": 0, "fee": 100}
+
+
+def bearer(user):
+    return {"HTTP_AUTHORIZATION": f"Bearer {issue_token_pair(user)['access_token']}"}
+
+
+@override_settings(**FLW_ON)
+class BillsTestBase(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user("u", "u@example.com", "pw-12345")
+        Wallet.objects.create(user=self.user)
+        ledger.credit(self.user, Decimal("10000"), "SEED-1")
+        self.h = bearer(self.user)
+        self.items = {"BIL099": [AIRTIME_ITEM], "BIL108": [DATA_ITEM], "BIL112": [POWER_ITEM]}
+        self._patches = [
+            mock.patch.object(flw, "bill_items", side_effect=lambda code: self.items[code]),
+            mock.patch.object(flw, "validate_customer", return_value={"response_code": "00", "name": "JOHN DOE", "address": "1 Rd"}),
+            mock.patch.object(flw, "create_bill_payment", return_value={"tx_ref": "CF-FLYAPI-1", "flw_ref": "BP1", "recharge_token": ""}),
+            mock.patch.object(flw, "bill_status", return_value={"status": "successful", "extra": None}),
+        ]
+        self.m_items, self.m_validate, self.m_create, self.m_status = [p.start() for p in self._patches]
+        self.addCleanup(lambda: [p.stop() for p in self._patches])
+
+    def balance(self):
+        return Wallet.objects.get(user=self.user).balance
+
+    def pay(self, key="k1", **over):
+        body = {"biller_code": "BIL099", "item_code": "AT099", "customer_id": "08031234567", "amount": 500, "category": "AIRTIME"}
+        body.update(over)
+        return self.client.post("/api/bills/pay", body, content_type="application/json", HTTP_IDEMPOTENCY_KEY=key, **self.h)
+
+    def entries(self, kind):
+        return LedgerEntry.objects.filter(wallet__user=self.user, kind=kind).count()
+
+
+class PayBillTests(BillsTestBase):
+    def test_requires_auth_and_idempotency_key(self):
+        self.assertEqual(self.client.post("/api/bills/pay", {}, content_type="application/json").status_code, 401)
+        r = self.client.post("/api/bills/pay", {"biller_code": "a", "item_code": "b", "customer_id": "c", "amount": 1},
+                             content_type="application/json", **self.h)
+        self.assertEqual(r.status_code, 400)
+
+    def test_airtime_success_debits_wallet_once(self):
+        r = self.pay()
+        self.assertEqual(r.status_code, 201, r.content)
+        body = r.json()
+        self.assertEqual((body["status"], body["amount"], body["total"]), ("successful", 500.0, 500.0))
+        self.assertEqual(self.balance(), Decimal("9500"))
+        self.assertEqual(self.m_validate.call_count, 0)   # airtime isn't validated
+        sent = self.m_create.call_args
+        self.assertEqual(sent.args, ("BIL099", "AT099"))
+        self.assertEqual(sent.kwargs["reference"], body["reference"])
+
+    def test_insufficient_balance_does_not_call_flutterwave(self):
+        r = self.pay(amount=20000)
+        self.assertEqual(r.status_code, 402)
+        self.assertEqual(BillPayment.objects.count(), 0)
+        self.m_create.assert_not_called()
+        self.assertEqual(self.balance(), Decimal("10000"))
+
+    def test_amount_must_match_fixed_plan(self):
+        r = self.pay(biller_code="BIL108", item_code="MD1", amount=1, category="MOBILEDATA")
+        self.assertEqual(r.status_code, 400)
+        self.m_create.assert_not_called()
+        self.assertEqual(self.balance(), Decimal("10000"))
+        self.assertEqual(self.pay(key="k2", biller_code="BIL108", item_code="MD1", amount=1000, category="MOBILEDATA").status_code, 201)
+
+    def test_unknown_item_and_bad_amounts_rejected(self):
+        self.assertEqual(self.pay(item_code="NOPE").status_code, 400)
+        self.assertEqual(self.pay(key="a", amount=0).status_code, 400)
+        self.assertEqual(self.pay(key="b", amount=-5).status_code, 400)
+        self.assertEqual(self.pay(key="c", amount=999999999).status_code, 400)
+        self.assertEqual(self.pay(key="d", amount="12.345").status_code, 400)
+        self.assertEqual(self.balance(), Decimal("10000"))
+
+    def test_definitive_failure_refunds(self):
+        self.m_create.side_effect = flw.FlutterwaveError("Invalid customer", definitive=True)
+        r = self.pay()
+        self.assertEqual(r.status_code, 400)
+        p = BillPayment.objects.get()
+        self.assertEqual(p.status, BillPayment.Status.FAILED)
+        self.assertEqual(self.balance(), Decimal("10000"))
+        self.assertEqual((self.entries("bill_payment"), self.entries("bill_refund")), (1, 1))
+
+    def test_unknown_outcome_holds_money_then_settles(self):
+        self.m_create.side_effect = flw.FlutterwaveError("timeout", definitive=False)
+        self.m_status.side_effect = flw.FlutterwaveError("down", definitive=False)
+        r = self.pay()
+        self.assertEqual((r.status_code, r.json()["status"]), (201, "pending"))
+        self.assertEqual(self.balance(), Decimal("9500"))         # held, NOT refunded
+        ref = r.json()["reference"]
+        # provider later says it succeeded
+        self.m_status.side_effect = None
+        self.m_status.return_value = {"status": "successful", "extra": "1234-5678-9012"}
+        got = self.client.get(f"/api/bills/{ref}", **self.h).json()
+        self.assertEqual((got["status"], got["token"]), ("successful", "1234-5678-9012"))
+        self.assertEqual(self.balance(), Decimal("9500"))
+
+    def test_unknown_outcome_that_failed_is_refunded_exactly_once(self):
+        self.m_create.side_effect = flw.FlutterwaveError("5xx", definitive=False)
+        self.m_status.return_value = {"status": "failed"}
+        ref = self.pay().json()["reference"]
+        for _ in range(3):
+            BillPayment.objects.filter(reference=ref).update(last_checked_at=None)
+            self.client.get(f"/api/bills/{ref}", **self.h)
+        self.assertEqual(self.balance(), Decimal("10000"))
+        self.assertEqual(self.entries("bill_refund"), 1)
+
+    def test_unrecognised_provider_state_stays_pending(self):
+        self.m_status.return_value = {"status": "processing"}
+        self.assertEqual(self.pay().json()["status"], "pending")
+        self.assertEqual(self.balance(), Decimal("9500"))
+
+    def test_idempotent_replay_charges_once(self):
+        first = self.pay(key="same").json()
+        again = self.pay(key="same")
+        self.assertEqual(again.json()["reference"], first["reference"])
+        self.assertEqual(self.balance(), Decimal("9500"))
+        self.assertEqual(self.m_create.call_count, 1)
+        self.assertEqual(self.pay(key="same", amount=900).status_code, 409)
+
+    def test_electricity_validates_customer_and_charges_fee(self):
+        self.m_status.return_value = {"status": "successful", "extra": "TOKEN-1"}
+        r = self.pay(biller_code="BIL112", item_code="UB1", customer_id="45076454185", amount=2000, category="UTILITYBILLS")
+        body = r.json()
+        self.assertEqual((r.status_code, body["total"], body["token"], body["customer_name"]), (201, 2100.0, "TOKEN-1", "JOHN DOE"))
+        self.assertEqual(self.balance(), Decimal("7900"))
+
+    def test_failed_validation_blocks_payment(self):
+        self.m_validate.side_effect = flw.FlutterwaveError("Meter not found", definitive=True)
+        r = self.pay(biller_code="BIL112", item_code="UB1", customer_id="0000", amount=2000, category="UTILITYBILLS")
+        self.assertEqual(r.status_code, 400)
+        self.m_create.assert_not_called()
+        self.assertEqual(self.balance(), Decimal("10000"))
+
+    def test_history_is_private_to_the_owner(self):
+        self.pay()
+        other = User.objects.create_user("o", "o@example.com", "pw-12345")
+        Wallet.objects.create(user=other)
+        self.assertEqual(len(self.client.get("/api/bills/history", **self.h).json()), 1)
+        self.assertEqual(self.client.get("/api/bills/history", **bearer(other)).json(), [])
+        ref = BillPayment.objects.get().reference
+        self.assertEqual(self.client.get(f"/api/bills/{ref}", **bearer(other)).status_code, 404)
+
+    @override_settings(FLW_SECRET_KEY="")
+    def test_unconfigured_server_says_unavailable(self):
+        self.assertEqual(self.pay().status_code, 503)
+
+
+class CatalogueTests(BillsTestBase):
+    def test_billers_deduped_and_items_normalised(self):
+        with mock.patch.object(flw, "billers", return_value=[
+            {"biller_code": "BIL099", "biller_name": "MTN"}, {"biller_code": "BIL099", "biller_name": "MTN"},
+            {"biller_code": "BIL100", "name": "AIRTEL"}]):
+            r = self.client.get("/api/bills/categories/airtime/billers", **self.h).json()
+        self.assertEqual([b["biller_code"] for b in r], ["BIL099", "BIL100"])
+        items = self.client.get("/api/bills/billers/BIL108/items", **self.h).json()
+        self.assertEqual((items[0]["item_code"], items[0]["amount"], items[0]["label_name"]), ("MD1", 1000.0, "Customer ID"))
+
+    def test_validate_endpoint(self):
+        r = self.client.post("/api/bills/validate", {"biller_code": "BIL112", "item_code": "UB1", "customer_id": "123"},
+                             content_type="application/json", **self.h)
+        self.assertEqual(r.json(), {"valid": True, "name": "JOHN DOE", "address": "1 Rd"})
+
+
+@override_settings(**FLW_ON)
+class FundingTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user("f", "f@example.com", "pw-12345")
+        Wallet.objects.create(user=self.user)
+        self.h = bearer(self.user)
+
+    def fund(self, key="fk1", amount=5000):
+        return self.client.post("/api/wallet/fund", {"amount": amount, "channel": "card"},
+                                content_type="application/json", HTTP_IDEMPOTENCY_KEY=key, **self.h)
+
+    def balance(self):
+        return Wallet.objects.get(user=self.user).balance
+
+    def test_fund_returns_checkout_link(self):
+        with mock.patch.object(flw, "create_checkout", return_value={"link": "https://checkout.flutterwave.com/v3/hosted/pay/abc"}) as m:
+            r = self.fund()
+        self.assertEqual(r.status_code, 202, r.content)
+        self.assertEqual(r.json()["payment_link"], "https://checkout.flutterwave.com/v3/hosted/pay/abc")
+        self.assertEqual(m.call_args.kwargs["tx_ref"], r.json()["reference"])
+        self.assertEqual(self.balance(), 0)    # nothing credited until verified
+
+    @override_settings(FLW_SECRET_KEY="")
+    def test_fund_without_flutterwave_keeps_old_behaviour(self):
+        r = self.fund()
+        self.assertEqual(r.status_code, 202)
+        self.assertNotIn("payment_link", r.json())
+
+    def test_checkout_failure_marks_request_failed(self):
+        with mock.patch.object(flw, "create_checkout", side_effect=flw.FlutterwaveError("x", definitive=False)):
+            self.assertEqual(self.fund().status_code, 502)
+        self.assertEqual(WalletFundingRequest.objects.get().status, "failed")
+
+    def _pending(self, amount="5000", key="fk1"):
+        with mock.patch.object(flw, "create_checkout", return_value={"link": "https://x"}):
+            return self.fund(key=key, amount=amount).json()["reference"]
+
+    def tx(self, ref, **over):
+        base = {"id": 777, "tx_ref": ref, "status": "successful", "amount": 5000, "currency": "NGN"}
+        base.update(over)
+        return base
+
+    def test_verify_credits_once(self):
+        ref = self._pending()
+        with mock.patch.object(flw, "verify_transaction", return_value=self.tx(ref)):
+            for _ in range(3):
+                r = self.client.get(f"/api/payments/flutterwave/verify?tx_ref={ref}&transaction_id=777", **self.h)
+                self.assertEqual(r.json()["status"], "confirmed")
+        self.assertEqual(self.balance(), Decimal("5000"))
+        self.assertEqual(LedgerEntry.objects.filter(kind="funding").count(), 1)
+
+    def test_verify_rejects_underpayment_wrong_currency_wrong_ref_and_failed(self):
+        for i, over in enumerate(({"amount": 100}, {"currency": "USD"}, {"tx_ref": "OTHER"}, {"status": "failed"})):
+            ref = self._pending(key=f"case{i}")
+            with mock.patch.object(flw, "verify_transaction", return_value=self.tx(ref, **over)):
+                r = self.client.get(f"/api/payments/flutterwave/verify?tx_ref={ref}&transaction_id=9", **self.h)
+            self.assertEqual(r.json()["status"], "failed", over)
+        self.assertEqual(self.balance(), 0)
+
+    def test_pending_transaction_is_not_credited(self):
+        ref = self._pending()
+        with mock.patch.object(flw, "verify_transaction", return_value=self.tx(ref, status="pending")):
+            r = self.client.get(f"/api/payments/flutterwave/verify?tx_ref={ref}&transaction_id=9", **self.h)
+        self.assertEqual((r.json()["status"], self.balance()), ("pending", 0))
+
+    def test_cannot_confirm_someone_elses_funding(self):
+        ref = self._pending()
+        other = User.objects.create_user("x", "x@example.com", "pw-12345")
+        Wallet.objects.create(user=other)
+        with mock.patch.object(flw, "verify_transaction", return_value=self.tx(ref)) as m:
+            r = self.client.get(f"/api/payments/flutterwave/verify?tx_ref={ref}&transaction_id=9", **bearer(other))
+        self.assertEqual(r.json()["status"], "unknown")
+        m.assert_not_called()
+
+    def hook(self, payload, hash_="s3cret"):
+        headers = {"HTTP_VERIF_HASH": hash_} if hash_ is not None else {}
+        return self.client.post("/api/payments/flutterwave/webhook", json.dumps(payload), content_type="application/json", **headers)
+
+    def test_webhook_rejects_missing_or_wrong_hash(self):
+        ref = self._pending()
+        ev = {"event": "charge.completed", "data": {"id": 777, "tx_ref": ref, "status": "successful"}}
+        with mock.patch.object(flw, "verify_transaction", return_value=self.tx(ref)) as m:
+            self.assertEqual(self.hook(ev, hash_=None).status_code, 401)
+            self.assertEqual(self.hook(ev, hash_="nope").status_code, 401)
+        m.assert_not_called()
+        self.assertEqual(self.balance(), 0)
+
+    @override_settings(FLW_SECRET_HASH="")
+    def test_webhook_refuses_everything_when_no_secret_hash_configured(self):
+        self.assertEqual(self.hook({"event": "charge.completed", "data": {}}, hash_="").status_code, 401)
+
+    def test_webhook_credits_after_verification_and_is_replay_safe(self):
+        ref = self._pending()
+        ev = {"event": "charge.completed", "data": {"id": 777, "tx_ref": ref, "status": "successful", "amount": 999999}}
+        with mock.patch.object(flw, "verify_transaction", return_value=self.tx(ref)):
+            self.assertEqual(self.hook(ev).status_code, 200)
+            self.assertEqual(self.hook(ev).status_code, 200)
+        self.assertEqual(self.balance(), Decimal("5000"))   # the verified amount, not the payload's claim
+
+    def test_webhook_asks_flutterwave_to_retry_when_verification_unavailable(self):
+        ref = self._pending()
+        with mock.patch.object(flw, "verify_transaction", side_effect=flw.FlutterwaveError("down")):
+            r = self.hook({"event": "charge.completed", "data": {"id": 1, "tx_ref": ref}})
+        self.assertEqual(r.status_code, 503)
+
+class BillWebhookTests(BillsTestBase):
+    def hook(self, payload, hash_="s3cret"):
+        return self.client.post("/api/payments/flutterwave/webhook", json.dumps(payload),
+                                content_type="application/json", HTTP_VERIF_HASH=hash_)
+
+    def test_webhook_settles_a_pending_bill(self):
+        self.m_create.side_effect = flw.FlutterwaveError("timeout")
+        self.m_status.side_effect = flw.FlutterwaveError("down")
+        self.pay(key="w1")
+        bill = BillPayment.objects.get()
+        self.assertEqual(bill.status, "pending")
+        self.m_status.side_effect = None
+        self.m_status.return_value = {"status": "successful"}
+        self.assertEqual(self.hook({"event": "bill.completed", "data": {"tx_ref": bill.reference}}).status_code, 200)
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, "successful")
+
+    def test_webhook_ignores_unknown_references(self):
+        self.assertEqual(self.hook({"event": "x", "data": {"tx_ref": "NOPE"}}).status_code, 200)
+        self.m_status.assert_not_called()
+
+
+class ClientErrorClassificationTests(TestCase):
+    def call(self, side_effect=None, body=None):
+        cm = mock.MagicMock()
+        cm.__enter__.return_value.read.return_value = body or b"{}"
+        target = mock.patch("urllib.request.urlopen", side_effect=side_effect) if side_effect else mock.patch("urllib.request.urlopen", return_value=cm)
+        with override_settings(**FLW_ON), target:
+            return flw._call("GET", "/x")
+
+    def http_error(self, code, body=b'{"status":"error","message":"nope"}'):
+        return urllib.error.HTTPError("https://flw.test", code, "err", {}, io.BytesIO(body))
+
+    def test_4xx_is_definitive(self):
+        with self.assertRaises(flw.FlutterwaveError) as c:
+            self.call(side_effect=self.http_error(400))
+        self.assertTrue(c.exception.definitive)
+        self.assertEqual(str(c.exception), "nope")
+
+    def test_5xx_429_timeout_and_garbage_are_ambiguous(self):
+        for effect in (self.http_error(500), self.http_error(429), urllib.error.URLError("dns"), TimeoutError()):
+            with self.assertRaises(flw.FlutterwaveError) as c:
+                self.call(side_effect=effect)
+            self.assertFalse(c.exception.definitive, effect)
+        with self.assertRaises(flw.FlutterwaveError) as c:
+            self.call(body=b"<html>")
+        self.assertFalse(c.exception.definitive)
+
+    def test_status_error_in_200_body_is_definitive(self):
+        with self.assertRaises(flw.FlutterwaveError) as c:
+            self.call(body=b'{"status":"error","message":"Insufficient balance"}')
+        self.assertTrue(c.exception.definitive)
+
+    def test_success_returns_body(self):
+        self.assertEqual(self.call(body=b'{"status":"success","data":{"a":1}}')["data"], {"a": 1})

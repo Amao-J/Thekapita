@@ -106,6 +106,37 @@ def refund_ride(user, amount: Decimal, reference: str):
     return wallet.balance
 
 
+@transaction.atomic
+def charge_bill(user, amount: Decimal, reference: str):
+    """Debit the wallet for a bill purchase. Idempotent by reference."""
+    wallet = Wallet.objects.select_for_update().get(user=user)
+    entry = LedgerEntry.objects.filter(wallet=wallet, reference=reference, kind=LedgerEntry.Kind.BILL_PAYMENT).first()
+    if entry:
+        if entry.amount != -amount:
+            raise LedgerError("Bill reference already exists with a different amount.")
+        return wallet.balance
+    if wallet.balance < amount:
+        raise LedgerError("Insufficient wallet balance for this payment.")
+    LedgerEntry.objects.create(wallet=wallet, reference=reference, kind=LedgerEntry.Kind.BILL_PAYMENT, amount=-amount)
+    wallet.balance -= amount
+    wallet.save(update_fields=["balance"])
+    return wallet.balance
+
+
+@transaction.atomic
+def refund_bill(user, amount: Decimal, reference: str):
+    """Return the money for a bill that failed at the provider. Idempotent by reference."""
+    wallet = Wallet.objects.select_for_update().get(user=user)
+    entry, created = LedgerEntry.objects.get_or_create(
+        wallet=wallet, reference=reference, kind=LedgerEntry.Kind.BILL_REFUND, defaults={"amount": amount},
+    )
+    if not created:
+        return wallet.balance
+    wallet.balance += amount
+    wallet.save(update_fields=["balance"])
+    return wallet.balance
+
+
 # ---- Escrow (used by the marketplace) ---------------------------------------
 # Money a buyer pays at checkout moves to a system "escrow" wallet, then on to the
 # seller when the buyer confirms delivery, or back to the buyer if the order is

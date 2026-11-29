@@ -1,7 +1,7 @@
 /* ==========================================
    THEKAPITA PAY WALLET INTERACTION ENGINE
    ========================================== */
-import { refreshBalance, getBalance, getBalanceDisplay, fundWallet, sendMoney, loadTransactions, loadWalletAnalytics } from '../state/ledger.js';
+import { refreshBalance, getBalance, getBalanceDisplay, fundWallet, verifyFunding, sendMoney, loadTransactions, loadWalletAnalytics } from '../state/ledger.js';
 import { isAuthenticated, getCurrentUser, hydrateProfile, authorizedRequest } from '../state/session.js';
 import { formatCurrency } from '@thekapita/shared/currency';
 import { renderKapitaQr } from '../ui/kapitaQr.js';
@@ -420,7 +420,16 @@ async function executeFunding(event) {
   }
 
   try {
-    await fundWallet(amount, channelSelect?.value ?? 'bank_transfer');
+    const funding = await fundWallet(amount, channelSelect?.value ?? 'bank_transfer');
+
+    // Flutterwave is configured: hand the customer over to the hosted checkout. The wallet is credited only
+    // after the server verifies the payment (see handleFundingReturn), never from this redirect.
+    const checkoutUrl = safeCheckoutUrl(funding?.payment_link);
+    if (checkoutUrl) {
+      showToast('Redirecting you to secure checkout…', 'info');
+      window.location.assign(checkoutUrl);
+      return;
+    }
 
     if (window.showToast) window.showToast('Funding request recorded. Funds will appear after provider confirmation.', 'info');
     else alert('Funding request recorded. Funds will appear after provider confirmation.');
@@ -799,7 +808,43 @@ function updateCardholderName() {
 }
 
 // Inside your existing DOMContentLoaded or initialization function, make sure it triggers:
+/** Only ever follow https links on Flutterwave's own domain. */
+function safeCheckoutUrl(link) {
+  try {
+    const url = new URL(link);
+    return url.protocol === 'https:' && /(^|\.)flutterwave\.com$/.test(url.hostname) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Flutterwave redirects back with ?status=...&tx_ref=...&transaction_id=... Ask the server what really happened. */
+async function handleFundingReturn() {
+  const params = new URLSearchParams(window.location.search);
+  const txRef = params.get('tx_ref');
+  if (!txRef) return;
+  const flwStatus = params.get('status');
+  const transactionId = params.get('transaction_id');
+  window.history.replaceState({}, '', window.location.pathname); // never re-verify on refresh
+
+  if (flwStatus === 'cancelled') {
+    showToast('Payment cancelled. You have not been charged.', 'info');
+    return;
+  }
+  try {
+    const state = await verifyFunding(txRef, transactionId);
+    if (state === 'confirmed') showToast('Payment received. Your wallet has been funded.', 'success');
+    else if (state === 'pending') showToast('Your payment is still processing. Your balance will update shortly.', 'info', 6000);
+    else showToast('We could not confirm this payment. If you were charged, contact support with your reference.', 'error', 8000);
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : 'Could not confirm your payment yet.', 'error', 6000);
+  }
+  hydrateBalance();
+  hydrateTransactions();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  handleFundingReturn();
   hydrateBalance();
   hydrateTransactions();
   initRecipientsEngine();

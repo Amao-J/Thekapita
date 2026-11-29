@@ -76,6 +76,18 @@ export const ENDPOINTS = Object.freeze({
     mine: '/directory/mine',
     reports: '/directory/reports',
   },
+  bills: {
+    categories: '/bills/categories',
+    billers: (categoryCode) => `/bills/categories/${categoryCode}/billers`,
+    items: (billerCode) => `/bills/billers/${billerCode}/items`,
+    validate: '/bills/validate', // POST {biller_code, item_code, customer_id}
+    pay: '/bills/pay', // POST, Idempotency-Key required
+    history: '/bills/history',
+    payment: (reference) => `/bills/${reference}`, // polling settles pending payments
+  },
+  payments: {
+    verifyFunding: '/payments/flutterwave/verify', // GET ?tx_ref&transaction_id, on return from Flutterwave checkout
+  },
   haven: {
     properties: '/haven/properties', // GET (public, live only; ?intent&category&q&city&min_price&max_price&bedrooms) / POST (signed in)
     property: (id) => `/haven/properties/${id}`, // GET / PATCH / DELETE (owner)

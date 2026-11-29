@@ -22,3 +22,4 @@ Thekapita-Weekly-Progress-Report.docx
 *.patch
 !Backend/src/directory/PBF_IMPORT.md
 Thekapita-updated.zip
+*.zip

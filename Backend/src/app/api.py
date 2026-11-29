@@ -444,13 +444,11 @@ def fund_wallet(request, payload: FundWalletIn):
     _profile(request.auth)
 
     def do_fund():
-        # Real work goes here: create a virtual account charge / initiate
-        # the Paystack or Monnify collection, then credit the ledger only
-        # from a confirmed webhook — never directly from this request.
-        # This function must be the ONLY place that touches the ledger for
-        # this action, so retries can't double-credit.
+        # The wallet is credited ONLY by bills.funding.confirm_funding, after Flutterwave confirms the payment
+        # (webhook or the return-from-checkout verify call). This request just records intent and hands back
+        # the hosted checkout link, so retries can't double-credit.
         reference = f"FND-{uuid.uuid4().hex[:12].upper()}"
-        WalletFundingRequest.objects.get_or_create(
+        funding, _ = WalletFundingRequest.objects.get_or_create(
             wallet=request.auth.wallet,
             idempotency_key=idempotency_key,
             defaults={
@@ -459,8 +457,17 @@ def fund_wallet(request, payload: FundWalletIn):
                 "reference": reference,
             },
         )
-        return 202, {"status": "pending", "reference": reference,
-                     "message": "Funding request recorded; balance updates after provider confirmation."}
+        body = {"status": "pending", "reference": funding.reference,
+                "message": "Funding request recorded; balance updates after provider confirmation."}
+        from bills import flutterwave as flw, funding as flw_funding
+        if flw.configured():
+            try:
+                body["payment_link"] = flw_funding.start_checkout(request.auth, funding)
+            except flw.FlutterwaveError:
+                funding.status = WalletFundingRequest.Status.FAILED
+                funding.save(update_fields=["status"])
+                raise HttpError(502, "Could not start the payment. Please try again.")
+        return 202, body
 
     try:
         status_code, body = get_or_create_idempotent_response(
@@ -632,6 +639,7 @@ from marketplace.api import router as marketplace_router  # noqa: E402
 from food.api import router as food_router  # noqa: E402
 from directory.api import router as directory_router  # noqa: E402
 from haven.api import router as haven_router  # noqa: E402
+from bills.api import router as bills_router, flw_router  # noqa: E402
 from .driver_api import driver_router  # noqa: E402
 from .routing_api import routing_router  # noqa: E402
 
@@ -641,3 +649,5 @@ api.add_router("/routing/", routing_router)
 api.add_router("/food/", food_router)
 api.add_router("/directory/", directory_router)
 api.add_router("/haven/", haven_router)
+api.add_router("/bills/", bills_router)
+api.add_router("/payments/flutterwave/", flw_router)

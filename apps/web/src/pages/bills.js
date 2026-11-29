@@ -2,16 +2,12 @@
    THEKAPITA BILLS & PAYMENTS ENGINE (LIVE API + ACCESSIBILITY)
    ========================================== */
 
-const API_CONFIG = {
-  baseUrl: window.KAPITA_API_BASE_URL || 'https://api.thekapita.com/v1',
-  timeoutMs: 10000,
-  authToken: localStorage.getItem('kapita_token') || 'demo_bearer_token'
-};
+import { refreshBalance } from '../state/ledger.js';
+import { LIVE_KINDS, openLiveBillModal, renderBillHistory, watchPayment } from './billsLive.js';
 
 // Global State
 let isOnline = navigator.onLine;
 let lastFailedOperation = null;
-let currentWalletBalance = 245500.00;
 
 document.addEventListener('DOMContentLoaded', () => {
   initNetworkListeners();
@@ -56,69 +52,23 @@ function announceAccessibilityMessage(msg) {
 /* 2. Live Backend API Integration (Wallet & Transactions) */
 async function fetchLiveWalletBalance() {
   try {
-    const response = await fetchWithTimeout(`${API_CONFIG.baseUrl}/wallet/balance`, {
-      headers: { 'Authorization': `Bearer ${API_CONFIG.authToken}` }
-    });
-    if (response.ok) {
-      const data = await response.json();
-      currentWalletBalance = data.balance || currentWalletBalance;
-      updateWalletBalanceDisplay(currentWalletBalance);
-    }
+    const { balance } = await refreshBalance();
+    if (balance != null) updateWalletBalanceDisplay(Number(balance));
   } catch (error) {
-    console.warn("[Kapita Pay] Operating on local wallet balance cache:", error);
-    updateWalletBalanceDisplay(currentWalletBalance);
+    console.warn('[Kapita Pay] Could not refresh wallet balance:', error);
   }
 }
 
 function updateWalletBalanceDisplay(val) {
   const el = document.getElementById('headerWalletBalanceDisplay');
   if (el) {
-    el.textContent = `₦${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    el.textContent = `\u20A6${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 }
 
 async function fetchLivePaymentHistory() {
   const container = document.getElementById('billHistoryContainer');
-  if (!container) return;
-
-  try {
-    const res = await fetchWithTimeout(`${API_CONFIG.baseUrl}/bills/history`, {
-      headers: { 'Authorization': `Bearer ${API_CONFIG.authToken}` }
-    });
-    if (res.ok) {
-      const history = await res.json();
-      renderHistoryItems(history);
-    }
-  } catch (err) {
-    console.warn("[Kapita Pay] Pre-loaded audit log rendered.");
-  }
-}
-
-function renderHistoryItems(items) {
-  const container = document.getElementById('billHistoryContainer');
-  if (!container || !Array.isArray(items) || items.length === 0) return;
-
-  container.innerHTML = items.map(item => `
-    <div class="history-item">
-      <div class="history-left">
-        <div class="bill-icon-wrapper ${item.bgClass || 'bg-blue'}">
-          <span class="material-symbols-outlined" aria-hidden="true">${item.icon || 'receipt'}</span>
-        </div>
-        <div>
-          <h3>${escapeHtml(item.title)}</h3>
-          <span class="history-meta">${escapeHtml(item.date)} • Ref: ${escapeHtml(item.ref)}</span>
-          ${item.token ? `<div class="token-code-box">Token: <strong>${escapeHtml(item.token)}</strong></div>` : ''}
-        </div>
-      </div>
-      <div class="history-right">
-        <strong class="price">₦${parseFloat(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>
-        ${item.status === 'Pending' ? 
-          `<span class="pending-badge"><span class="spinner-small"></span> Ledger Pending</span>` : 
-          `<span class="status-success">Successful</span>`}
-        ${item.token ? `<button type="button" class="copy-btn" onclick="copyTokenText('${escapeHtml(item.token)}', this)">Copy Token</button>` : ''}
-      </div>
-    </div>
-  `).join('');
+  if (container) await renderBillHistory(container);
 }
 
 /* 3. Navigation Controls */
@@ -175,109 +125,13 @@ function openBillModal(serviceType, defaultAccount = '', defaultProvider = '') {
 
   hideErrorNotice();
 
-  if (serviceType === 'airtime') {
-    title.textContent = 'Airtime & Mobile Data';
-    subtitle.textContent = 'Instant zero-fee recharge for all major networks';
-    content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Airtime/Data')">
-        <div class="form-group">
-          <label>Network Provider</label>
-          <select class="form-control" required>
-            <option>MTN Nigeria</option><option>Airtel Nigeria</option><option>Glo Mobile</option><option>9mobile</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Phone Number</label>
-          <input type="tel" value="${escapeHtml(defaultAccount)}" placeholder="08123456789" class="form-control" required />
-        </div>
-        <div class="form-group">
-          <label>Service Type</label>
-          <select class="form-control" onchange="toggleAirtimeDataFields(this)">
-            <option value="airtime">Airtime Recharge</option><option value="data">Data Bundle</option>
-          </select>
-        </div>
-        <div class="form-group" id="dataPlanGroup" style="display: none;">
-          <label>Data Plan</label>
-          <select class="form-control">
-            <option>1.5GB Daily — ₦500</option><option>10GB Monthly — ₦4,500</option>
-          </select>
-        </div>
-        <div class="form-group" id="airtimeAmountGroup">
-          <label>Amount (₦)</label>
-          <input type="number" placeholder="0.00" class="form-control" style="font-size: 20px; font-weight: 700;" required />
-        </div>
-        <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Recharge Now</button>
-      </form>
-    `;
-  } else if (serviceType === 'utilities') {
-    title.textContent = 'Electricity & Water';
-    subtitle.textContent = 'Pay DisCo Tokens & State Water Bills';
-    content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Utilities')">
-        <div class="form-group">
-          <label>Utility Provider</label>
-          <select class="form-control" required>
-            <option>Ikeja Electric (IKEDC)</option><option>Eko Electric (EKEDC)</option><option>Lagos Water Corp</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Meter / Account Number</label>
-          <input type="text" placeholder="e.g. 4509-2819-0012" class="form-control" required />
-        </div>
-        <div class="form-group">
-          <label>Amount (₦)</label>
-          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
-        </div>
-        <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Pay Utility Bill</button>
-      </form>
-    `;
-  } else if (serviceType === 'cable') {
-    title.textContent = 'Cable TV & Entertainment';
-    subtitle.textContent = 'Reactivate your decoder instantly';
-    content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Cable TV')">
-        <div class="form-group">
-          <label>Service Provider</label>
-          <select class="form-control" required>
-            <option>DStv</option><option>GOtv</option><option>Startimes</option><option>Showmax</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Smartcard Number</label>
-          <input type="text" placeholder="Enter Smartcard ID" class="form-control" required />
-        </div>
-        <div class="form-group">
-          <label>Subscription Package</label>
-          <select class="form-control" required>
-            <option>Compact Plus - ₦25,000</option><option>Premium - ₦37,000</option>
-          </select>
-        </div>
-        <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Renew Subscription</button>
-      </form>
-    `;
-  } else if (serviceType === 'internet') {
-    title.textContent = 'Internet Subscription';
-    subtitle.textContent = 'Keep your broadband active';
-    content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Internet Sub')">
-        <div class="form-group">
-          <label>ISP / Provider</label>
-          <select class="form-control" required>
-            <option>Spectranet</option><option>Smile Communications</option><option>FiberOne</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Account / User ID</label>
-          <input type="text" placeholder="Enter Internet Account ID" class="form-control" required />
-        </div>
-        <div class="form-group">
-          <label>Amount (₦)</label>
-          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
-        </div>
-        <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Pay Internet Bill</button>
-      </form>
-    `;
-  } else if (serviceType === 'travel') {
+  if (LIVE_KINDS.has(serviceType)) {
+    openLiveBillModal(serviceType, { account: defaultAccount, provider: defaultProvider },
+      { modal, title, subtitle, content }, { onPaid: handlePaid });
+    return;
+  }
+
+  if (serviceType === 'travel') {
     title.textContent = 'Airlines, Travels & Logistics';
     subtitle.textContent = 'Pay for flights, bus bookings & shipping';
     content.innerHTML = `
@@ -578,19 +432,6 @@ function openBillModal(serviceType, defaultAccount = '', defaultProvider = '') {
   if (firstInput) firstInput.focus();
 }
 
-function toggleAirtimeDataFields(selectEl) {
-  const dataGroup = document.getElementById('dataPlanGroup');
-  const airtimeGroup = document.getElementById('airtimeAmountGroup');
-
-  if (selectEl.value === 'data') {
-    if (dataGroup) dataGroup.style.display = 'block';
-    if (airtimeGroup) airtimeGroup.style.display = 'none';
-  } else {
-    if (dataGroup) dataGroup.style.display = 'none';
-    if (airtimeGroup) airtimeGroup.style.display = 'block';
-  }
-}
-
 function calculateSplitShares() {
   const totalInput = document.getElementById('splitTotalAmount');
   const participantsInput = document.getElementById('splitParticipants');
@@ -611,81 +452,27 @@ function closeBillModal(e) {
   if (modal) modal.classList.remove('active');
 }
 
-/* 5. Live Backend Payment Submission + Pending Ledger State */
-async function handleBillSubmit(event, serviceName) {
-  event.preventDefault();
-
-  const submitBtn = document.getElementById('btnSubmitBill');
-  const alertBox = document.getElementById('pendingLedgerModalAlert');
-
-  if (submitBtn) {
-    submitBtn.disabled = true;
-    submitBtn.innerHTML = `<span class="spinner-small" aria-hidden="true"></span> Processing...`;
-  }
-
-  if (alertBox) alertBox.style.display = 'flex';
-
-  const payload = {
-    service: serviceName,
-    timestamp: new Date().toISOString(),
-    idempotencyKey: `KPT-BL-${Date.now()}`
-  };
-
-  try {
-    const response = await fetchWithTimeout(`${API_CONFIG.baseUrl}/bills/pay`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${API_CONFIG.authToken}`
-      },
-      body: JSON.stringify(payload)
-    });
-
-    if (response.ok) {
-      const resData = await response.json();
-      announceAccessibilityMessage(`Payment for ${serviceName} confirmed.`);
-      showSuccessAlert(`Payment Successful!\n${resData.message || serviceName + ' has been settled via your Kapita Pay Wallet.'}`);
-    } else {
-      throw new Error(`Server status ${response.status}`);
-    }
-  } catch (err) {
-    console.warn("[Kapita Pay] Backend pending ledger fallback triggered:", err);
-    
-    // Flag transaction in pending state locally
-    prependPendingHistoryItem(serviceName, payload.idempotencyKey);
-    announceAccessibilityMessage(`Payment queued. Transaction marked pending backend ledger sync.`);
-    showSuccessAlert(`Transaction Queued!\nYour ${serviceName} is marked pending until the live backend ledger completes sync.`);
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.innerHTML = `<span>Confirm & Process</span>`;
-    }
-    if (alertBox) alertBox.style.display = 'none';
-    closeBillModal();
+/* 5. Payment results (live categories are submitted by billsLive.js) */
+function handlePaid(payment) {
+  fetchLiveWalletBalance();
+  fetchLivePaymentHistory();
+  const label = payment.title || 'Payment';
+  if (payment.status === 'successful') {
+    announceAccessibilityMessage(`${label} payment confirmed.`);
+    showSuccessAlert(`Payment successful!\n${label} for ${payment.customer_id} was paid from your wallet.${payment.token ? `\n\nToken: ${payment.token}` : ''}`);
+  } else {
+    announceAccessibilityMessage(`${label} is processing.`);
+    showSuccessAlert(`${label} is processing.\nYou have been charged \u20A6${Number(payment.total).toLocaleString()}. If it can't be completed you'll be refunded automatically. We'll update your history shortly.`);
+    watchPayment(payment.reference, document.getElementById('billHistoryContainer'), fetchLiveWalletBalance);
   }
 }
 
-function prependPendingHistoryItem(serviceName, refCode) {
-  const container = document.getElementById('billHistoryContainer');
-  if (!container) return;
-
-  const itemHtml = `
-    <div class="history-item">
-      <div class="history-left">
-        <div class="bill-icon-wrapper bg-amber">
-          <span class="material-symbols-outlined" aria-hidden="true">pending</span>
-        </div>
-        <div>
-          <h3>${escapeHtml(serviceName)}</h3>
-          <span class="history-meta">Just now • Ref: ${escapeHtml(refCode)}</span>
-        </div>
-      </div>
-      <div class="history-right">
-        <span class="pending-badge"><span class="spinner-small"></span> Ledger Pending</span>
-      </div>
-    </div>
-  `;
-  container.insertAdjacentHTML('afterbegin', itemHtml);
+// Categories that are not connected to a payment provider yet. Never pretend a payment happened.
+function handleBillSubmit(event, serviceName) {
+  event.preventDefault();
+  closeBillModal();
+  showErrorNotice(`${serviceName} payments are not available yet. No money has been taken from your wallet.`);
+  announceAccessibilityMessage(`${serviceName} payments are not available yet.`);
 }
 
 function toggleAutopayState(checkbox, title) {
@@ -726,24 +513,6 @@ function retryLastOperation() {
   fetchLivePaymentHistory();
 }
 
-async function fetchWithTimeout(resource, options = {}) {
-  const { timeoutMs = API_CONFIG.timeoutMs } = options;
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const response = await fetch(resource, {
-      ...options,
-      signal: controller.signal
-    });
-    clearTimeout(id);
-    return response;
-  } catch (error) {
-    clearTimeout(id);
-    throw error;
-  }
-}
-
 function escapeHtml(str) {
   if (!str) return '';
   return String(str)
@@ -781,3 +550,9 @@ function filterBillServices() {
   // Optional: Accessibility announcement for screen readers
   announceAccessibilityMessage(`Showing ${visibleCount} matching services.`);
 }
+
+// The page's inline onclick/onsubmit handlers look these up on window (this file is an ES module).
+Object.assign(window, {
+  calculateSplitShares, closeBillModal, copyTokenText, filterBillServices, handleBillSubmit,
+  openBillModal, retryLastOperation, switchBillsTab, toggleAutopayState, toggleHeaderNavMenu,
+});

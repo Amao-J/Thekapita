@@ -66,6 +66,15 @@ export async function fundWallet(amount, channel) {
   return result;
 }
 
+/** Called when Flutterwave sends the customer back to the wallet page. Server re-verifies before crediting. */
+export async function verifyFunding(txRef, transactionId) {
+  const result = await authorizedRequest(
+    `${ENDPOINTS.payments.verifyFunding}?tx_ref=${encodeURIComponent(txRef)}&transaction_id=${encodeURIComponent(transactionId || '')}`,
+  );
+  await refreshBalance();
+  return result.status; // 'confirmed' | 'failed' | 'pending' | 'unknown'
+}
+
 export async function sendMoney(recipientKapitaId, amount) {
   const result = await authorizedRequest(ENDPOINTS.wallet.send, {
     method: 'POST',
