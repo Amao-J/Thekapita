@@ -310,4 +310,6 @@ FLW_BASE_URL = _env("FLW_BASE_URL", default="https://api.flutterwave.com/v3")
 FLW_REDIRECT_URL = _env("FLW_REDIRECT_URL", default="http://localhost:5173/wallet.html")
 # Optional: public URL of POST /api/payments/flutterwave/webhook, passed as callback_url on bill payments.
 FLW_BILLS_CALLBACK_URL = _env("FLW_BILLS_CALLBACK_URL", default="")
+WALLET_TOPUP_MIN = int(_env("WALLET_TOPUP_MIN", default="100"))        # naira
+WALLET_TOPUP_MAX = int(_env("WALLET_TOPUP_MAX", default="1000000"))     # naira, per top-up
 BILLS_MAX_AMOUNT = int(_env("BILLS_MAX_AMOUNT", default="500000"))  # naira, per bill

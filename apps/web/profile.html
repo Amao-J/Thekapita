@@ -41,21 +41,20 @@
           <div class="profile-avatar-lg">
             <span class="material-symbols-outlined" style="font-size: 48px; color: #00d084;" aria-hidden="true">account_circle</span>
           </div>
-          <span class="verified-badge-floating" title="Verified Tier 3 Identity" aria-label="Verified Tier 3 Identity">
+          <span class="verified-badge-floating" id="kycBadge" title="Identity verification" aria-label="Identity verification" hidden>
             <span class="material-symbols-outlined" style="font-size: 12px; color: #121212;" aria-hidden="true">check</span>
           </span>
         </div>
 
         <div class="user-meta">
           <div class="name-line">
-            <h1 id="profile-user-name" data-profile-field="fullName">Ahmed Ebuka</h1>
-            <span class="verified-tag">
+            <h1 id="profile-user-name" data-profile-field="fullName">—</h1>
+            <span class="verified-tag" id="verifiedTag" hidden>
               <span class="material-symbols-outlined" style="font-size: 14px; margin-right: 2px;" aria-hidden="true">verified</span> Verified
             </span>
-            <span class="membership-tag">theKapita+</span>
           </div>
-          <p class="username-tag"><span class="id-text">theKapita ID: <strong data-profile-field="kapitaId">KPT-883902</strong></span></p>
-          <p class="bio-text">Frontend Architecture &amp; Ecosystem Identity Manager</p>
+          <p class="username-tag"><span class="id-text">theKapita ID: <strong data-profile-field="kapitaId">—</strong></span></p>
+          <p class="bio-text"></p>
         </div>
       </div>
 
@@ -110,13 +109,12 @@
                 <span class="material-symbols-outlined card-icon" aria-hidden="true">account_balance_wallet</span>
                 <h2 id="pay-balance-heading" class="card-title-md">theKapita Pay Balance</h2>
               </div>
-              <span class="sec-indicator">Protected <span class="material-symbols-outlined" style="font-size: 14px;" aria-hidden="true">check_circle</span></span>
             </div>
 
             <div class="balance-display">
               <div class="amount-group">
                
-                <span class="amount" id="walletBalance" aria-labelledby="pay-balance-heading">245,500.00</span>
+                <span class="amount" id="walletBalance" aria-labelledby="pay-balance-heading">—</span>
               </div>
               <button type="button" class="eye-toggle" onclick="toggleBalanceVisibility()" title="Toggle Masking" aria-label="Toggle balance visibility">
                 <span class="material-symbols-outlined" id="balanceEyeIcon" aria-hidden="true">visibility</span>
@@ -124,27 +122,26 @@
             </div>
 
             <div class="wallet-actions" aria-label="Quick Wallet Actions">
-              <button type="button" class="action-btn"><span class="material-symbols-outlined btn-ic" aria-hidden="true">add</span> Deposit</button>
-              <button type="button" class="action-btn"><span class="material-symbols-outlined btn-ic" aria-hidden="true">north_east</span> Send</button>
-              <button type="button" class="action-btn"><span class="material-symbols-outlined btn-ic" aria-hidden="true">south_west</span> Receive</button>
-              <button type="button" class="action-btn"><span class="material-symbols-outlined btn-ic" aria-hidden="true">account_balance</span> Withdraw</button>
+              <button type="button" class="action-btn" id="topupBtn" onclick="openTopupModal()"><span class="material-symbols-outlined btn-ic" aria-hidden="true">add</span> Top up</button>
+              <a class="action-btn" href="wallet.html"><span class="material-symbols-outlined btn-ic" aria-hidden="true">north_east</span> Send</a>
+              <a class="action-btn" href="wallet.html"><span class="material-symbols-outlined btn-ic" aria-hidden="true">history</span> Wallet</a>
             </div>
           </section>
 
           <section class="kapita-card" aria-labelledby="active-services-heading">
             <div class="card-header">
               <h2 id="active-services-heading" class="card-title-md">My Active Services</h2>
-              <span class="count-tag">12 Connected</span>
+              
             </div>
 
             <div class="services-status-grid">
-              <button type="button" class="service-status-tile" onclick="openApp('Eats')">
+              <button type="button" class="service-status-tile" onclick="openApp('Eats')" data-service="eats">
                 <span class="tile-top">
                   <span class="material-symbols-outlined tile-icon" aria-hidden="true">fastfood</span>
-                  <span class="status-dot active" aria-label="Active service"></span>
+                  <span class="status-dot" aria-label="Inactive service"></span>
                 </span>
                 <h3>Eats</h3>
-                <p>3 active orders</p>
+                <p>Track your orders</p>
               </button>
 
               <button type="button" class="service-status-tile" onclick="openApp('Ride')">
@@ -153,16 +150,16 @@
                   <span class="status-dot" aria-label="Inactive service"></span>
                 </span>
                 <h3>Ride</h3>
-                <p>12 trips this month</p>
+                <p>Book a ride</p>
               </button>
 
               <button type="button" class="service-status-tile" onclick="openApp('Market')">
                 <span class="tile-top">
                   <span class="material-symbols-outlined tile-icon" aria-hidden="true">shopping_bag</span>
-                  <span class="status-dot active" aria-label="Active service"></span>
+                  <span class="status-dot" aria-label="Inactive service"></span>
                 </span>
                 <h3>Marketplace</h3>
-                <p>2 items in transit</p>
+                <p>Browse the marketplace</p>
               </button>
 
               <button type="button" class="service-status-tile" onclick="openApp('Jobs')">
@@ -171,67 +168,36 @@
                   <span class="status-dot" aria-label="Inactive service"></span>
                 </span>
                 <h3>Talent / Jobs</h3>
-                <p>Profile 85% complete</p>
+                <p>Find work</p>
               </button>
 
-              <button type="button" class="service-status-tile" onclick="openApp('Homes')">
+              <button type="button" class="service-status-tile" onclick="openApp('Homes')" data-service="haven">
                 <span class="tile-top">
                   <span class="material-symbols-outlined tile-icon" aria-hidden="true">home_work</span>
                   <span class="status-dot" aria-label="Inactive service"></span>
                 </span>
                 <h3>Haven</h3>
-                <p>1 saved tour</p>
+                <p>Find a home</p>
               </button>
 
               <button type="button" class="service-status-tile" onclick="openApp('Brain')">
                 <span class="tile-top">
                   <span class="material-symbols-outlined tile-icon" aria-hidden="true">psychology</span>
-                  <span class="status-dot active" aria-label="Active service"></span>
+                  <span class="status-dot" aria-label="Inactive service"></span>
                 </span>
                 <h3>Brain AI</h3>
-                <p>Pro Plan Active</p>
+                <p>Ask Brain AI</p>
               </button>
             </div>
           </section>
 
-          <section class="kapita-card rewards-card" aria-labelledby="rewards-section-heading">
-            <div class="card-header">
-              <div class="header-title">
-                <span class="material-symbols-outlined card-icon" aria-hidden="true">stars</span>
-                <h2 id="rewards-section-heading" class="card-title-md">theKapita Rewards</h2>
-              </div>
-              <span class="points-badge">2,450 Points</span>
-            </div>
-            <p class="rewards-subtitle">Earn rewards seamlessly whenever you order food, book rides, or transfer money.</p>
-            
-            <div class="points-breakdown">
-              <div class="point-item"><span><span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">fastfood</span> Eats</span><strong>+500</strong></div>
-              <div class="point-item"><span><span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">directions_car</span> Ride</span><strong>+200</strong></div>
-              <div class="point-item"><span><span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">shopping_bag</span> Market</span><strong>+750</strong></div>
-              <div class="point-item"><span><span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">payments</span> Pay</span><strong>+1,000</strong></div>
-            </div>
-
-            <button type="button" class="btn-secondary w-full rewards-redeem-btn">Redeem Rewards Marketplace</button>
-          </section>
+          
 
         </div>
 
         <div class="grid-column gap-24">
           
-          <section class="kapita-card membership-card" aria-labelledby="vip-pass-heading">
-            <div class="membership-header">
-              <div>
-                <span class="vip-badge">THEKAPITA+</span>
-                <h2 id="vip-pass-heading" class="card-title-md">VIP Super Pass</h2>
-              </div>
-              <span class="active-pill">Active</span>
-            </div>
-            <ul class="benefit-list">
-              <li><span class="material-symbols-outlined" style="font-size: 16px; color: #00d084;" aria-hidden="true">check</span> Free delivery on all theKapita Eats orders over ₦5,000</li>
-              <li><span class="material-symbols-outlined" style="font-size: 16px; color: #00d084;" aria-hidden="true">check</span> 5% cashback on theKapita Rides</li>
-              <li><span class="material-symbols-outlined" style="font-size: 16px; color: #00d084;" aria-hidden="true">check</span> Zero transfer fees on theKapita Pay wallet transfers</li>
-            </ul>
-          </section>
+          
 
           <section class="kapita-card" aria-labelledby="overview-activity-heading">
             <div class="card-header">
@@ -239,52 +205,10 @@
               <button type="button" class="view-link" onclick="switchTab('activityTab', document.getElementById('tab-btn-activity'))">View All</button>
             </div>
 
-            <div class="activity-timeline">
-              <div class="activity-row">
-                <div class="act-icon-wrapper eats"><span class="material-symbols-outlined" aria-hidden="true">fastfood</span></div>
-                <div class="act-details">
-                  <p class="act-title"><strong>Eats:</strong> Bukka Hut Lunch</p>
-                  <span class="act-time">Today, 1:15 PM</span>
-                </div>
-                <span class="act-amount negative">-₦4,500</span>
-              </div>
-
-              <div class="activity-row">
-                <div class="act-icon-wrapper pay"><span class="material-symbols-outlined" aria-hidden="true">payments</span></div>
-                <div class="act-details">
-                  <p class="act-title"><strong>Pay:</strong> Received from @sarah</p>
-                  <span class="act-time">Today, 10:30 AM</span>
-                </div>
-                <span class="act-amount positive">+₦25,000</span>
-              </div>
-
-              <div class="activity-row">
-                <div class="act-icon-wrapper ride"><span class="material-symbols-outlined" aria-hidden="true">directions_car</span></div>
-                <div class="act-details">
-                  <p class="act-title"><strong>Ride:</strong> Trip to Ikoyi Link Bridge</p>
-                  <span class="act-time">Yesterday, 6:45 PM</span>
-                </div>
-                <span class="act-amount negative">-₦3,200</span>
-              </div>
-            </div>
+            <div class="activity-timeline" id="overviewActivity" aria-live="polite"><p class="act-time">Loading…</p></div>
           </section>
 
-          <section class="kapita-card" aria-labelledby="saved-places-heading">
-            <div class="card-header">
-              <h2 id="saved-places-heading" class="card-title-md">Universal Saved Places</h2>
-              <button type="button" class="text-btn">+ Add Place</button>
-            </div>
-            <div class="locations-list">
-              <div class="location-item">
-                <span class="loc-badge"><span class="material-symbols-outlined" style="font-size: 14px;" aria-hidden="true">home</span> Home</span>
-                <p>12 Admiralty Way, Lekki Phase 1, Lagos</p>
-              </div>
-              <div class="location-item">
-                <span class="loc-badge"><span class="material-symbols-outlined" style="font-size: 14px;" aria-hidden="true">business</span> Office</span>
-                <p>Victoria Tower, Sam Mbakwe St, VI, Lagos</p>
-              </div>
-            </div>
-          </section>
+          
 
         </div>
 
@@ -307,9 +231,9 @@
             <button type="button" class="btn-sm" onclick="openEditModal('eats')">Edit</button>
           </div>
           <div class="profile-details-list">
-            <div class="detail-row"><span>Dietary Preference:</span> <strong data-pref="dietary_preference">No Pork, Halal</strong></div>
-            <div class="detail-row"><span>Favorite Cuisine:</span> <strong data-pref="favorite_cuisine">Nigerian, Pan-Asian</strong></div>
-            <div class="detail-row"><span>Default Address:</span> <strong data-pref="default_address">Home (Admiralty Way)</strong></div>
+            <div class="detail-row"><span>Dietary Preference:</span> <strong data-pref="dietary_preference">—</strong></div>
+            <div class="detail-row"><span>Favorite Cuisine:</span> <strong data-pref="favorite_cuisine">—</strong></div>
+            <div class="detail-row"><span>Default Address:</span> <strong data-pref="default_address">—</strong></div>
           </div>
         </section>
 
@@ -322,9 +246,9 @@
             <button type="button" class="btn-sm" onclick="openEditModal('ride')">Edit</button>
           </div>
           <div class="profile-details-list">
-            <div class="detail-row"><span>Preferred Ride:</span> <strong data-pref="preferred_ride">Comfort / AC SUV</strong></div>
-            <div class="detail-row"><span>Quiet Mode:</span> <strong data-pref="quiet_mode">Enabled (Driver Quiet)</strong></div>
-            <div class="detail-row"><span>Default Payment:</span> <strong data-pref="default_payment">theKapita Pay Wallet</strong></div>
+            <div class="detail-row"><span>Preferred Ride:</span> <strong data-pref="preferred_ride">—</strong></div>
+            <div class="detail-row"><span>Quiet Mode:</span> <strong data-pref="quiet_mode">—</strong></div>
+            <div class="detail-row"><span>Default Payment:</span> <strong data-pref="default_payment">—</strong></div>
           </div>
         </section>
 
@@ -337,8 +261,8 @@
             <button type="button" class="btn-sm" onclick="openEditModal('talent')">Manage Resume</button>
           </div>
           <div class="profile-details-list">
-            <div class="detail-row"><span>Primary Skill:</span> <strong data-pref="primary_skill">Frontend Engineer</strong></div>
-            <div class="detail-row"><span>Experience Level:</span> <strong data-pref="experience_level">Senior (6+ Years)</strong></div>
+            <div class="detail-row"><span>Primary Skill:</span> <strong data-pref="primary_skill">—</strong></div>
+            <div class="detail-row"><span>Experience Level:</span> <strong data-pref="experience_level">—</strong></div>
             <div class="detail-row"><span>Resume Attachment:</span> <strong>Not uploaded</strong></div>
           </div>
         </section>
@@ -352,9 +276,9 @@
             <button type="button" class="btn-sm" onclick="openEditModal('health')">Edit</button>
           </div>
           <div class="profile-details-list">
-            <div class="detail-row"><span>Blood Group:</span> <strong data-pref="blood_group">O Positive (O+)</strong></div>
-            <div class="detail-row"><span>Emergency Contact:</span> <strong data-pref="emergency_contact">+234 803 *** 8921</strong></div>
-            <div class="detail-row"><span>Health Insurance ID:</span> <strong data-pref="health_insurance_id">HMO-KP-99201</strong></div>
+            <div class="detail-row"><span>Blood Group:</span> <strong data-pref="blood_group">—</strong></div>
+            <div class="detail-row"><span>Emergency Contact:</span> <strong data-pref="emergency_contact">—</strong></div>
+            <div class="detail-row"><span>Health Insurance ID:</span> <strong data-pref="health_insurance_id">—</strong></div>
           </div>
         </section>
 
@@ -366,51 +290,13 @@
         <div class="card-header">
           <h2 id="full-ledger-heading" class="card-title-md">Universal Ecosystem Ledger</h2>
           <div class="filter-pills" role="group" aria-label="Filter activity transactions">
-            <button type="button" class="pill active" aria-pressed="true">All</button>
-            <button type="button" class="pill" aria-pressed="false">Payments</button>
-            <button type="button" class="pill" aria-pressed="false">Eats</button>
-            <button type="button" class="pill" aria-pressed="false">Ride</button>
-            <button type="button" class="pill" aria-pressed="false">Marketplace</button>
-          </div>
+              <button type="button" class="pill active" data-ledger-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="pill" data-ledger-filter="credit" aria-pressed="false">Money in</button>
+              <button type="button" class="pill" data-ledger-filter="debit" aria-pressed="false">Money out</button>
+            </div>
         </div>
 
-        <div class="activity-timeline full-timeline">
-          <div class="activity-row">
-            <div class="act-icon-wrapper eats"><span class="material-symbols-outlined" aria-hidden="true">fastfood</span></div>
-            <div class="act-details">
-              <p class="act-title"><strong>theKapita Eats:</strong> Bukka Hut Meal</p>
-              <span class="act-time">Today, 1:15 PM</span>
-            </div>
-            <span class="act-amount negative">-₦4,500</span>
-          </div>
-
-          <div class="activity-row">
-            <div class="act-icon-wrapper pay"><span class="material-symbols-outlined" aria-hidden="true">payments</span></div>
-            <div class="act-details">
-              <p class="act-title"><strong>theKapita Pay:</strong> Wallet Transfer from @sarah</p>
-              <span class="act-time">Today, 10:30 AM</span>
-            </div>
-            <span class="act-amount positive">+₦25,000</span>
-          </div>
-
-          <div class="activity-row">
-            <div class="act-icon-wrapper ride"><span class="material-symbols-outlined" aria-hidden="true">directions_car</span></div>
-            <div class="act-details">
-              <p class="act-title"><strong>theKapita Ride:</strong> Lekki to Victoria Island</p>
-              <span class="act-time">Yesterday, 6:45 PM</span>
-            </div>
-            <span class="act-amount negative">-₦3,200</span>
-          </div>
-
-          <div class="activity-row">
-            <div class="act-icon-wrapper market"><span class="material-symbols-outlined" aria-hidden="true">shopping_bag</span></div>
-            <div class="act-details">
-              <p class="act-title"><strong>theKapita Market:</strong> Wireless Headphones Order</p>
-              <span class="act-time">18 Aug 2026, 2:10 PM</span>
-            </div>
-            <span class="act-amount negative">-₦18,500</span>
-          </div>
-        </div>
+        <div class="activity-timeline full-timeline" id="ledgerList" aria-live="polite"><p class="act-time">Loading…</p></div>
       </section>
     </div>
 
@@ -424,13 +310,13 @@
               <button type="button" class="btn-sm" onclick="openEditModal('personal')">Update</button>
             </div>
             <div class="settings-list">
-              <div class="detail-row"><span>Full Name:</span> <strong data-profile-field="fullName">Ahmed Ebuka</strong></div>
-              <div class="detail-row"><span>Email Address:</span> <strong data-profile-field="email">Ahmed@example.com ✓</strong></div>
-              <div class="detail-row"><span>Phone Number:</span> <strong data-profile-field="phone">+234 810 *** 0021 ✓</strong></div>
-              <div class="detail-row"><span>Date of Birth:</span> <strong data-profile-field="dateOfBirth">14 October 1996</strong></div>
-              <div class="detail-row"><span>Primary Location:</span> <strong data-profile-field="location">Lagos, Nigeria</strong></div>
-              <div class="detail-row"><span>Residential Address:</span> <strong data-profile-field="address">12 Admiralty Way, Lekki</strong></div>
-              <div class="detail-row"><span>Language:</span> <strong data-profile-field="language">English (US)</strong></div>
+              <div class="detail-row"><span>Full Name:</span> <strong data-profile-field="fullName">—</strong></div>
+              <div class="detail-row"><span>Email Address:</span> <strong data-profile-field="email">—</strong></div>
+              <div class="detail-row"><span>Phone Number:</span> <strong data-profile-field="phone">—</strong></div>
+              <div class="detail-row"><span>Date of Birth:</span> <strong data-profile-field="dateOfBirth">—</strong></div>
+              <div class="detail-row"><span>Primary Location:</span> <strong data-profile-field="location">—</strong></div>
+              <div class="detail-row"><span>Residential Address:</span> <strong data-profile-field="address">—</strong></div>
+              <div class="detail-row"><span>Language:</span> <strong data-profile-field="language">—</strong></div>
               <div class="detail-row"><span>Country / Currency:</span> <strong>Nigeria (NGN - ₦)</strong></div>
               <div class="detail-row"><span>Time Zone:</span> <strong>WAT (UTC+1)</strong></div>
             </div>
@@ -439,30 +325,11 @@
           <section class="kapita-card" aria-labelledby="security-status-heading">
             <div class="card-header">
               <h2 id="security-status-heading" class="card-title-md">Security Status</h2>
-              <span class="sec-indicator">Protected <span class="material-symbols-outlined" style="font-size: 14px;" aria-hidden="true">shield</span></span>
             </div>
-            <div class="settings-list">
-              <div class="setting-item">
-                <div>
-                  <label for="switchBiometric" class="setting-label">Biometric Authentication</label>
-                  <p id="descBiometric">Use FaceID / Fingerprint for quick payments</p>
-                </div>
-                <input type="checkbox" id="switchBiometric" checked class="toggle-switch" aria-describedby="descBiometric">
-              </div>
-              <div class="setting-item">
-                <div>
-                  <label for="switch2fa" class="setting-label">Two-Factor Authentication (2FA)</label>
-                  <p id="desc2fa">SMS / Authenticator app code required</p>
-                </div>
-                <input type="checkbox" id="switch2fa" checked class="toggle-switch" aria-describedby="desc2fa">
-              </div>
-              <div class="setting-item">
-                <div>
-                  <span class="setting-label">theKapita Pay Security PIN</span>
-                  <p>Required for transactions above ₦10,000</p>
-                </div>
-                <button type="button" class="btn-sm">Change PIN</button>
-              </div>
+            <div class="detail-list">
+              <div class="detail-row"><span>Verification level:</span> <strong id="secKyc">—</strong></div>
+              <div class="detail-row"><span>Email on file:</span> <strong data-profile-field="email">—</strong></div>
+              <div class="detail-row"><span>Phone on file:</span> <strong data-profile-field="phone">—</strong></div>
             </div>
           </section>
         </div>
@@ -650,13 +517,43 @@
       </div>
 
       <div class="qr-user-details">
-        <h4 data-profile-field="fullName">Ahmed Ebuka</h4>
-        <p class="tag"><span data-profile-field="handle">@ahmed</span> • <span data-profile-field="kapitaId">KPT-883902</span></p>
+        <h4 data-profile-field="fullName">—</h4>
+        <p class="tag"><span data-profile-field="handle">—</span> • <span data-profile-field="kapitaId">—</span></p>
       </div>
 
       <div class="qr-modal-actions">
         <button type="button" class="btn-primary w-full" onclick="copyKapitaId()">Copy theKapita ID Tag</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="topupModal" tabindex="-1" aria-hidden="true" onclick="closeTopupModal(event)">
+    <div class="edit-modal-card" role="dialog" aria-modal="true" aria-labelledby="topupModalTitle" onclick="event.stopPropagation()">
+      <button type="button" class="close-modal-btn" onclick="closeTopupModal()" aria-label="Close top-up">✕</button>
+      <div class="edit-modal-header">
+        <h2 id="topupModalTitle" class="modal-title-md">Top up your wallet</h2>
+        <p>Pay by card or bank transfer through secure Flutterwave checkout.</p>
+      </div>
+      <form id="topupForm" onsubmit="submitTopup(event)">
+        <div class="form-fields-container">
+          <div class="form-group">
+            <label for="topupAmount">Amount (₦)</label>
+            <input type="number" id="topupAmount" class="form-control" step="0.01" inputmode="decimal" required>
+            <small id="topupHint"></small>
+          </div>
+          <div class="form-group">
+            <label for="topupChannel">Pay with</label>
+            <select id="topupChannel" class="form-control">
+              <option value="card">Card</option>
+              <option value="bank_transfer">Bank transfer</option>
+            </select>
+          </div>
+        </div>
+        <div class="edit-modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeTopupModal()">Cancel</button>
+          <button type="submit" class="btn-primary" id="topupSubmit">Continue to pay</button>
+        </div>
+      </form>
     </div>
   </div>
 

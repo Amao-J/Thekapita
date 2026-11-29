@@ -1,7 +1,7 @@
 /* ==========================================
    THEKAPITA PAY WALLET INTERACTION ENGINE
    ========================================== */
-import { refreshBalance, getBalance, getBalanceDisplay, fundWallet, verifyFunding, sendMoney, loadTransactions, loadWalletAnalytics } from '../state/ledger.js';
+import { refreshBalance, getBalance, getBalanceDisplay, verifyFunding, sendMoney, loadTransactions, loadWalletAnalytics } from '../state/ledger.js';
 import { isAuthenticated, getCurrentUser, hydrateProfile, authorizedRequest } from '../state/session.js';
 import { formatCurrency } from '@thekapita/shared/currency';
 import { renderKapitaQr } from '../ui/kapitaQr.js';
@@ -9,6 +9,7 @@ import { BrowserQRCodeReader } from '@zxing/browser';
 import { ApiError } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { showToast } from './app.js';
+import { startTopup, validateTopupAmount, topupLimitsHint, TOPUP_MIN, TOPUP_MAX } from '../ui/topup.js';
 
 // Gate the page: if no token, redirect to auth
 if (!isAuthenticated()) {
@@ -214,7 +215,8 @@ function openWalletModal(actionType, recipientId = '') {
       <form class="wallet-modal-form" onsubmit="executeFunding(event)">
         <div class="form-group">
           <label for="fundAmount">Amount (₦)</label>
-          <input type="number" id="fundAmount" name="amount" placeholder="0.00" class="form-control" min="0.01" step="0.01" inputmode="decimal" required />
+          <input type="number" id="fundAmount" name="amount" placeholder="0.00" class="form-control" min="${TOPUP_MIN}" max="${TOPUP_MAX}" step="0.01" inputmode="decimal" required />
+          <small class="form-hint">${topupLimitsHint()}</small>
         </div>
         <div class="wallet-quick-amounts" aria-label="Quick amounts">
           <button type="button" class="btn-sm" onclick="setQuickAmount(5000)">₦5,000</button>
@@ -408,9 +410,10 @@ async function executeFunding(event) {
   const submitBtn = document.getElementById('fundSubmitBtn');
   const amount = parseFloat(amountInput?.value);
 
-  if (!amount || amount <= 0) {
-    if (window.showToast) window.showToast('Enter a valid amount greater than zero.', 'error');
-    else alert('Enter a valid amount greater than zero.');
+  const invalid = validateTopupAmount(amount);
+  if (invalid) {
+    if (window.showToast) window.showToast(invalid, 'error');
+    else alert(invalid);
     return;
   }
 
@@ -420,16 +423,11 @@ async function executeFunding(event) {
   }
 
   try {
-    const funding = await fundWallet(amount, channelSelect?.value ?? 'bank_transfer');
-
     // Flutterwave is configured: hand the customer over to the hosted checkout. The wallet is credited only
     // after the server verifies the payment (see handleFundingReturn), never from this redirect.
-    const checkoutUrl = safeCheckoutUrl(funding?.payment_link);
-    if (checkoutUrl) {
-      showToast('Redirecting you to secure checkout…', 'info');
-      window.location.assign(checkoutUrl);
-      return;
-    }
+    showToast('Redirecting you to secure checkout…', 'info');
+    const { redirected } = await startTopup(amount, channelSelect?.value ?? 'bank_transfer');
+    if (redirected) return;
 
     if (window.showToast) window.showToast('Funding request recorded. Funds will appear after provider confirmation.', 'info');
     else alert('Funding request recorded. Funds will appear after provider confirmation.');
@@ -809,15 +807,6 @@ function updateCardholderName() {
 
 // Inside your existing DOMContentLoaded or initialization function, make sure it triggers:
 /** Only ever follow https links on Flutterwave's own domain. */
-function safeCheckoutUrl(link) {
-  try {
-    const url = new URL(link);
-    return url.protocol === 'https:' && /(^|\.)flutterwave\.com$/.test(url.hostname) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Flutterwave redirects back with ?status=...&tx_ref=...&transaction_id=... Ask the server what really happened. */
 async function handleFundingReturn() {
   const params = new URLSearchParams(window.location.search);
@@ -843,8 +832,37 @@ async function handleFundingReturn() {
   hydrateTransactions();
 }
 
+/**
+ * A customer can pay and never come back (closed tab, lost connection). Ask the server to settle their
+ * newest open top-ups; it verifies each with Flutterwave and credits the wallet at most once.
+ */
+async function recoverPendingTopups() {
+  const KEY = 'kapita.topup.recovery';
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(KEY) || 0) < 120000) return;
+    sessionStorage.setItem(KEY, String(Date.now()));
+    const topups = await authorizedRequest(`${ENDPOINTS.payments.topups}?limit=10`);
+    const open = (Array.isArray(topups) ? topups : []).filter((t) => t.status === 'pending').slice(0, 3);
+    let credited = false;
+    for (const t of open) {
+      try {
+        if (await verifyFunding(t.reference, null) === 'confirmed') credited = true;
+      } catch {
+        /* still unsettled; the next visit or the server's reconcile job will pick it up */
+      }
+    }
+    if (credited) {
+      showToast('A recent top-up has been confirmed and added to your wallet.', 'success', 6000);
+      hydrateBalance();
+      hydrateTransactions();
+    }
+  } catch {
+    /* recovery is best-effort */
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-  handleFundingReturn();
+  handleFundingReturn().then(recoverPendingTopups);
   hydrateBalance();
   hydrateTransactions();
   initRecipientsEngine();

@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q, Sum, Value
@@ -442,6 +443,9 @@ def fund_wallet(request, payload: FundWalletIn):
     if not idempotency_key:
         raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
     _profile(request.auth)
+    lo, hi = settings.WALLET_TOPUP_MIN, settings.WALLET_TOPUP_MAX
+    if payload.amount != payload.amount.quantize(Decimal("0.01")) or not (lo <= payload.amount <= hi):
+        raise HttpError(422, f"Top-ups must be between \u20a6{lo:,} and \u20a6{hi:,}.")
 
     def do_fund():
         # The wallet is credited ONLY by bills.funding.confirm_funding, after Flutterwave confirms the payment

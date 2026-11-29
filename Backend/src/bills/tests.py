@@ -253,6 +253,72 @@ class FundingTests(TestCase):
             r = self.client.get(f"/api/payments/flutterwave/verify?tx_ref={ref}&transaction_id=9", **self.h)
         self.assertEqual((r.json()["status"], self.balance()), ("pending", 0))
 
+    def verify(self, ref, tid=None):
+        q = f"?tx_ref={ref}" + (f"&transaction_id={tid}" if tid else "")
+        return self.client.get(f"/api/payments/flutterwave/verify{q}", **self.h).json()["status"]
+
+    def test_failed_attempt_leaves_request_open_for_a_retry(self):
+        ref = self._pending()
+        with mock.patch.object(flw, "verify_transaction", return_value=self.tx(ref, status="failed")):
+            self.assertEqual(self.verify(ref, 1), "failed")
+        self.assertEqual(WalletFundingRequest.objects.get().status, "pending")
+        with mock.patch.object(flw, "verify_transaction", return_value=self.tx(ref, id=2)):
+            self.assertEqual(self.verify(ref, 2), "confirmed")
+        self.assertEqual(self.balance(), Decimal("5000"))
+
+    def test_mismatched_payment_closes_the_request_without_credit(self):
+        ref = self._pending()
+        with mock.patch.object(flw, "verify_transaction", return_value=self.tx(ref, amount=100)):
+            self.assertEqual(self.verify(ref, 3), "failed")
+        self.assertEqual(WalletFundingRequest.objects.get().status, "failed")
+        with mock.patch.object(flw, "verify_transaction", return_value=self.tx(ref)):
+            self.assertEqual(self.verify(ref, 3), "failed")   # stays closed
+        self.assertEqual(self.balance(), 0)
+
+    def test_recovery_by_reference_credits_without_a_transaction_id(self):
+        ref = self._pending()
+        with mock.patch.object(flw, "verify_by_reference", return_value=self.tx(ref)) as m:
+            self.assertEqual(self.verify(ref), "confirmed")
+        m.assert_called_once_with(ref)
+        self.assertEqual(self.balance(), Decimal("5000"))
+
+    def test_recovery_by_reference_stays_pending_when_flutterwave_has_no_record(self):
+        ref = self._pending()
+        with mock.patch.object(flw, "verify_by_reference", side_effect=flw.FlutterwaveError("No transaction", definitive=True)):
+            self.assertEqual(self.verify(ref), "pending")
+        self.assertEqual(self.balance(), 0)
+
+    def test_amount_limits(self):
+        for i, amount in enumerate((50, 1000001, "100.555")):
+            r = self.fund(key=f"lim{i}", amount=amount)
+            self.assertEqual(r.status_code, 422, (amount, r.content))
+        self.assertFalse(WalletFundingRequest.objects.exists())
+
+    def test_topups_lists_only_my_recent_requests(self):
+        mine = self._pending()
+        other = User.objects.create_user("o", "o@example.com", "pw-12345")
+        Wallet.objects.create(user=other)
+        WalletFundingRequest.objects.create(wallet=other.wallet, reference="THEIRS", amount=Decimal("100"), channel="card", idempotency_key="z")
+        r = self.client.get("/api/payments/flutterwave/topups?limit=10", **self.h)
+        self.assertEqual([t["reference"] for t in r.json()], [mine])
+        self.assertEqual(r.json()[0]["status"], "pending")
+
+    def test_reconcile_funding_settles_and_expires(self):
+        from datetime import timedelta
+        from django.core.management import call_command
+        from django.utils import timezone
+        paid, stale = self._pending(key="a"), self._pending(key="b")
+        WalletFundingRequest.objects.filter(reference__in=[paid, stale]).update(created_at=timezone.now() - timedelta(hours=30))
+        def by_ref(ref):
+            if ref == paid:
+                return self.tx(ref)
+            raise flw.FlutterwaveError("No transaction", definitive=True)
+        with mock.patch.object(flw, "verify_by_reference", side_effect=by_ref):
+            call_command("reconcile_funding", "--older-than", "5", "--expire-after", "24", stdout=io.StringIO())
+        self.assertEqual(WalletFundingRequest.objects.get(reference=paid).status, "confirmed")
+        self.assertEqual(WalletFundingRequest.objects.get(reference=stale).status, "failed")
+        self.assertEqual(self.balance(), Decimal("5000"))
+
     def test_cannot_confirm_someone_elses_funding(self):
         ref = self._pending()
         other = User.objects.create_user("x", "x@example.com", "pw-12345")

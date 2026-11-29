@@ -5,7 +5,11 @@
    settings) and is written back through PATCH /profile/me, /profile/preferences
    and /profile/settings. The DOM is only ever painted FROM that object.
    ========================================================================== */
-import { refreshBalance, getBalanceDisplay } from '../state/ledger.js';
+import { refreshBalance, getBalanceDisplay, loadTransactions } from '../state/ledger.js';
+import { authorizedRequest } from '../state/session.js';
+import { ENDPOINTS } from '@thekapita/shared/endpoints';
+import { h } from '../ui/dom.js';
+import { startTopup, validateTopupAmount, topupLimitsHint, TOPUP_MIN, TOPUP_MAX } from '../ui/topup.js';
 import { renderKapitaQr } from '../ui/kapitaQr.js';
 import {
   isAuthenticated,
@@ -81,6 +85,17 @@ function paint(user) {
   });
   const bioEl = document.querySelector('.bio-text');
   if (bioEl) bioEl.textContent = user.bio || '';
+
+  const tier = Number(user.kyc_tier) || 0;
+  const badge = document.getElementById('kycBadge');
+  const tag = document.getElementById('verifiedTag');
+  if (badge) {
+    badge.hidden = tier < 1;
+    badge.title = badge.ariaLabel = `Verified Tier ${tier} identity`;
+  }
+  if (tag) tag.hidden = tier < 1;
+  const sec = document.getElementById('secKyc');
+  if (sec) sec.textContent = tier >= 1 ? `Tier ${tier}` : 'Not yet verified';
 }
 
 async function hydrateIdentity() {
@@ -339,10 +354,162 @@ function bindSettingToggles() {
   });
 }
 
+/* --------------------------------------------------------------------------
+   2. LEDGER (overview + activity tab) FROM GET /wallet/transactions
+   -------------------------------------------------------------------------- */
+
+let ledgerRows = [];
+let ledgerFilter = 'all';
+
+function formatWhen(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function ledgerRow(tx) {
+  const credit = tx.kind === 'credit';
+  const amount = `${credit ? '+' : '-'}₦${Number(tx.amount).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
+  const pending = tx.status === 'pending';
+  return h('div', { class: 'activity-row' },
+    h('div', { class: `act-icon-wrapper ${credit ? 'pay' : 'eats'}` },
+      h('span', { class: 'material-symbols-outlined', 'aria-hidden': 'true' }, credit ? 'south_west' : 'north_east')),
+    h('div', { class: 'act-details' },
+      h('p', { class: 'act-title' }, h('strong', {}, 'Pay: '), tx.counterparty || 'Wallet'),
+      h('span', { class: 'act-time' }, `${formatWhen(tx.created_at)}${pending ? ' · Pending' : ''}`)),
+    h('span', { class: `act-amount ${credit ? 'positive' : 'negative'}` }, amount));
+}
+
+function renderLedger() {
+  const empty = (text) => h('p', { class: 'act-time' }, text);
+  const overview = document.getElementById('overviewActivity');
+  const full = document.getElementById('ledgerList');
+  if (overview) {
+    overview.replaceChildren(...(ledgerRows.length ? ledgerRows.slice(0, 3).map(ledgerRow) : [empty('No activity yet.')]));
+  }
+  if (full) {
+    const rows = ledgerRows.filter((tx) => ledgerFilter === 'all' || tx.kind === ledgerFilter);
+    full.replaceChildren(...(rows.length ? rows.map(ledgerRow) : [empty('No transactions to show.')]));
+  }
+}
+
+async function hydrateLedger() {
+  try {
+    ledgerRows = await loadTransactions(50);
+    renderLedger();
+  } catch (err) {
+    console.error('Could not load activity:', err);
+    for (const id of ['overviewActivity', 'ledgerList']) {
+      document.getElementById(id)?.replaceChildren(h('p', { class: 'act-time' }, 'Activity is unavailable right now.'));
+    }
+  }
+}
+
+function bindLedgerFilters() {
+  document.querySelectorAll('[data-ledger-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ledgerFilter = btn.dataset.ledgerFilter;
+      document.querySelectorAll('[data-ledger-filter]').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      renderLedger();
+    });
+  });
+}
+
+/* --------------------------------------------------------------------------
+   3. SERVICE TILES: live counts only where the API has something real to say
+   -------------------------------------------------------------------------- */
+
+const ACTIVE_ORDER = new Set(['incoming', 'preparing', 'dispatch', 'handed_over']);
+
+function setTile(key, text, active) {
+  const tile = document.querySelector(`[data-service="${key}"]`);
+  if (!tile) return;
+  const p = tile.querySelector('p');
+  if (p && text) p.textContent = text;
+  tile.querySelector('.status-dot')?.classList.toggle('active', Boolean(active));
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+async function hydrateServices() {
+  const [orders, saved] = await Promise.allSettled([
+    authorizedRequest(ENDPOINTS.food.orders),
+    authorizedRequest(ENDPOINTS.haven.bookmarks),
+  ]);
+  if (orders.status === 'fulfilled' && Array.isArray(orders.value)) {
+    const n = orders.value.filter((o) => ACTIVE_ORDER.has(o.status)).length;
+    setTile('eats', n ? plural(n, 'active order', 'active orders') : 'No active orders', n > 0);
+  }
+  if (saved.status === 'fulfilled' && Array.isArray(saved.value)) {
+    const n = saved.value.length;
+    setTile('haven', n ? plural(n, 'saved home', 'saved homes') : 'No saved homes', n > 0);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. TOP UP (Flutterwave checkout; the server credits the wallet after verifying)
+   -------------------------------------------------------------------------- */
+
+function openTopupModal() {
+  const modal = document.getElementById('topupModal');
+  const amount = document.getElementById('topupAmount');
+  if (!modal || !amount) return;
+  amount.min = String(TOPUP_MIN);
+  amount.max = String(TOPUP_MAX);
+  document.getElementById('topupHint').textContent = topupLimitsHint();
+  modal.classList.add('active');
+  modal.setAttribute('aria-hidden', 'false');
+  amount.focus();
+}
+
+function closeTopupModal(event) {
+  if (event && event.target !== event.currentTarget) return;
+  const modal = document.getElementById('topupModal');
+  modal?.classList.remove('active');
+  modal?.setAttribute('aria-hidden', 'true');
+}
+
+async function submitTopup(event) {
+  event.preventDefault();
+  const amount = parseFloat(document.getElementById('topupAmount').value);
+  const channel = document.getElementById('topupChannel').value;
+  const problem = validateTopupAmount(amount);
+  if (problem) {
+    notify(problem, 'error');
+    return;
+  }
+  const btn = document.getElementById('topupSubmit');
+  btn.disabled = true;
+  btn.textContent = 'Starting checkout…';
+  try {
+    notify('Redirecting you to secure checkout…', 'info');
+    // Flutterwave sends the customer back to the wallet page, which verifies the payment with the server.
+    const { redirected } = await startTopup(amount, channel);
+    if (!redirected) {
+      notify('Top-up recorded. Your balance updates once the payment is confirmed.', 'info');
+      closeTopupModal();
+      hydrateBalance();
+      hydrateLedger();
+    }
+  } catch (err) {
+    notify(err.message || 'Could not start the top-up.', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Continue to pay';
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   bindSettingToggles();
+  bindLedgerFilters();
   hydrateBalance();
   hydrateIdentity();
+  hydrateLedger();
+  hydrateServices();
 });
 
 // Window bridge: profile.html uses inline onclick attributes.
@@ -355,3 +522,6 @@ window.openQrModal = openQrModal;
 window.closeQrModal = closeQrModal;
 window.copyKapitaId = copyKapitaId;
 window.signOut = signOut;
+window.openTopupModal = openTopupModal;
+window.closeTopupModal = closeTopupModal;
+window.submitTopup = submitTopup;

@@ -184,12 +184,30 @@ class VerifyOut(Schema):
 
 
 @flw_router.get("/verify", response=VerifyOut, auth=JWTAuth())
-def verify_funding(request, tx_ref: str, transaction_id: str = ""):
+def verify_funding(request, tx_ref: str, transaction_id: str = ""):  # id optional: falls back to lookup by reference
     """Called by the wallet page when Flutterwave redirects the customer back. Credits the wallet once."""
     try:
-        return {"status": funding.confirm_funding(tx_ref, transaction_id, user=request.auth)}
+        return {"status": funding.confirm_funding(tx_ref, transaction_id or None, user=request.auth)}
     except FlutterwaveError:
         raise HttpError(502, "Could not confirm your payment yet. It will reflect shortly if it succeeded.")
+
+
+class TopupOut(Schema):
+    reference: str
+    amount: float
+    channel: str
+    status: str
+    created_at: str
+
+
+@flw_router.get("/topups", response=list[TopupOut], auth=JWTAuth())
+def recent_topups(request, limit: int = 10):
+    """The caller's latest wallet top-ups. The wallet page re-checks pending ones so a customer who paid and
+    closed the tab still gets credited even if the webhook was missed."""
+    from app.models import WalletFundingRequest
+    qs = WalletFundingRequest.objects.filter(wallet__user=request.auth).order_by("-created_at")[: max(1, min(limit, 30))]
+    return [{"reference": f.reference, "amount": float(f.amount), "channel": f.channel, "status": f.status,
+             "created_at": f.created_at.isoformat()} for f in qs]
 
 
 @flw_router.post("/webhook")

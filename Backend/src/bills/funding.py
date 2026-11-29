@@ -38,9 +38,11 @@ def start_checkout(user, funding: WalletFundingRequest) -> str:
     return link
 
 
-def confirm_funding(tx_ref, transaction_id, user=None) -> str:
+def confirm_funding(tx_ref, transaction_id=None, user=None) -> str:
     """Verify with Flutterwave and credit the wallet once. Returns confirmed | failed | pending | unknown.
 
+    With a transaction id (webhook / return from checkout) we verify that transaction; without one (recovery of a
+    customer who paid and never came back) we look the payment up by our own reference.
     Raises FlutterwaveError when Flutterwave can't be reached (callers decide whether to retry).
     """
     if not tx_ref:
@@ -50,13 +52,22 @@ def confirm_funding(tx_ref, transaction_id, user=None) -> str:
         return "unknown"
     if funding.status == WalletFundingRequest.Status.CONFIRMED:
         return "confirmed"
-    if funding.status == WalletFundingRequest.Status.FAILED or not transaction_id:
-        return funding.status if funding.status != WalletFundingRequest.Status.CONFIRMED else "confirmed"
+    if funding.status == WalletFundingRequest.Status.FAILED:
+        return "failed"    # closed: expired, or the payment didn't match the request (needs a human)
 
-    tx = flw.verify_transaction(transaction_id)   # never trust the webhook/redirect payload itself
+    try:
+        tx = flw.verify_transaction(transaction_id) if transaction_id else flw.verify_by_reference(funding.reference)
+    except flw.FlutterwaveError as exc:
+        if not transaction_id and exc.definitive:
+            return "pending"   # Flutterwave has no payment attempt for this reference (yet)
+        raise
     state = str(tx.get("status") or "").lower()
     if state in {"pending", "processing", ""}:
         return "pending"
+    if state != "successful":
+        # This attempt failed (declined card, abandoned transfer...). Do NOT close the request: Flutterwave's
+        # checkout lets the customer retry on the same reference, and a later success must still be credited.
+        return "failed"
 
     with transaction.atomic():
         funding = WalletFundingRequest.objects.select_for_update().select_related("wallet__user").get(pk=funding.pk)
@@ -67,14 +78,12 @@ def confirm_funding(tx_ref, transaction_id, user=None) -> str:
         except (InvalidOperation, TypeError):
             paid = Decimal("0")
         ok = (
-            state == "successful"
-            and tx.get("tx_ref") == funding.reference
+            tx.get("tx_ref") == funding.reference
             and str(tx.get("currency")).upper() == "NGN"
             and paid >= funding.amount
         )
-        if not ok:
-            if state == "successful":  # money moved but doesn't match what we asked for: needs a human
-                log.error("Funding %s verified successful but mismatched: %s", funding.reference, tx)
+        if not ok:  # money moved but doesn't match what we asked for: close it and flag for a human
+            log.error("Funding %s verified successful but mismatched: %s", funding.reference, tx)
             funding.status = WalletFundingRequest.Status.FAILED
             funding.save(update_fields=["status"])
             return "failed"
@@ -82,3 +91,14 @@ def confirm_funding(tx_ref, transaction_id, user=None) -> str:
         funding.status = WalletFundingRequest.Status.CONFIRMED
         funding.save(update_fields=["status"])
         return "confirmed"
+
+
+def expire_if_stale(funding: WalletFundingRequest, max_age_hours: int) -> bool:
+    """Close a still-pending top-up nobody paid for. Call only after confirm_funding came back 'pending'."""
+    from datetime import timedelta
+    from django.utils import timezone
+    if funding.status == WalletFundingRequest.Status.PENDING and funding.created_at < timezone.now() - timedelta(hours=max_age_hours):
+        funding.status = WalletFundingRequest.Status.FAILED
+        funding.save(update_fields=["status"])
+        return True
+    return False

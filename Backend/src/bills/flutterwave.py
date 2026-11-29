@@ -111,5 +111,10 @@ def create_checkout(*, tx_ref, amount, email, name, phone="", redirect_url, opti
     return _call("POST", "/payments", body=body)["data"]
 
 
+def verify_by_reference(tx_ref):
+    """Look a payment up by OUR reference: used when the customer never came back with a transaction id."""
+    return _call("GET", "/transactions/verify_by_reference", params={"tx_ref": tx_ref})["data"]
+
+
 def verify_transaction(transaction_id):
     return _call("GET", f"/transactions/{urllib.parse.quote(str(transaction_id), safe='')}/verify")["data"]

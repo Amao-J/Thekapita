@@ -86,7 +86,8 @@ export const ENDPOINTS = Object.freeze({
     payment: (reference) => `/bills/${reference}`, // polling settles pending payments
   },
   payments: {
-    verifyFunding: '/payments/flutterwave/verify', // GET ?tx_ref&transaction_id, on return from Flutterwave checkout
+    verifyFunding: '/payments/flutterwave/verify', // GET ?tx_ref&transaction_id (transaction_id optional), on return from Flutterwave checkout
+    topups: '/payments/flutterwave/topups', // GET ?limit, the caller's recent top-ups (reference, amount, channel, status, created_at)
   },
   haven: {
     properties: '/haven/properties', // GET (public, live only; ?intent&category&q&city&min_price&max_price&bedrooms) / POST (signed in)

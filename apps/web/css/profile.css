@@ -1263,3 +1263,15 @@
     justify-content: center;
   }
 }
+
+a.action-btn {
+  text-decoration: none;
+  color: inherit;
+}
+
+#topupHint {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-muted, #64748b);
+}
