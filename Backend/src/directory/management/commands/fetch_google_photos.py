@@ -55,6 +55,13 @@ class Command(BaseCommand):
                 if exc.status in (400, 401, 403, 429):  # key problem or quota: every other call would fail too
                     raise CommandError(f"Stopping: {exc}. Check the key, that Places API (New) is enabled, and your quota.")
                 continue
+            if found and not found["photo_name"]:
+                # The search result had no photos; ask for the place's own details, which can list them.
+                try:
+                    found["photo_name"], found["author"] = google_places.refresh_photo(key, found["place_id"])
+                    found["photo_count"] = 1 if found["photo_name"] else 0
+                except google_places.GooglePlacesError as exc:
+                    self.stderr.write(f"  {listing.id} {listing.name}: details lookup failed ({exc})")
             if opts["verbose"]:
                 self.stdout.write(f"  {listing.id} {listing.name!r} -> " + (
                     f"{found['matched_name']!r}, {found['photo_count']} photo(s)" if found else "no confident match"))

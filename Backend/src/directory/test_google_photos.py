@@ -62,6 +62,16 @@ class FetchCommand(TestCase):
         self.assertEqual(listing.image_key, "")  # nothing was downloaded into our storage
         self.assertIsNotNone(listing.google_checked_at)
 
+    def test_falls_back_to_place_details_when_the_search_result_has_no_photos(self):
+        listing = make_listing()
+        bare = {**FOUND, "photo_name": "", "author": ""}
+        with patch.object(google_places, "find_place", return_value=bare), \
+                patch.object(google_places, "refresh_photo", return_value=("places/P1/photos/Det", "Ann")) as details:
+            self.run_command()
+        details.assert_called_once_with("test-key", "P1")
+        listing.refresh_from_db()
+        self.assertEqual((listing.google_photo_name, listing.google_photo_author), ("places/P1/photos/Det", "Ann"))
+
     def test_dry_run_saves_nothing(self):
         listing = make_listing()
         with patch.object(google_places, "find_place", return_value=FOUND):
