@@ -88,7 +88,11 @@ def save_uploaded_photo(request, obj, form, prefix):
     else:
         key = ""
     obj.image_key = key
-    obj.save(update_fields=["image_key"])
+    fields = ["image_key"]
+    if hasattr(obj, "photo_credit"):  # a directory listing: the new photo is ours, so drop the old photo's credit
+        obj.photo_credit = obj.photo_source_url = ""
+        fields += ["photo_credit", "photo_source_url"]
+    obj.save(update_fields=fields)
     if previous and previous != key:
         storage.delete_object(previous)
     messages.success(request, f"{obj}: photo {'uploaded' if key else 'removed'}.")

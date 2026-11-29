@@ -149,3 +149,13 @@ Google's rules, which the code follows:
   (`image_credit` in the API). A photo someone uploads always replaces the Google one, and then carries no Google tag.
 - A place is matched only if its name and map position agree with ours; otherwise it gets no photo rather than a wrong one.
 - Every lookup and every picture view is billed by Google. Use `--limit`, `--dry-run`, and a budget alert in Google Cloud.
+
+## Wikimedia Commons photos (`fetch_commons_photos`)
+
+`python manage.py fetch_commons_photos --dry-run --verbose` reads the OSM snapshot (`exports/abuja-lagos.json`) for places
+tagged `wikimedia_commons=File:...` or `wikidata=Q...`, and for each one that is a listing in your database it checks the
+file's licence on Commons, downloads a web-size copy, stores it in the bucket and saves the credit line.
+- Only CC0, public domain, CC BY and CC BY-SA files are used; NC/ND/non-free files are refused.
+- The apps show the credit ("Photo: <author>, CC BY-SA 4.0, via Wikimedia Commons") on the photo, as the licence requires.
+- Very few places are tagged (about 135 of 3,350 in the Abuja/Lagos snapshot, mostly landmarks, rarely restaurants).
+- Uploading a new photo (app or admin) replaces the Commons photo and its credit.

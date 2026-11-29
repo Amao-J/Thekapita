@@ -1,7 +1,10 @@
 /**
- * The label Google requires on its photos: a small "© Google" tag on the picture itself, and the full line
- * ("Photo © Google · by <photographer>") next to it. Only listings whose photo came from Google have `image_credit`.
+ * The credit that must be shown with a photo we do not own: a small tag on the picture itself ("© Google" or
+ * "Wikimedia Commons") and the full line next to it ("Photo © Google · by <photographer>" /
+ * "Photo: <author>, CC BY-SA 4.0, via Wikimedia Commons"). Only such listings have `image_credit`.
  */
+const shortLabel = (credit) => (/google/i.test(credit) ? '\u00A9 Google' : /commons/i.test(credit) ? 'Wikimedia Commons' : 'Photo credit');
+
 const TAG_STYLE = 'position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px);padding:1px 6px;border-radius:6px;'
   + 'background:rgba(15,23,42,.78);color:#fff;font-size:10px;font-weight:700;line-height:16px;white-space:nowrap;'
   + 'overflow:hidden;text-overflow:ellipsis;pointer-events:none;';
@@ -13,7 +16,7 @@ export function photoCreditTag(credit) {
   tag.className = 'photo-credit-tag';
   tag.style.cssText = TAG_STYLE;
   tag.title = credit;
-  tag.textContent = '© Google';
+  tag.textContent = shortLabel(credit);
   return tag;
 }
 

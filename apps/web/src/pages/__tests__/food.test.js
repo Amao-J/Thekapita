@@ -126,4 +126,13 @@ describe.skipIf(!jsdom)('food page directory listings', () => {
     expect(google.textContent).toContain('Photo \u00A9 Google \u00B7 by Jane');
     expect(own.querySelector('.photo-credit-tag')).toBeNull();
   });
+
+  it('tags a Wikimedia Commons photo as Commons, not Google', async () => {
+    await boot({
+      0: [listing(1, { name: 'Gate', source: 'directory', is_orderable: false, image_credit: 'Photo: Jane Doe, CC BY-SA 4.0, via Wikimedia Commons' })],
+    });
+    const card = document.querySelector('#restaurantDirectoryList .directory-restaurant-card');
+    expect(card.querySelector('.photo-credit-tag').textContent).toBe('Wikimedia Commons');
+    expect(card.textContent).toContain('CC BY-SA 4.0, via Wikimedia Commons');
+  });
 });

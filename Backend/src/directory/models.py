@@ -56,6 +56,9 @@ class Listing(models.Model):
     google_photo_name = models.CharField(max_length=512, blank=True, default="")
     google_photo_author = models.CharField(max_length=255, blank=True, default="")
     google_checked_at = models.DateTimeField(null=True, blank=True)  # last time we asked Google (so reruns skip it)
+    # Credit for a stored photo that is not ours (a free-licensed Wikimedia Commons file): shown wherever the photo is.
+    photo_credit = models.CharField(max_length=300, blank=True, default="")
+    photo_source_url = models.URLField(max_length=500, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -84,8 +87,10 @@ class Listing(models.Model):
 
     @property
     def image_credit(self) -> str | None:
-        """The line that must be shown next to a Google photo; None for every other photo."""
-        if self.image_key or not self.google_photo_name:
+        """The credit line that must be shown with the photo (Google or Wikimedia Commons); None when the photo is ours."""
+        if self.image_key:
+            return self.photo_credit or None  # a Commons photo carries its licence credit; a staff/owner upload carries none
+        if not self.google_photo_name:
             return None
         return f"Photo \u00A9 Google \u00B7 by {self.google_photo_author}" if self.google_photo_author else "Photo \u00A9 Google"
 

@@ -282,7 +282,8 @@ def confirm_listing_image_upload(request, listing_id: int, payload: ListingImage
     key = uploads.verify_upload(_image_prefix(listing), payload.key)
     previous = listing.image_key
     listing.image_key = key
-    listing.save(update_fields=["image_key", "updated_at"])
+    listing.photo_credit = listing.photo_source_url = ""  # this is our own photo now, not the credited one it replaces
+    listing.save(update_fields=["image_key", "photo_credit", "photo_source_url", "updated_at"])
     if previous and previous != key:
         storage.delete_object(previous)  # the replaced photo is no longer needed
     return {"id": listing.id, "image_key": listing.image_key, "image_url": listing.image_url}
@@ -293,7 +294,8 @@ def delete_listing_image(request, listing_id: int):
     listing = _image_upload_listing(listing_id, request.auth)
     previous = listing.image_key
     listing.image_key = ""
-    listing.save(update_fields=["image_key", "updated_at"])
+    listing.photo_credit = listing.photo_source_url = ""
+    listing.save(update_fields=["image_key", "photo_credit", "photo_source_url", "updated_at"])
     storage.delete_object(previous)
     return {"id": listing.id, "image_key": "", "image_url": None}
 
