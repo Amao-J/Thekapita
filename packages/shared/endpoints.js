@@ -85,6 +85,13 @@ export const ENDPOINTS = Object.freeze({
     history: '/bills/history',
     payment: (reference) => `/bills/${reference}`, // polling settles pending payments
   },
+  withdrawals: {
+    banks: '/withdrawals/banks',
+    quote: '/withdrawals/quote', // POST {bank_code, account_number, amount} -> verified account name + fee breakdown
+    create: '/withdrawals/new', // POST same body + expected_total, Idempotency-Key required
+    history: '/withdrawals/history',
+    withdrawal: (reference) => `/withdrawals/${reference}`, // polling settles processing withdrawals
+  },
   payments: {
     verifyFunding: '/payments/flutterwave/verify', // GET ?tx_ref&transaction_id (transaction_id optional), on return from Flutterwave checkout
     topups: '/payments/flutterwave/topups', // GET ?limit, the caller's recent top-ups (reference, amount, channel, status, created_at)

@@ -1,8 +1,8 @@
 from django.contrib import admin
 
 from . import flutterwave as flw
-from . import services
-from .models import BillPayment
+from . import services, withdrawals
+from .models import BillPayment, Withdrawal
 
 
 @admin.register(BillPayment)
@@ -28,3 +28,28 @@ class BillPaymentAdmin(admin.ModelAdmin):
             services.refresh_bill(p, force=True)
             n += 1
         self.message_user(request, f"Re-checked {n} pending payment(s).")
+
+
+@admin.register(Withdrawal)
+class WithdrawalAdmin(admin.ModelAdmin):
+    list_display = ("reference", "user", "amount", "platform_fee", "flw_fee", "bank_name", "account_number", "status", "created_at")
+    list_filter = ("status", "bank_name")
+    search_fields = ("reference", "flw_transfer_id", "account_number", "account_name", "user__email")
+    readonly_fields = [f.name for f in Withdrawal._meta.fields]
+    actions = ["recheck"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Re-check with Flutterwave (settles or refunds processing ones)")
+    def recheck(self, request, queryset):
+        if not flw.configured():
+            return self.message_user(request, "Flutterwave is not configured.", level="error")
+        n = 0
+        for w in queryset.filter(status=Withdrawal.Status.PENDING):
+            withdrawals.refresh_withdrawal(w, force=True)
+            n += 1
+        self.message_user(request, f"Re-checked {n} processing withdrawal(s).")

@@ -13,7 +13,7 @@ from app.auth import issue_token_pair
 from app.models import LedgerEntry, Wallet, WalletFundingRequest
 
 from . import flutterwave as flw
-from .models import BillPayment
+from .models import BillPayment, Withdrawal
 
 User = get_user_model()
 FLW_ON = dict(FLW_SECRET_KEY="FLWSECK_TEST-x", FLW_SECRET_HASH="s3cret", FLW_BASE_URL="https://flw.test/v3")
@@ -414,3 +414,196 @@ class ClientErrorClassificationTests(TestCase):
 
     def test_success_returns_body(self):
         self.assertEqual(self.call(body=b'{"status":"success","data":{"a":1}}')["data"], {"a": 1})
+
+
+BANKS = [{"code": "058", "name": "GTBank"}, {"code": "044", "name": "Access Bank"}]
+
+
+@override_settings(**FLW_ON)
+class WithdrawalTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user("u", "u@example.com", "pw-12345", first_name="Ada", last_name="Lovelace")
+        Wallet.objects.create(user=self.user)
+        from app.models import Profile
+        Profile.objects.create(user=self.user, kapita_id="KPT-1", kyc_tier=1)
+        ledger.credit(self.user, Decimal("100000"), "SEED-1")
+        self.h = bearer(self.user)
+        self._patches = [
+            mock.patch.object(flw, "banks", return_value=BANKS),
+            mock.patch.object(flw, "resolve_account", return_value={"account_number": "0123456789", "account_name": "LOVELACE ADA AUGUSTA"}),
+            mock.patch.object(flw, "transfer_fee", return_value=26.88),
+            mock.patch.object(flw, "create_transfer", return_value={"id": 555, "status": "NEW", "reference": "x"}),
+            mock.patch.object(flw, "get_transfer", return_value={"id": 555, "status": "SUCCESSFUL"}),
+            mock.patch.object(flw, "find_transfer", return_value=None),
+        ]
+        (self.m_banks, self.m_resolve, self.m_fee, self.m_create, self.m_get, self.m_find) = [p.start() for p in self._patches]
+        self.addCleanup(lambda: [p.stop() for p in self._patches])
+
+    def balance(self):
+        return Wallet.objects.get(user=self.user).balance
+
+    def body(self, **over):
+        b = {"bank_code": "058", "account_number": "0123456789", "amount": 10000}
+        b.update(over)
+        return b
+
+    def quote(self, **over):
+        return self.client.post("/api/withdrawals/quote", self.body(**over), content_type="application/json", **self.h)
+
+    def withdraw(self, key="w1", **over):
+        return self.client.post("/api/withdrawals/new", self.body(**over), content_type="application/json",
+                                HTTP_IDEMPOTENCY_KEY=key, **self.h)
+
+    def test_quote_adds_one_and_a_half_percent_plus_flutterwave_fee(self):
+        r = self.quote()
+        self.assertEqual(r.status_code, 200, r.content)
+        q = r.json()
+        self.assertEqual((q["amount"], q["platform_fee"], q["flw_fee"], q["fee"], q["total"]),
+                         (10000.0, 150.0, 26.88, 176.88, 10176.88))
+        self.assertEqual(q["account_name"], "LOVELACE ADA AUGUSTA")
+        self.assertEqual(self.balance(), Decimal("100000"))    # a quote never moves money
+
+    def test_platform_fee_rounds_half_up_to_the_kobo(self):
+        r = self.quote(amount="101.50")      # 1.5% = 1.5225
+        self.assertEqual(r.json()["platform_fee"], 1.52)
+
+    def test_withdraw_debits_total_once_and_sends_the_amount(self):
+        r = self.withdraw()
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["status"], "pending")
+        self.assertEqual(self.balance(), Decimal("100000") - Decimal("10176.88"))
+        sent = self.m_create.call_args.kwargs
+        self.assertEqual((sent["bank_code"], sent["account_number"], sent["amount"]), ("058", "0123456789", Decimal("10000.00")))
+        self.assertEqual(LedgerEntry.objects.filter(kind="withdrawal").count(), 1)
+
+    def test_same_idempotency_key_never_debits_twice(self):
+        self.withdraw(); self.withdraw()
+        self.assertEqual(self.m_create.call_count, 1)
+        self.assertEqual(self.balance(), Decimal("100000") - Decimal("10176.88"))
+        self.assertEqual(self.withdraw(amount=20000).status_code, 409)   # same key, different payout
+
+    def test_expected_total_mismatch_is_refused_without_charging(self):
+        r = self.client.post("/api/withdrawals/new", {**self.body(), "expected_total": 10150}, content_type="application/json",
+                             HTTP_IDEMPOTENCY_KEY="m1", **self.h)
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(self.balance(), Decimal("100000"))
+        self.assertFalse(Withdrawal.objects.exists())
+
+    def test_requires_idempotency_key(self):
+        r = self.client.post("/api/withdrawals/new", self.body(), content_type="application/json", **self.h)
+        self.assertEqual(r.status_code, 400)
+
+    def test_insufficient_balance_after_fees(self):
+        r = self.withdraw(amount=100000)          # amount alone fits, amount + fees does not
+        self.assertEqual(r.status_code, 402, r.content)
+        self.assertEqual(self.balance(), Decimal("100000"))
+        self.m_create.assert_not_called()
+
+    def test_account_must_be_in_the_users_own_name(self):
+        self.m_resolve.return_value = {"account_name": "JOHN SMITH"}
+        self.assertEqual(self.withdraw().status_code, 422)
+        self.assertEqual(self.balance(), Decimal("100000"))
+        self.m_create.assert_not_called()
+
+    @override_settings(WITHDRAWAL_REQUIRE_NAME_MATCH=False)
+    def test_name_match_can_be_switched_off(self):
+        self.m_resolve.return_value = {"account_name": "JOHN SMITH"}
+        self.assertEqual(self.withdraw().status_code, 201)
+
+    def test_limits_and_account_format(self):
+        self.assertEqual(self.quote(amount=50).status_code, 400)
+        self.assertEqual(self.quote(amount=600000).status_code, 400)
+        self.assertEqual(self.quote(account_number="123").status_code, 400)
+        self.assertEqual(self.quote(bank_code="999").status_code, 400)
+
+    @override_settings(WITHDRAWAL_DAILY_LIMIT=15000)
+    def test_daily_limit(self):
+        self.assertEqual(self.withdraw("a").status_code, 201)
+        self.assertEqual(self.withdraw("b", amount=6000).status_code, 422)
+
+    @override_settings(WITHDRAWAL_MIN_KYC_TIER=2)
+    def test_kyc_tier_gate(self):
+        self.assertEqual(self.withdraw().status_code, 403)
+
+    def test_definitive_refusal_refunds_everything(self):
+        self.m_create.side_effect = flw.FlutterwaveError("Insufficient balance", definitive=True, status=400)
+        r = self.withdraw()
+        self.assertEqual(r.status_code, 502)
+        self.assertNotIn("balance", r.json()["detail"].lower())     # provider details are not shown to users
+        self.assertEqual(self.balance(), Decimal("100000"))
+        self.assertEqual(Withdrawal.objects.get().status, "failed")
+        self.assertEqual(LedgerEntry.objects.filter(kind="withdrawal_refund").count(), 1)
+
+    def test_timeout_keeps_money_held_and_never_refunds(self):
+        self.m_create.side_effect = flw.FlutterwaveError("Could not reach Flutterwave.", definitive=False)
+        r = self.withdraw()
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json()["status"], "pending")
+        self.assertEqual(self.balance(), Decimal("100000") - Decimal("10176.88"))
+        self.assertEqual(LedgerEntry.objects.filter(kind="withdrawal_refund").count(), 0)
+
+    def test_polling_settles_success_and_failure(self):
+        self.withdraw()
+        ref = Withdrawal.objects.get().reference
+        self.m_get.return_value = {"id": 555, "status": "PENDING"}
+        self.assertEqual(self.client.get(f"/api/withdrawals/{ref}", **self.h).json()["status"], "pending")
+        self.m_get.return_value = {"id": 555, "status": "SUCCESSFUL"}
+        Withdrawal.objects.update(last_checked_at=None)   # polls are rate-limited to one provider call per 15s
+        self.assertEqual(self.client.get(f"/api/withdrawals/{ref}", **self.h).json()["status"], "successful")
+        self.assertEqual(self.balance(), Decimal("100000") - Decimal("10176.88"))
+
+    def test_failed_transfer_is_refunded_once_even_if_reported_twice(self):
+        self.withdraw()
+        w = Withdrawal.objects.get()
+        from . import withdrawals
+        self.m_get.return_value = {"id": 555, "status": "FAILED", "complete_message": "Account closed"}
+        withdrawals.refresh_withdrawal(w, force=True)
+        withdrawals.refresh_withdrawal(Withdrawal.objects.get(), force=True)
+        self.assertEqual(self.balance(), Decimal("100000"))
+        self.assertEqual(LedgerEntry.objects.filter(kind="withdrawal_refund").count(), 1)
+
+    def test_a_paid_withdrawal_is_never_refunded_by_a_late_failure(self):
+        self.withdraw()
+        w = Withdrawal.objects.get()
+        from . import withdrawals
+        self.m_get.return_value = {"id": 555, "status": "SUCCESSFUL"}
+        withdrawals.refresh_withdrawal(w, force=True)
+        self.m_get.return_value = {"id": 555, "status": "FAILED"}
+        withdrawals.refresh_withdrawal(Withdrawal.objects.get(), force=True)
+        self.assertEqual(Withdrawal.objects.get().status, "successful")
+        self.assertEqual(LedgerEntry.objects.filter(kind="withdrawal_refund").count(), 0)
+
+    def test_webhook_settles_by_reference_and_ignores_payload_claims(self):
+        self.withdraw()
+        ref = Withdrawal.objects.get().reference
+        self.m_get.return_value = {"id": 555, "status": "SUCCESSFUL"}
+        r = self.client.post("/api/payments/flutterwave/webhook",
+                             json.dumps({"event": "transfer.completed", "data": {"reference": ref, "status": "FAILED"}}),
+                             content_type="application/json", HTTP_VERIF_HASH="s3cret")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Withdrawal.objects.get().status, "successful")   # we asked Flutterwave, not the payload
+
+    def test_reconcile_refunds_only_transfers_flutterwave_has_no_record_of(self):
+        from datetime import timedelta
+        from django.core.management import call_command
+        from django.utils import timezone
+        self.m_create.side_effect = flw.FlutterwaveError("timeout", definitive=False)
+        self.withdraw("old"); self.withdraw("new", amount=2000)
+        old = Withdrawal.objects.get(idempotency_key="old")
+        Withdrawal.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(hours=3))
+        Withdrawal.objects.filter(idempotency_key="new").update(created_at=timezone.now() - timedelta(minutes=10))
+        call_command("reconcile_withdrawals", stdout=io.StringIO())
+        self.assertEqual(Withdrawal.objects.get(idempotency_key="old").status, "failed")
+        self.assertEqual(Withdrawal.objects.get(idempotency_key="new").status, "pending")   # too recent to call it lost
+
+    def test_history_is_private_to_the_caller(self):
+        self.withdraw()
+        other = User.objects.create_user("o", "o@example.com", "pw-12345")
+        r = self.client.get("/api/withdrawals/history", **bearer(other))
+        self.assertEqual(r.json(), [])
+        self.assertEqual(len(self.client.get("/api/withdrawals/history", **self.h).json()), 1)
+
+    def test_banks_endpoint(self):
+        r = self.client.get("/api/withdrawals/banks", **self.h)
+        self.assertEqual([b["code"] for b in r.json()], ["044", "058"])

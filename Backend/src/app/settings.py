@@ -313,3 +313,11 @@ FLW_BILLS_CALLBACK_URL = _env("FLW_BILLS_CALLBACK_URL", default="")
 WALLET_TOPUP_MIN = int(_env("WALLET_TOPUP_MIN", default="100"))        # naira
 WALLET_TOPUP_MAX = int(_env("WALLET_TOPUP_MAX", default="1000000"))     # naira, per top-up
 BILLS_MAX_AMOUNT = int(_env("BILLS_MAX_AMOUNT", default="500000"))  # naira, per bill
+# Bank withdrawals. The user pays amount + platform fee + Flutterwave's own transfer fee.
+WITHDRAWAL_FEE_RATE = _env("WITHDRAWAL_FEE_RATE", default="0.015")          # platform fee: 1.5% of the amount
+WITHDRAWAL_MIN = int(_env("WITHDRAWAL_MIN", default="100"))                 # naira
+WITHDRAWAL_MAX = int(_env("WITHDRAWAL_MAX", default="500000"))              # naira, per withdrawal
+WITHDRAWAL_DAILY_LIMIT = int(_env("WITHDRAWAL_DAILY_LIMIT", default="1000000"))  # naira per user per day
+WITHDRAWAL_MIN_KYC_TIER = int(_env("WITHDRAWAL_MIN_KYC_TIER", default="1"))
+# Only pay out to an account whose name matches the profile name ("back to their personal accounts").
+WITHDRAWAL_REQUIRE_NAME_MATCH = _env("WITHDRAWAL_REQUIRE_NAME_MATCH", default="true").lower() != "false"

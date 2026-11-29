@@ -186,3 +186,33 @@ def escrow_release(seller, amount: Decimal, reference: str):
 
 def escrow_refund(buyer, amount: Decimal, reference: str):
     return _move(escrow_user(), buyer, amount, LedgerEntry.Kind.ESCROW_REFUND, reference)
+
+
+@transaction.atomic
+def charge_withdrawal(user, amount: Decimal, reference: str):
+    """Debit the wallet for a bank withdrawal (amount + fees). Idempotent by reference."""
+    wallet = Wallet.objects.select_for_update().get(user=user)
+    entry = LedgerEntry.objects.filter(wallet=wallet, reference=reference, kind=LedgerEntry.Kind.WITHDRAWAL).first()
+    if entry:
+        if entry.amount != -amount:
+            raise LedgerError("Withdrawal reference already exists with a different amount.")
+        return wallet.balance
+    if wallet.balance < amount:
+        raise LedgerError("Insufficient wallet balance for this withdrawal.")
+    LedgerEntry.objects.create(wallet=wallet, reference=reference, kind=LedgerEntry.Kind.WITHDRAWAL, amount=-amount)
+    wallet.balance -= amount
+    wallet.save(update_fields=["balance"])
+    return wallet.balance
+
+
+@transaction.atomic
+def refund_withdrawal(user, amount: Decimal, reference: str):
+    """Return the full debit for a transfer that definitively failed. Idempotent by reference."""
+    wallet = Wallet.objects.select_for_update().get(user=user)
+    _, created = LedgerEntry.objects.get_or_create(
+        wallet=wallet, reference=reference, kind=LedgerEntry.Kind.WITHDRAWAL_REFUND, defaults={"amount": amount},
+    )
+    if created:
+        wallet.balance += amount
+        wallet.save(update_fields=["balance"])
+    return wallet.balance

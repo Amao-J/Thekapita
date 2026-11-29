@@ -85,6 +85,8 @@ class LedgerEntry(models.Model):
         RIDE_PAYOUT = "ride_payout"        # rider fare (minus platform fee) -> driver
         BILL_PAYMENT = "bill_payment"      # airtime / data / electricity / cable via Flutterwave
         BILL_REFUND = "bill_refund"        # bill failed at the provider -> money back
+        WITHDRAWAL = "withdrawal"          # wallet -> bank account via Flutterwave transfer (amount + fees)
+        WITHDRAWAL_REFUND = "withdrawal_refund"  # transfer definitively failed -> money back
 
     wallet = models.ForeignKey(Wallet, on_delete=models.PROTECT, related_name="entries")
     amount = models.DecimalField(max_digits=14, decimal_places=2)

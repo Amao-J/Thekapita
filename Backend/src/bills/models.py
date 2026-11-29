@@ -46,3 +46,50 @@ class BillPayment(models.Model):
 
     def __str__(self):
         return f"{self.reference} {self.item_name or self.item_code} {self.status}"
+
+
+class Withdrawal(models.Model):
+    """A wallet -> bank account payout through a Flutterwave transfer.
+
+    The wallet is debited first for `total` (amount + platform fee + Flutterwave fee), then the transfer is
+    created. The customer receives exactly `amount`. A definitive failure refunds the whole debit; anything
+    unclear (timeout, 5xx, unknown status) stays PENDING until Flutterwave says what happened. Both ledger
+    legs are keyed by `reference`, so a retry can never debit or refund twice.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Processing"
+        SUCCESSFUL = "successful", "Paid"
+        FAILED = "failed", "Failed (refunded)"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="withdrawals")
+    reference = models.CharField(max_length=40, unique=True)
+    idempotency_key = models.CharField(max_length=255)
+    bank_code = models.CharField(max_length=20)
+    bank_name = models.CharField(max_length=120, blank=True)
+    account_number = models.CharField(max_length=20)
+    account_name = models.CharField(max_length=160)               # as resolved by Flutterwave, never client-supplied
+    amount = models.DecimalField(max_digits=12, decimal_places=2)       # what the bank account receives
+    platform_fee = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    flw_fee = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
+    flw_transfer_id = models.CharField(max_length=40, blank=True)
+    provider_message = models.CharField(max_length=255, blank=True)
+    last_checked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.UniqueConstraint(fields=["user", "idempotency_key"], name="bills_wd_uniq_user_idem")]
+
+    @property
+    def fee(self):
+        return self.platform_fee + self.flw_fee
+
+    @property
+    def total(self):
+        return self.amount + self.fee
+
+    def __str__(self):
+        return f"{self.reference} {self.amount} {self.status}"

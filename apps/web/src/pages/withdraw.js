@@ -1,0 +1,166 @@
+/** Wallet -> bank withdrawal flow, rendered into the wallet modal. DOM is built with h(): no innerHTML with data. */
+import { ENDPOINTS } from '@thekapita/shared/endpoints';
+import { newIdempotencyKey } from '../api/client.js';
+import { authorizedRequest } from '../state/session.js';
+import { h, money } from '../ui/dom.js';
+
+// Mirrors WITHDRAWAL_MIN / WITHDRAWAL_MAX / WITHDRAWAL_FEE_RATE on the server, which stays the authority.
+const MIN = 100;
+const MAX = 500000;
+const FEE_RATE_LABEL = '1.5%';
+const POLL_MS = 4000;
+const POLL_TRIES = 6;
+
+const toast = (message, type = 'info') => window.showToast?.(message, type);
+
+export async function renderWithdrawFlow(root, { onChange = () => {} } = {}) {
+  let banks = [];
+  let draft = { bank_code: '', account_number: '', amount: '' };
+  let quote = null;
+  let idempotencyKey = null;
+
+  const show = (...nodes) => root.replaceChildren(...nodes);
+
+  function loading(text) {
+    show(h('p', { class: 'wallet-form-help', role: 'status' }, text));
+  }
+
+  async function start(errorText) {
+    if (!banks.length) {
+      loading('Loading banks…');
+      try {
+        banks = await authorizedRequest(ENDPOINTS.withdrawals.banks);
+      } catch (err) {
+        show(h('p', { role: 'alert' }, err.message || 'Withdrawals are unavailable right now.'));
+        return;
+      }
+    }
+    quote = null;
+    idempotencyKey = null;
+    renderForm(errorText);
+  }
+
+  function renderForm(errorText) {
+    const bank = h('select', { id: 'wdBank', class: 'form-control', required: true },
+      h('option', { value: '' }, 'Choose your bank'),
+      banks.map((b) => h('option', { value: b.code, selected: b.code === draft.bank_code }, b.name)));
+    const account = h('input', {
+      id: 'wdAccount', class: 'form-control', type: 'text', inputmode: 'numeric', maxlength: '10',
+      pattern: '\\d{10}', placeholder: '10-digit account number', autocomplete: 'off', required: true, value: draft.account_number,
+    });
+    const amount = h('input', {
+      id: 'wdAmount', class: 'form-control', type: 'number', min: String(MIN), max: String(MAX), step: '0.01',
+      inputmode: 'decimal', placeholder: '0.00', required: true, value: draft.amount,
+    });
+    const submit = h('button', { type: 'submit', class: 'btn-primary w-full', id: 'wdReviewBtn' }, 'Review withdrawal');
+
+    const form = h('form', {
+      class: 'wallet-modal-form',
+      onsubmit: async (event) => {
+        event.preventDefault();
+        draft = { bank_code: bank.value, account_number: account.value.trim(), amount: amount.value };
+        submit.disabled = true;
+        submit.textContent = 'Checking account…';
+        try {
+          quote = await authorizedRequest(ENDPOINTS.withdrawals.quote, { method: 'POST', body: {
+            bank_code: draft.bank_code, account_number: draft.account_number, amount: Number(draft.amount),
+          } });
+          idempotencyKey = newIdempotencyKey();
+          renderReview();
+        } catch (err) {
+          submit.disabled = false;
+          submit.textContent = 'Review withdrawal';
+          toast(err.message || 'Could not check that account.', 'error');
+        }
+      },
+    },
+    h('div', { class: 'form-group' }, h('label', { for: 'wdBank' }, 'Bank'), bank),
+    h('div', { class: 'form-group' }, h('label', { for: 'wdAccount' }, 'Account number'), account),
+    h('div', { class: 'form-group' },
+      h('label', { for: 'wdAmount' }, 'Amount to receive (₦)'), amount,
+      h('small', { class: 'form-hint' }, `Between ${money(MIN)} and ${money(MAX)}. A ${FEE_RATE_LABEL} fee plus the bank transfer fee is added.`)),
+    h('p', { class: 'wallet-form-help' }, 'You can only withdraw to a bank account in your own name.'),
+    submit);
+    show(...(errorText ? [h('p', { role: 'alert', class: 'wallet-form-help' }, errorText)] : []), form);
+  }
+
+  function row(label, value, strong = false) {
+    const tag = strong ? 'strong' : 'span';
+    return h('div', { class: 'wallet-review-row', style: 'display:flex;justify-content:space-between;gap:12px;padding:6px 0;' },
+      h(tag, {}, label), h(tag, {}, value));
+  }
+
+  function renderReview() {
+    const confirm = h('button', { type: 'button', class: 'btn-primary w-full', id: 'wdConfirmBtn' }, `Withdraw ${money(quote.amount)}`);
+    const back = h('button', { type: 'button', class: 'btn-secondary w-full', style: 'margin-top:8px;', onclick: () => renderForm() }, 'Back');
+    confirm.addEventListener('click', async () => {
+      confirm.disabled = back.disabled = true;
+      confirm.textContent = 'Sending…';
+      try {
+        const result = await authorizedRequest(ENDPOINTS.withdrawals.create, {
+          method: 'POST',
+          // Same key on every retry of this confirmation, so a double-tap can never withdraw twice.
+          headers: { 'Idempotency-Key': idempotencyKey },
+          body: { bank_code: draft.bank_code, account_number: draft.account_number, amount: Number(draft.amount), expected_total: quote.total },
+        });
+        onChange();
+        renderResult(result);
+      } catch (err) {
+        confirm.disabled = back.disabled = false;
+        confirm.textContent = `Withdraw ${money(quote.amount)}`;
+        if (err.status === 409) {
+          // The fee moved since the quote: ask again so the user sees the new total before confirming.
+          toast(err.message, 'info');
+          renderForm();
+          return;
+        }
+        toast(err.message || 'Could not start the withdrawal.', 'error');
+        onChange();
+      }
+    });
+    show(
+      h('div', { class: 'pending-ledger-notice' }, h('div', {},
+        h('strong', {}, quote.account_name), h('p', {}, `${quote.bank_name} · ${quote.account_number}`))),
+      row('You receive', money(quote.amount)),
+      row(`Service fee (${FEE_RATE_LABEL})`, money(quote.platform_fee)),
+      row('Bank transfer fee', money(quote.flw_fee)),
+      row('Total from your wallet', money(quote.total), true),
+      h('div', { style: 'margin-top:16px;' }, confirm, back));
+  }
+
+  function renderResult(w) {
+    const done = w.status === 'successful';
+    const failed = w.status === 'failed';
+    const heading = done ? 'Withdrawal sent' : failed ? 'Withdrawal failed' : 'Withdrawal processing';
+    const text = done
+      ? `${money(w.amount)} is on its way to ${w.account_name}.`
+      : failed
+        ? 'The transfer did not go through and your wallet has been refunded in full.'
+        : `Your ${money(w.amount)} transfer to ${w.account_name} is being processed. This usually takes a few minutes; your wallet shows the final result.`;
+    show(
+      h('div', { class: 'text-center', role: 'status' }, h('h4', {}, heading), h('p', {}, text),
+        h('p', { class: 'wallet-form-help' }, `Reference ${w.reference}`)),
+      h('button', { type: 'button', class: 'btn-secondary w-full', onclick: () => window.closeWalletModal?.() }, 'Done'));
+    if (!done && !failed) pollUntilSettled(w.reference);
+  }
+
+  function pollUntilSettled(reference, tries = POLL_TRIES) {
+    if (tries <= 0) return;
+    setTimeout(async () => {
+      if (!root.isConnected) return;   // modal was closed
+      try {
+        const w = await authorizedRequest(ENDPOINTS.withdrawals.withdrawal(reference));
+        if (w.status !== 'pending') {
+          onChange();
+          renderResult(w);
+          return;
+        }
+      } catch {
+        /* keep trying; the server's reconcile job settles it either way */
+      }
+      pollUntilSettled(reference, tries - 1);
+    }, POLL_MS);
+  }
+
+  await start();
+}

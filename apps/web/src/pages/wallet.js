@@ -9,6 +9,7 @@ import { BrowserQRCodeReader } from '@zxing/browser';
 import { ApiError } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { showToast } from './app.js';
+import { renderWithdrawFlow } from './withdraw.js';
 import { startTopup, validateTopupAmount, topupLimitsHint, TOPUP_MIN, TOPUP_MAX } from '../ui/topup.js';
 
 // Gate the page: if no token, redirect to auth
@@ -308,10 +309,9 @@ function openWalletModal(actionType, recipientId = '') {
     }
   } else if (actionType === 'withdraw') {
     title.textContent = 'Withdraw Funds';
-    subtitle.textContent = 'Transfer funds out to external bank account';
-    content.innerHTML = `
-      <p>Bank withdrawals are unavailable until a payout provider and verified bank account are connected.</p>
-    `;
+    subtitle.textContent = 'Send money to your own bank account (1.5% fee + bank transfer fee)';
+    content.replaceChildren();
+    renderWithdrawFlow(content, { onChange: () => { hydrateBalance(); hydrateTransactions(); } });
   } else if (actionType === 'scan') {
     title.textContent = 'Scan & Pay QR';
     subtitle.textContent = 'Scan a Kapita ID to start a transfer';
@@ -490,10 +490,6 @@ async function executeSend(event) {
       submitBtn.textContent = 'Confirm & Send';
     }
   }
-}
-
-async function executeWithdrawal() {
-  if (window.showToast) window.showToast('Bank withdrawals are unavailable until a payout provider and verified bank account are connected.', 'info');
 }
 
 async function saveBeneficiary(event) {
@@ -881,7 +877,6 @@ window.executeFunding = executeFunding;
 window.executeSend = executeSend;
 window.saveBeneficiary = saveBeneficiary;
 window.removeBeneficiary = removeBeneficiary;
-window.executeWithdrawal = executeWithdrawal;
 window.toggleCardDetails = toggleCardDetails;
 window.toggleFreezeCard = toggleFreezeCard;
 window.filterTx = filterTx;

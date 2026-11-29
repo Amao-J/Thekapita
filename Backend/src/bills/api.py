@@ -12,14 +12,15 @@ from app.auth import JWTAuth
 from app.throttles import user_throttle
 
 from . import flutterwave as flw
-from . import funding, services
+from . import funding, services, withdrawals
 from .flutterwave import FlutterwaveError
-from .models import BillPayment
+from .models import BillPayment, Withdrawal
 from .services import BillError
 
 log = logging.getLogger(__name__)
 router = Router()
 flw_router = Router()
+withdraw_router = Router()
 
 
 # ---- schemas -----------------------------------------------------------------------------
@@ -230,8 +231,13 @@ def webhook(request):
         return {"ok": True}
 
     try:
-        if payload.get("event") == "charge.completed":
+        event = str(payload.get("event") or "")
+        if event == "charge.completed":
             funding.confirm_funding(data.get("tx_ref"), data.get("id"))
+        elif event.startswith("transfer"):
+            wd = Withdrawal.objects.filter(reference=str(data.get("reference") or "")).first()
+            if wd:
+                withdrawals.refresh_withdrawal(wd, force=True)
         else:
             refs = {str(v) for v in (data.get("tx_ref"), data.get("reference"), data.get("customer_reference")) if v}
             if refs:
@@ -243,3 +249,103 @@ def webhook(request):
         log.warning("Webhook processing deferred: %s", exc)
         raise HttpError(503, "Temporarily unable to verify; retry later.")
     return {"ok": True}
+
+
+# ---- withdrawals (wallet -> bank account) ----------------------------------------------------
+
+class BankOut(Schema):
+    code: str
+    name: str
+
+
+class WithdrawQuoteIn(Schema):
+    bank_code: str
+    account_number: str
+    amount: Decimal
+
+
+class WithdrawQuoteOut(Schema):
+    bank_name: str
+    account_number: str
+    account_name: str
+    amount: float          # what the bank account receives
+    platform_fee: float
+    flw_fee: float
+    fee: float
+    total: float           # what leaves the wallet
+
+
+class WithdrawIn(WithdrawQuoteIn):
+    expected_total: Decimal | None = None   # the total the user was shown; refused with 409 if the fee moved
+
+
+class WithdrawalOut(Schema):
+    reference: str
+    bank_name: str
+    account_number: str
+    account_name: str
+    amount: float
+    platform_fee: float
+    flw_fee: float
+    fee: float
+    total: float
+    status: str
+    status_label: str
+    message: str
+    created_at: str
+
+
+def _wd_out(w: Withdrawal):
+    return {
+        "reference": w.reference, "bank_name": w.bank_name, "account_number": w.account_number,
+        "account_name": w.account_name, "amount": float(w.amount), "platform_fee": float(w.platform_fee),
+        "flw_fee": float(w.flw_fee), "fee": float(w.fee), "total": float(w.total), "status": w.status,
+        "status_label": w.get_status_display(), "message": w.provider_message, "created_at": w.created_at.isoformat(),
+    }
+
+
+def _wd_guard():
+    if not flw.configured():
+        raise HttpError(503, "Withdrawals are not available right now.")
+
+
+@withdraw_router.get("/banks", response=list[BankOut], auth=JWTAuth())
+def withdrawal_banks(request):
+    _wd_guard()
+    return _run(withdrawals.banks)
+
+
+@withdraw_router.post("/quote", response=WithdrawQuoteOut, auth=JWTAuth(), throttle=[user_throttle("withdraw_quote", "60/h")])
+def withdrawal_quote(request, payload: WithdrawQuoteIn):
+    """Verify the destination account and price the withdrawal: amount + 1.5% + Flutterwave's transfer fee."""
+    _wd_guard()
+    q = _run(withdrawals.quote, request.auth, payload.bank_code, payload.account_number, payload.amount)
+    return {**q, **{k: float(q[k]) for k in ("amount", "platform_fee", "flw_fee", "fee", "total")}}
+
+
+@withdraw_router.post("/new", response={201: WithdrawalOut}, auth=JWTAuth(), throttle=[user_throttle("withdraw", "10/h")])
+def withdraw(request, payload: WithdrawIn):
+    _wd_guard()
+    key = request.headers.get("Idempotency-Key")
+    if not key:
+        raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
+    w = _run(withdrawals.withdraw, request.auth, bank_code=payload.bank_code, account_number=payload.account_number,
+             amount=payload.amount, idempotency_key=key[:255], expected_total=payload.expected_total)
+    return 201, _wd_out(w)
+
+
+@withdraw_router.get("/history", response=list[WithdrawalOut], auth=JWTAuth())
+def withdrawal_history(request, limit: int = 30, offset: int = 0):
+    limit, offset = max(1, min(limit, 100)), max(offset, 0)
+    return [_wd_out(w) for w in Withdrawal.objects.filter(user=request.auth)[offset: offset + limit]]
+
+
+@withdraw_router.get("/{reference}", response=WithdrawalOut, auth=JWTAuth())
+def get_withdrawal(request, reference: str):
+    """Poll a withdrawal. If it is still processing this asks Flutterwave and settles it (paid or refunded)."""
+    w = Withdrawal.objects.filter(user=request.auth, reference=reference).first()
+    if not w:
+        raise HttpError(404, "Withdrawal not found.")
+    if w.status == Withdrawal.Status.PENDING and flw.configured():
+        w = withdrawals.refresh_withdrawal(w)
+    return _wd_out(w)

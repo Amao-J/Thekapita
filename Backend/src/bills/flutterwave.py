@@ -118,3 +118,48 @@ def verify_by_reference(tx_ref):
 
 def verify_transaction(transaction_id):
     return _call("GET", f"/transactions/{urllib.parse.quote(str(transaction_id), safe='')}/verify")["data"]
+
+
+# ---- transfers (wallet withdrawals) ----------------------------------------------------
+
+def banks(country="NG"):
+    return _call("GET", f"/banks/{urllib.parse.quote(country)}")["data"]
+
+
+def resolve_account(account_number, bank_code):
+    """-> {'account_number', 'account_name'}. A 4xx means the account could not be found."""
+    return _call("POST", "/accounts/resolve", body={"account_number": account_number, "account_bank": bank_code})["data"]
+
+
+def transfer_fee(amount, currency="NGN"):
+    """Flutterwave's charge for sending `amount` to a bank account. Returns the fee as a float."""
+    data = _call("GET", "/transfers/fee", params={"amount": str(amount), "currency": currency, "type": "account"})["data"]
+    rows = data if isinstance(data, list) else [data]
+    for row in rows:
+        if isinstance(row, dict) and row.get("fee") is not None:
+            return float(row["fee"])
+    raise FlutterwaveError("Could not work out the transfer fee.", definitive=False)
+
+
+def create_transfer(*, bank_code, account_number, amount, reference, narration, callback_url=""):
+    body = {
+        "account_bank": bank_code, "account_number": account_number, "amount": float(amount),
+        "currency": "NGN", "debit_currency": "NGN", "reference": reference, "narration": narration[:100],
+    }
+    if callback_url:
+        body["callback_url"] = callback_url
+    return _call("POST", "/transfers", body=body)["data"]
+
+
+def get_transfer(transfer_id):
+    return _call("GET", f"/transfers/{urllib.parse.quote(str(transfer_id), safe='')}")["data"]
+
+
+def find_transfer(reference):
+    """Look a transfer up by OUR reference. Returns the transfer dict, or None when Flutterwave has no such transfer."""
+    data = _call("GET", "/transfers", params={"reference": reference})["data"]
+    rows = data if isinstance(data, list) else ([data] if data else [])
+    for row in rows:
+        if isinstance(row, dict) and row.get("reference") == reference:
+            return row
+    return None
