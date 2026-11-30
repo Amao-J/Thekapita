@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Read the theKapita Platform Terms and Policies, including privacy, payments, refunds, and service-specific terms.">
+  <title>Terms &amp; Policies | theKapita</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('kapita_theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --emerald: #00d084;
+      --emerald-dark: #008755;
+      --black: #121212;
+      --white: #ffffff;
+      --surface: #f8fafc;
+      --surface-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --muted: #475569;
+      --font-heading: 'Bricolage Grotesque', sans-serif;
+      --font-body: 'Montserrat', sans-serif;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --emerald-dark: #34e5a2;
+      --black: #f8fafc;
+      --white: #0b0f14;
+      --surface: #111822;
+      --surface-muted: #1a2432;
+      --border: #243042;
+      --muted: #94a3b8;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--white); color: var(--black); font-family: var(--font-body); line-height: 1.7; }
+    a { color: var(--emerald-dark); }
+    a:focus-visible, button:focus-visible { outline: 3px solid var(--emerald); outline-offset: 3px; }
+    .container { width: min(100% - 40px, 1040px); margin: 0 auto; }
+    .site-header { position: sticky; top: 16px; z-index: 2; padding-top: 16px; }
+    .navbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px 10px 22px; border: 1px solid var(--border); border-radius: 100px; background: color-mix(in srgb, var(--white) 92%, transparent); box-shadow: 0 12px 32px rgba(18,18,18,.08); backdrop-filter: blur(14px); }
+    .brand { display: inline-flex; align-items: baseline; color: var(--black); font: 800 24px/1 var(--font-heading); letter-spacing: -.5px; text-decoration: none; }
+    .brand small { margin-right: 1px; font-size: 14px; font-weight: 500; }
+    .brand span { color: var(--emerald-dark); }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .back-link, .download-link { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border-radius: 100px; font-size: 13px; font-weight: 700; text-decoration: none; }
+    .back-link { color: var(--black); }
+    .back-link:hover { background: var(--surface-muted); }
+    .theme-toggle { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-muted); color: var(--black); cursor: pointer; font-size: 18px; }
+    .download-link { gap: 8px; background: var(--emerald); color: #121212; font-family: var(--font-heading); }
+    .download-link:hover { background: #00b875; }
+    main { padding: 76px 0 100px; }
+    .hero { padding: 42px; border: 1px solid var(--border); border-radius: 28px; background: radial-gradient(circle at 90% 10%, rgba(0,208,132,.13), transparent 38%), var(--surface); }
+    .eyebrow { margin: 0 0 12px; color: var(--emerald-dark); font-size: 12px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
+    h1, h2, h3 { font-family: var(--font-heading); line-height: 1.15; }
+    h1 { margin: 0; font-size: clamp(36px, 6vw, 58px); letter-spacing: -1.5px; }
+    .hero p { max-width: 700px; margin: 18px 0 0; color: var(--muted); }
+    .doc-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+    .doc-meta span { padding: 6px 12px; border: 1px solid var(--border); border-radius: 100px; background: var(--white); color: var(--muted); font-size: 12px; font-weight: 600; }
+    .notice { margin: 24px 0 34px; padding: 18px 20px; border: 1px solid rgba(0,208,132,.35); border-radius: 16px; background: var(--surface); color: var(--muted); font-size: 13px; }
+    .notice strong { color: var(--black); }
+    .policy-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 28px; }
+    .toc { position: sticky; top: 92px; padding: 20px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
+    .toc h2 { margin: 0 0 12px; font-size: 16px; }
+    .toc ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 12px; }
+    .toc li + li { margin-top: 9px; }
+    .toc a { color: inherit; text-decoration: none; }
+    .toc a:hover { color: var(--emerald-dark); }
+    .policy-sections { display: grid; gap: 16px; }
+    .policy-card { scroll-margin-top: 96px; padding: 26px 28px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
+    .policy-card h2 { margin: 0 0 12px; font-size: 23px; letter-spacing: -.4px; }
+    .policy-card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .policy-card p + p { margin-top: 10px; }
+    .policy-card ul { margin: 12px 0 0; padding-left: 21px; color: var(--muted); font-size: 14px; }
+    .policy-card li + li { margin-top: 6px; }
+    .contact-links { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 12px; font-size: 14px; font-weight: 600; }
+    .page-footer { padding: 24px 0 36px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+    .page-footer .container { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    @media (max-width: 720px) {
+      .container { width: min(100% - 28px, 1040px); }
+      .site-header { top: 8px; padding-top: 8px; }
+      .navbar { padding-left: 16px; }
+      .back-link { display: none; }
+      .download-link { padding: 8px 12px; font-size: 12px; }
+      main { padding: 44px 0 64px; }
+      .hero { padding: 28px 22px; border-radius: 22px; }
+      .policy-layout { grid-template-columns: 1fr; }
+      .toc { position: static; }
+      .toc ol { columns: 2; }
+      .policy-card { padding: 22px; }
+    }
+    @media (max-width: 420px) {
+      .brand { font-size: 21px; }
+      .theme-toggle { width: 36px; height: 36px; }
+      .toc ol { columns: 1; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container navbar">
+      <a class="brand" href="landingpage.html" aria-label="theKapita home"><small>the</small>Kapita<span>.</span></a>
+      <div class="header-actions">
+        <a class="back-link" href="landingpage.html">Back to home</a>
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" title="Toggle color theme">☾</button>
+        <a class="download-link" href="terms-and-policies-v1.docx" download>Download full terms <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Legal · Version 1.0</p>
+      <h1 id="page-title">Terms &amp; Policies</h1>
+      <p>These terms explain how theKapita works, what to expect when you use its services, and how we handle privacy, transactions, and complaints.</p>
+      <div class="doc-meta">
+        <span>Effective 25 November 2026</span>
+        <span>Operated by theKapita Ltd.</span>
+        <span>Reg. No. 10014310</span>
+      </div>
+    </section>
+
+    <p class="notice"><strong>Important:</strong> This page is a plain-language overview, not a replacement for the complete Platform Terms &amp; Policies. The official Version 1.0 document contains the full terms, including service-specific rules. Please read it before using the platform.</p>
+
+    <div class="policy-layout">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#scope">About the platform</a></li>
+          <li><a href="#accounts">Accounts and use</a></li>
+          <li><a href="#privacy">Privacy and data</a></li>
+          <li><a href="#services">Services and providers</a></li>
+          <li><a href="#payments">Payments, refunds and complaints</a></li>
+          <li><a href="#security">Security and communications</a></li>
+          <li><a href="#legal">Availability and legal terms</a></li>
+          <li><a href="#contact">Contact</a></li>
+        </ol>
+      </nav>
+
+      <div class="policy-sections">
+        <section class="policy-card" id="scope">
+          <h2>About the platform</h2>
+          <p>theKapita is a multi-service digital platform developed and operated by theKapita Ltd. A single account provides access to connected services, including Wallet, Bills &amp; Payments, Restaurant, Haven, Logistics, and Marketplace. The complete terms apply across the platform; additional terms apply when you activate or use particular services.</p>
+          <p>By accepting the terms during registration or using the platform after being notified of them, you agree to the applicable terms. If you do not agree, do not register or use the platform.</p>
+        </section>
+
+        <section class="policy-card" id="accounts">
+          <h2>Accounts and acceptable use</h2>
+          <p>You are responsible for providing accurate account information, keeping your credentials secure, and promptly reporting suspected unauthorised access. Use the platform lawfully and do not misuse services, interfere with their operation, or infringe another person's rights. The full document describes account registration, security, and prohibited conduct.</p>
+        </section>
+
+        <section class="policy-card" id="privacy">
+          <h2>Privacy and personal data</h2>
+          <p>The platform's privacy policy describes the personal data used to operate accounts and fulfil transactions, why it is processed, and when it may be shared with payment providers, merchants, service providers, or other recipients. Data shared with a service provider is limited to what is needed for the requested service.</p>
+          <p>Where processing depends on your consent, that consent is requested separately. Accepting the platform terms is not consent to optional processing. Subject to applicable law, you may request access to or correction or deletion of your data, and exercise other data rights by contacting <a href="mailto:dp@thekapita.com">dp@thekapita.com</a>.</p>
+        </section>
+
+        <section class="policy-card" id="services">
+          <h2>Services and third-party providers</h2>
+          <p>Each service has its own terms covering matters such as wallet and payment services, bills, restaurant orders, real estate, logistics, and marketplace transactions. Payment providers, merchants, and other partners may also have separate terms that will be shown where applicable.</p>
+          <p>Some services are supplied by independent merchants or providers. They are responsible for their own goods and services, listings, and legal compliance. The platform facilitates access to those services as described in the full terms.</p>
+        </section>
+
+        <section class="policy-card" id="payments">
+          <h2>Payments, refunds and complaints</h2>
+          <p>Payment, wallet, and transaction conditions depend on the service and, where relevant, the payment provider. If a transaction fails, is duplicated, or a service is not supplied as agreed, report the issue through in-app support with your transaction reference and relevant details.</p>
+          <p>Refund eligibility, cancellation rules, and processing times vary by transaction and service. The full policy explains the review process and escalation options; statutory consumer rights are not removed by these terms.</p>
+        </section>
+
+        <section class="policy-card" id="security">
+          <h2>Security and communications</h2>
+          <p>theKapita and its payment providers may apply security controls and review activity to detect fraud, unauthorised access, and misuse. Transactions or accounts may be delayed or restricted when needed for security or legal compliance. Keep your contact details current and do not share passwords or verification codes.</p>
+          <p>Service and transaction notices may be sent in the app, by push notification, email, or SMS. Marketing messages are separate and may be opted out of through the available settings.</p>
+        </section>
+
+        <section class="policy-card" id="legal">
+          <h2>Availability, disputes and changes</h2>
+          <p>The platform depends on network, payment, and other third-party services and may not always be uninterrupted. The full terms explain the respective responsibilities of theKapita and independent providers, and the limits that apply subject to rights that cannot be excluded by law.</p>
+          <p>Raise concerns through the complaints process first. The agreement is governed by the laws of the Federal Republic of Nigeria, subject to applicable consumer rights and the dispute provisions in the full document. Material changes are notified as described in the terms.</p>
+        </section>
+
+        <section class="policy-card" id="contact">
+          <h2>Contact</h2>
+          <p>For privacy questions or requests, use the privacy contact below. For general or formal legal enquiries, contact the relevant address.</p>
+          <div class="contact-links">
+            <a href="mailto:dp@thekapita.com">Privacy: dp@thekapita.com</a>
+            <a href="mailto:contactus@thekapita.com">General: contactus@thekapita.com</a>
+            <a href="mailto:legal@thekapita.com">Legal: legal@thekapita.com</a>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="page-footer">
+    <div class="container">
+      <span>© 2026 theKapita Ltd.</span>
+      <a href="landingpage.html">Return to theKapita home</a>
+    </div>
+  </footer>
+  <script>
+    (function () {
+      var button = document.getElementById('themeToggle');
+      function syncTheme() {
+        var isDark = document.documentElement.dataset.theme === 'dark';
+        button.textContent = isDark ? '☀' : '☾';
+        button.setAttribute('aria-label', isDark ? 'Switch to light theme' : 'Switch to dark theme');
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', isDark ? '#0b0f14' : '#ffffff');
+      }
+      button.addEventListener('click', function () {
+        var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = next;
+        try {
+          localStorage.setItem('kapita_theme', next);
+        } catch (e) {}
+        syncTheme();
+      });
+      syncTheme();
+    })();
+  </script>
+</body>
+</html>

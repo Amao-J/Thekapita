@@ -15,6 +15,7 @@ export default defineConfig({
       input: {
         index: resolve(__dirname, 'index.html'),
         landing: resolve(__dirname, 'landingpage.html'),
+        terms: resolve(__dirname, 'terms.html'),
         auth: resolve(__dirname, 'auth.html'),
         profile: resolve(__dirname, 'profile.html'),
         wallet: resolve(__dirname, 'wallet.html'),
