@@ -12,6 +12,7 @@ function openModal(id) {
 function closeModal(id) {
   document.getElementById(id).classList.remove("active");
   if (id === 'detailModal') {
+    stopAutoRotate();
     document.getElementById("modalPropVideo")?.pause();
   }
 }
@@ -151,9 +152,12 @@ let currentEditPropId = null;
 let showingOnlyBookmarks = false;
 let activePillFilter = null;
 
-// Multi-Image Gallery State
+// Hybrid Gallery & Single-Image 360 State
 let galleryImages = [FALLBACK_IMG];
 let galleryIndex = 0;
+let currentPanX = -30;
+let currentZoom = 1;
+let autoRotateInterval = null;
 
 document.addEventListener("DOMContentLoaded", () => {
   loadProperties();
@@ -332,7 +336,7 @@ function renderProperties(items) {
   items.forEach(item => {
     const card = document.createElement("div");
     card.className = `property-card ${item.featured ? 'featured' : ''}`;
-    const photoCountLabel = item.images.length > 1 ? `${item.images.length} Photos` : "View Gallery";
+    const pillLabel = item.images.length > 1 ? `${item.images.length} Photos` : "View Gallery";
 
     setHtml(card, `
       ${item.featured ? '<span class="featured-badge">FEATURED</span>' : ''}
@@ -345,7 +349,7 @@ function renderProperties(items) {
           : `<img src="${esc(item.img)}" class="property-img" alt="${esc(item.title)}">`}
         <div class="virtual-tour-pill">
           <span class="material-symbols-outlined" style="font-size: 14px;">photo_library</span>
-          <span>${esc(photoCountLabel)}</span>
+          <span>${esc(pillLabel)}</span>
         </div>
       </div>
       <div class="property-info-body">
@@ -480,61 +484,86 @@ function handleSearchKeyup(e) {
   else filterProperties();
 }
 
-// Detail Modal & Multi-Image Gallery Controls
-function renderGallerySlide() {
+// Hybrid Viewer: Multi-Image Slider when >1 image, 360 Pan when 1 image
+function hasMultipleImages() {
+  return galleryImages.length > 1;
+}
+
+function syncViewerMode() {
+  const container = document.getElementById("virtual360Container");
   const imgEl = document.getElementById("modalPropImg");
-  const counterEl = document.getElementById("galleryCounterText");
-  const prevBtn = document.getElementById("galleryPrevBtn");
-  const nextBtn = document.getElementById("galleryNextBtn");
+  const statusEl = document.getElementById("panStatusText");
+  const modeIconEl = document.getElementById("viewerModeIcon");
+  const autoBtn = document.getElementById("autoRotateBtn");
+  const prevBtn = document.getElementById("viewerPrevBtn");
+  const nextBtn = document.getElementById("viewerNextBtn");
   const stripEl = document.getElementById("galleryThumbStrip");
 
-  const total = galleryImages.length;
-  galleryIndex = Math.max(0, Math.min(galleryIndex, total - 1));
-  imgEl.src = galleryImages[galleryIndex] || FALLBACK_IMG;
+  const multi = hasMultipleImages();
+  stopAutoRotate();
 
-  if (counterEl) counterEl.textContent = `${galleryIndex + 1} / ${total}`;
-
-  const hasMultiple = total > 1;
-  if (prevBtn) {
-    prevBtn.hidden = !hasMultiple;
-    prevBtn.disabled = galleryIndex === 0;
-  }
-  if (nextBtn) {
-    nextBtn.hidden = !hasMultiple;
-    nextBtn.disabled = galleryIndex === total - 1;
+  if (container) {
+    container.classList.toggle("multi-image-mode", multi);
   }
 
-  if (stripEl) {
-    if (!hasMultiple) {
-      setHtml(stripEl, "");
-    } else {
+  if (multi) {
+    galleryIndex = Math.max(0, Math.min(galleryIndex, galleryImages.length - 1));
+    imgEl.src = galleryImages[galleryIndex];
+    imgEl.style.left = "0%";
+    imgEl.style.transform = `scale(${currentZoom})`;
+
+    if (modeIconEl) modeIconEl.textContent = "photo_library";
+    if (statusEl) statusEl.textContent = `Photo ${galleryIndex + 1} of ${galleryImages.length}`;
+    if (autoBtn) autoBtn.disabled = true;
+    if (prevBtn) prevBtn.disabled = galleryIndex === 0;
+    if (nextBtn) nextBtn.disabled = galleryIndex === galleryImages.length - 1;
+
+    if (stripEl) {
       setHtml(stripEl, galleryImages.map((src, idx) => `
         <button type="button" class="gallery-thumb-btn ${idx === galleryIndex ? 'active' : ''}" onclick="selectPropertyImage(${idx})" aria-label="View image ${idx + 1}">
           <img src="${esc(src)}" alt="Thumbnail ${idx + 1}">
         </button>
       `).join(""));
     }
+  } else {
+    imgEl.src = galleryImages[0] || FALLBACK_IMG;
+    if (modeIconEl) modeIconEl.textContent = "360";
+    if (statusEl) statusEl.textContent = "360° Pan View (Arrows, Zoom, or Auto-Rotate)";
+    if (autoBtn) autoBtn.disabled = false;
+    if (prevBtn) prevBtn.disabled = false;
+    if (nextBtn) nextBtn.disabled = false;
+    if (stripEl) setHtml(stripEl, "");
+    apply360Transform();
   }
 }
 
-function prevPropertyImage() {
-  if (galleryIndex > 0) {
-    galleryIndex -= 1;
-    renderGallerySlide();
+function handleViewerPrev() {
+  if (hasMultipleImages()) {
+    if (galleryIndex > 0) {
+      galleryIndex -= 1;
+      syncViewerMode();
+    }
+  } else {
+    pan360(25);
   }
 }
 
-function nextPropertyImage() {
-  if (galleryIndex < galleryImages.length - 1) {
-    galleryIndex += 1;
-    renderGallerySlide();
+function handleViewerNext() {
+  if (hasMultipleImages()) {
+    if (galleryIndex < galleryImages.length - 1) {
+      galleryIndex += 1;
+      syncViewerMode();
+    }
+  } else {
+    pan360(-25);
   }
 }
 
 function selectPropertyImage(idx) {
+  if (!hasMultipleImages()) return;
   if (idx >= 0 && idx < galleryImages.length) {
     galleryIndex = idx;
-    renderGallerySlide();
+    syncViewerMode();
   }
 }
 
@@ -558,12 +587,64 @@ function openDetailModal(id) {
 
   galleryImages = item.images && item.images.length ? item.images : [item.img || FALLBACK_IMG];
   galleryIndex = 0;
-  renderGallerySlide();
+  currentPanX = -30;
+  currentZoom = 1;
 
+  syncViewerMode();
   document.getElementById("modalPropDescription").textContent = item.desc;
   document.getElementById("modalPropTitleBadge").textContent = item.titleDoc;
 
   openModal("detailModal");
+}
+
+function pan360(offset) {
+  currentPanX += offset;
+  if (currentPanX > 0) currentPanX = 0;
+  if (currentPanX < -60) currentPanX = -60;
+  apply360Transform();
+}
+
+function zoom360(factor) {
+  currentZoom += factor;
+  if (currentZoom < 0.8) currentZoom = 0.8;
+  if (currentZoom > 1.6) currentZoom = 1.6;
+  if (hasMultipleImages()) {
+    syncViewerMode();
+  } else {
+    apply360Transform();
+  }
+}
+
+function apply360Transform() {
+  const img = document.getElementById("modalPropImg");
+  if (img && !hasMultipleImages()) {
+    img.style.left = `${currentPanX}%`;
+    img.style.transform = `scale(${currentZoom})`;
+  }
+}
+
+function toggleAutoRotate() {
+  if (hasMultipleImages()) return;
+  if (autoRotateInterval) {
+    stopAutoRotate();
+  } else {
+    const icon = document.getElementById("autoRotateIcon");
+    if (icon) icon.style.color = "var(--emerald)";
+    autoRotateInterval = setInterval(() => {
+      currentPanX -= 1;
+      if (currentPanX < -60) currentPanX = 0;
+      apply360Transform();
+    }, 80);
+  }
+}
+
+function stopAutoRotate() {
+  if (autoRotateInterval) {
+    clearInterval(autoRotateInterval);
+    autoRotateInterval = null;
+    const icon = document.getElementById("autoRotateIcon");
+    if (icon) icon.style.color = "#ffffff";
+  }
 }
 
 function openScheduleModal() {
@@ -619,8 +700,9 @@ function updateNotifBadge() {
 Object.assign(window, {
   closeModal, executeAISearch, handleAddProperty, handleArchiveProperty, handleEditProperty,
   handleLegalCheckSubmit, handleScheduleSubmit, handleSearchKeyup, handleValuationCalculate,
-  loadProperties, markAllNotificationsRead, markNotificationRead, nextPropertyImage,
-  openDetailModal, openEditPropertyModal, openModal, openScheduleModal, prevPropertyImage,
-  selectPropertyImage, setIntent, showAllProperties, showBookmarkedProperties, switchDashTab,
-  toggleBookmark, toggleNotifDropdown, togglePillFilter, triggerEscrowFlow,
+  handleViewerNext, handleViewerPrev, loadProperties, markAllNotificationsRead,
+  markNotificationRead, openDetailModal, openEditPropertyModal, openModal, openScheduleModal,
+  pan360, selectPropertyImage, setIntent, showAllProperties, showBookmarkedProperties,
+  switchDashTab, toggleAutoRotate, toggleBookmark, toggleNotifDropdown, togglePillFilter,
+  triggerEscrowFlow, zoom360,
 });

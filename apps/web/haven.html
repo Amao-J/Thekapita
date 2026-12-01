@@ -65,7 +65,6 @@
 
         <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle dark or light theme"></button>
 
-        <!-- 1. HOUSE WITH PLUS ICON FOR OWNER & AGENT PORTAL -->
         <button onclick="openModal('vendorDashboardModal')" class="btn-add-property" aria-label="Owner and Agent Portal" title="Owner & Agent Portal">
           <span class="material-symbols-outlined" style="font-size: 20px;">add_home</span>
         </button>
@@ -203,7 +202,7 @@
 
     <!-- ================= MODALS ================= -->
 
-    <!-- 1. PROPERTY DETAIL & MULTI-IMAGE GALLERY MODAL -->
+    <!-- 1. PROPERTY DETAIL MODAL (MULTI-IMAGE GALLERY FOR >1 PHOTO, 360 PAN FOR 1 PHOTO) -->
     <div id="detailModal" class="modal-overlay">
       <div class="modal-card detail-modal-card">
         <div class="modal-header">
@@ -216,20 +215,32 @@
           </button>
         </div>
 
-        <!-- 3. MULTI-IMAGE GALLERY VIEWER -->
-        <div class="gallery-viewer-container" id="propertyGalleryContainer">
-          <img id="modalPropImg" src="" class="gallery-main-img" alt="Property View">
+        <div class="virtual-view-container" id="virtual360Container">
+          <img id="modalPropImg" src="" class="virtual-view-img" alt="Property View">
           <video id="modalPropVideo" controls playsinline preload="metadata" hidden></video>
 
-          <span class="gallery-counter-badge" id="galleryCounterText">1 / 1</span>
+          <div class="panorama-overlay-tag">
+            <span class="material-symbols-outlined" id="viewerModeIcon" style="font-size: 15px;">photo_library</span>
+            <span id="panStatusText">1 / 1</span>
+          </div>
 
-          <button type="button" onclick="prevPropertyImage()" id="galleryPrevBtn" class="gallery-arrow-btn gallery-prev-btn" aria-label="Previous image" title="Previous image">
-            <span class="material-symbols-outlined">chevron_left</span>
-          </button>
-
-          <button type="button" onclick="nextPropertyImage()" id="galleryNextBtn" class="gallery-arrow-btn gallery-next-btn" aria-label="Next image" title="Next image">
-            <span class="material-symbols-outlined">chevron_right</span>
-          </button>
+          <div class="panorama-controls-bar">
+            <button type="button" onclick="handleViewerPrev()" id="viewerPrevBtn" class="pan-btn" title="Previous / Pan Left" aria-label="Previous or Pan Left">
+              <span class="material-symbols-outlined">arrow_back</span>
+            </button>
+            <button type="button" onclick="toggleAutoRotate()" id="autoRotateBtn" class="pan-btn" title="Auto Rotate (Single Image)" aria-label="Auto Rotate">
+              <span class="material-symbols-outlined" id="autoRotateIcon">sync</span>
+            </button>
+            <button type="button" onclick="zoom360(0.15)" id="zoomInBtn" class="pan-btn" title="Zoom In" aria-label="Zoom In">
+              <span class="material-symbols-outlined">zoom_in</span>
+            </button>
+            <button type="button" onclick="zoom360(-0.15)" id="zoomOutBtn" class="pan-btn" title="Zoom Out" aria-label="Zoom Out">
+              <span class="material-symbols-outlined">zoom_out</span>
+            </button>
+            <button type="button" onclick="handleViewerNext()" id="viewerNextBtn" class="pan-btn" title="Next / Pan Right" aria-label="Next or Pan Right">
+              <span class="material-symbols-outlined">arrow_forward</span>
+            </button>
+          </div>
         </div>
 
         <div id="galleryThumbStrip" class="gallery-thumb-strip"></div>
@@ -258,7 +269,6 @@
           </div>
         </div>
 
-        <!-- 4. SIDE-BY-SIDE BOOK & INITIATE ESCROW BUTTONS -->
         <div class="detail-cta-row">
           <button type="button" onclick="openScheduleModal()" class="btn-submit-primary btn-book-action">Book</button>
           <button type="button" onclick="triggerEscrowFlow()" class="btn-submit-primary btn-escrow-action">Initiate Escrow Payment</button>
