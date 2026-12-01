@@ -528,7 +528,7 @@ function syncViewerMode() {
   } else {
     imgEl.src = galleryImages[0] || FALLBACK_IMG;
     if (modeIconEl) modeIconEl.textContent = "360";
-    if (statusEl) statusEl.textContent = "360° Pan View (Arrows, Zoom, or Auto-Rotate)";
+    if (statusEl) statusEl.textContent = "Pan View (Arrows, Zoom, or Auto-Rotate)";
     if (autoBtn) autoBtn.disabled = false;
     if (prevBtn) prevBtn.disabled = false;
     if (nextBtn) nextBtn.disabled = false;
