@@ -1183,3 +1183,220 @@
           grid-template-columns: 1fr;
         }
       }
+
+      /* ==========================================
+   MULTI-IMAGE PROPERTY GALLERY & DARK THEME CONTROLS
+   ========================================== */
+.gallery-viewer-container {
+  width: 100%;
+  height: 310px;
+  border-radius: 16px;
+  background: #0f172a;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color);
+}
+
+.gallery-main-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-viewer-container video {
+  width: 100%;
+  max-height: 310px;
+  object-fit: contain;
+  background: #111111;
+}
+
+.gallery-counter-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: rgba(18, 18, 18, 0.88);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  z-index: 4;
+}
+
+/* High-contrast arrow buttons for both light & dark themes */
+.gallery-arrow-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(18, 18, 18, 0.86);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 4;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.gallery-arrow-btn:hover:not(:disabled) {
+  background: var(--emerald);
+  color: var(--black);
+  border-color: var(--emerald);
+}
+
+.gallery-arrow-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.gallery-prev-btn {
+  left: 12px;
+}
+
+.gallery-next-btn {
+  right: 12px;
+}
+
+.gallery-thumb-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 14px;
+}
+
+.gallery-thumb-strip:empty {
+  display: none;
+}
+
+.gallery-thumb-btn {
+  width: 56px;
+  height: 42px;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.gallery-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-thumb-btn.active,
+.gallery-thumb-btn:hover {
+  opacity: 1;
+  border-color: var(--emerald);
+}
+
+/* Detail price & description contrast */
+.detail-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.detail-price-val {
+  font-family: var(--font-heading);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.detail-desc-text {
+  font-size: 13px;
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+
+/* Side-by-side Book & Initiate Escrow Payment row */
+.detail-cta-row {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.detail-cta-row .btn-submit-primary {
+  width: auto;
+}
+
+.btn-book-action {
+  flex: 1;
+  background: var(--emerald);
+  color: #121212;
+}
+
+.btn-escrow-action {
+  flex: 1.6;
+  background: #1e293b;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.btn-escrow-action:hover {
+  background: #334155;
+}
+
+/* Explicit Dark Theme Overrides for Modal Controls */
+[data-theme="dark"] .detail-modal-card,
+.dark .detail-modal-card,
+body.dark-theme .detail-modal-card {
+  background: #18181b;
+  color: #f8fafc;
+  border: 1px solid #2e2e36;
+}
+
+[data-theme="dark"] .detail-modal-card .close-modal-btn,
+.dark .detail-modal-card .close-modal-btn,
+body.dark-theme .detail-modal-card .close-modal-btn {
+  background: #27272a;
+  color: #f8fafc;
+  border: 1px solid #3f3f46;
+}
+
+[data-theme="dark"] .detail-modal-card .document-checklist-box,
+.dark .detail-modal-card .document-checklist-box,
+body.dark-theme .detail-modal-card .document-checklist-box {
+  background: #222227;
+  border-color: #35353e;
+  color: #e4e4e7;
+}
+
+[data-theme="dark"] .detail-modal-card .btn-escrow-action,
+.dark .detail-modal-card .btn-escrow-action,
+body.dark-theme .detail-modal-card .btn-escrow-action {
+  background: #27272a;
+  color: #ffffff;
+  border: 1px solid #52525b;
+}
+
+@media (max-width: 520px) {
+  .detail-cta-row {
+    gap: 8px;
+  }
+
+  .detail-cta-row .btn-submit-primary {
+    padding: 12px 10px;
+    font-size: 12.5px;
+  }
+}
