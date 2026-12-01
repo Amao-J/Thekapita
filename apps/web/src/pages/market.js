@@ -8,6 +8,7 @@ import { showToast } from './app.js';
 import { refreshBalance, getBalanceDisplay } from '../state/ledger.js';
 
 let currentCategory = 'all';
+let currentSort = 'featured';
 let checkoutKey = null; // Idempotency-Key for the current cart state
 let products = [];
 let wishlist = new Set();
@@ -29,6 +30,51 @@ function setHtml(element, markup) {
   element.innerHTML = markup;
 }
 
+function getProductImages(product) {
+  if (!product || typeof product !== 'object') return [];
+  const rawList = [
+    product.image_url,
+    ...(Array.isArray(product.images) ? product.images : []),
+    ...(Array.isArray(product.gallery_images) ? product.gallery_images : []),
+    ...(Array.isArray(product.additional_images) ? product.additional_images : []),
+  ];
+  const seen = new Set();
+  const urls = [];
+  rawList.forEach((entry) => {
+    const url = typeof entry === 'string' ? entry.trim() : String(entry?.url || entry?.image_url || '').trim();
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      urls.push(url);
+    }
+  });
+  return urls;
+}
+
+function getProductVideos(product) {
+  if (!product || typeof product !== 'object') return [];
+  const rawList = [
+    product.video_url,
+    ...(Array.isArray(product.videos) ? product.videos : []),
+    ...(Array.isArray(product.gallery_videos) ? product.gallery_videos : []),
+  ];
+  const seen = new Set();
+  const urls = [];
+  rawList.forEach((entry) => {
+    const url = typeof entry === 'string' ? entry.trim() : String(entry?.url || entry?.video_url || '').trim();
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      urls.push(url);
+    }
+  });
+  return urls;
+}
+
+function syncWishlistButtons() {
+  document.querySelectorAll('[data-wishlist-id]').forEach((button) => {
+    button.classList.toggle('active', wishlist.has(String(button.dataset.wishlistId)));
+  });
+}
+
 /* --------------------------------------------------------------------------
    0. REAL NETWORK LOADING & SKELETON RENDERER
    -------------------------------------------------------------------------- */
@@ -36,7 +82,6 @@ async function fetchAndRenderProducts() {
   const grid = document.getElementById('marketProductsGrid');
   if (!grid) return;
 
-  // Render 4 Skeleton Shimmer Cards while fetching live data
   setHtml(grid, Array(4).fill(0).map(() => `
     <div class="product-card skeleton-card">
       <div class="skeleton-img"></div>
@@ -57,24 +102,25 @@ async function fetchAndRenderProducts() {
       if (page.length < pageSize) break;
     }
     products = allProducts;
+    grid.dataset.originalOrderCaptured = 'false';
     renderCategoryFilters(products);
     renderProductCards(products);
+    if (currentSort !== 'featured') {
+      sortProducts(currentSort);
+    }
   } catch (err) {
-    // Real Network Error Fallback Card with Retry Button
     const errorMsg = err instanceof ApiError ? err.message : 'Could not load products. Please check your network connection.';
     setHtml(grid, `
       <div style="grid-column: 1 / -1; text-align: center; padding: 48px 16px; background: #ffffff; border-radius: 18px; border: 1px solid #e2e8f0;">
         <span class="material-symbols-outlined" style="font-size: 48px; color: #ff4d4d; margin-bottom: 12px;">cloud_off</span>
         <h3 style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 18px; color: #0f172a; margin: 0 0 6px 0;">Unable to connect to Marketplace API</h3>
         <p style="font-size: 13px; color: #64748b; margin: 0 0 16px 0;">${esc(errorMsg)}</p>
-        <button class="filter-pill-btn active" onclick="fetchAndRenderProducts()" style="padding: 10px 20px;">
+        <button type="button" class="filter-pill-btn active" onclick="fetchAndRenderProducts()" style="padding: 10px 20px;">
           <span class="material-symbols-outlined icon">refresh</span> Try Again
         </button>
       </div>
     `);
-    if (window.showToast) {
-      window.showToast(errorMsg, 'error');
-    }
+    showToast(errorMsg, 'error');
   }
 }
 
@@ -117,11 +163,11 @@ function renderCategoryFilters(items) {
   updateCategoryFilterState();
 }
 
-function renderProductCards(products) {
+function renderProductCards(list) {
   const grid = document.getElementById('marketProductsGrid');
   if (!grid) return;
 
-  if (!products || products.length === 0) {
+  if (!list || list.length === 0) {
     setHtml(grid, `
       <div style="grid-column: 1 / -1; text-align: center; padding: 48px 16px; background: #ffffff; border-radius: 18px; border: 1px solid #e2e8f0;">
         <span class="material-symbols-outlined" style="font-size: 48px; color: #94a3b8; margin-bottom: 12px;">storefront</span>
@@ -133,32 +179,43 @@ function renderProductCards(products) {
     return;
   }
 
-  setHtml(grid, products.map(p => `
-    <article class="product-card" data-category="${esc(p.category)}" data-price="${p.price}" data-verified="${p.is_verified ? 'true' : 'false'}" data-in-stock="${p.stock > 0 ? 'true' : 'false'}">
-      <div class="product-img-wrapper">
-        ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.title)}" loading="lazy">` : ''}
-        ${p.video_url ? '<span class="product-video-tag">Video</span>' : ''}
-        <button class="product-fav-btn ${wishlist.has(String(p.id)) ? 'active' : ''}" data-wishlist-id="${esc(p.id)}" onclick="toggleWishlist(this)" aria-label="Toggle ${esc(p.title)} in wishlist"><span class="material-symbols-outlined">favorite</span></button>
-        ${p.is_verified ? `<div class="seller-badge-tag"><span class="material-symbols-outlined" style="font-size: 11px;">verified</span> ${esc(p.seller_name)}</div>` : ''}
-      </div>
-      <div class="product-details">
-        <span class="product-meta-sub">${esc(p.category_label || p.category)}</span>
-        <button type="button" class="product-name product-title-btn" onclick="showProductDetails('${esc(p.id)}')">${esc(p.title)}</button>
-        ${p.rating ? `<div class="product-rating-row">
-          <span class="material-symbols-outlined" style="font-size: 13px;">star</span> ${p.rating} <span class="review-count">(${p.review_count || 0})</span>
-        </div>` : ''}
-        <div class="product-bottom-row">
-          <div class="product-price-block">
-            <span class="product-price">₦${p.price.toLocaleString()}</span>
-          </div>
-          <button class="add-cart-btn" data-add-to-cart data-id="${p.id}" data-title="${esc(p.title)}" data-price="${p.price}" data-seller="${esc(p.seller_name)}" data-category="${esc(p.category_label || p.category)}" data-image="${esc(p.image_url || '')}" ${p.in_stock ? '' : 'disabled title="Out of stock"'}>
-            <span class="material-symbols-outlined" style="font-size: 16px;">add_shopping_cart</span>
+  setHtml(grid, list.map((p, idx) => {
+    const imgs = getProductImages(p);
+    const primaryImg = imgs[0] || '';
+    const videos = getProductVideos(p);
+    const isInStock = p.in_stock ?? (Number(p.stock) > 0);
+    return `
+      <article class="product-card" data-category="${esc(p.category)}" data-price="${Number(p.price)}" data-verified="${p.is_verified ? 'true' : 'false'}" data-in-stock="${isInStock ? 'true' : 'false'}" data-original-index="${idx}">
+        <div class="product-img-wrapper">
+          <button type="button" class="product-card-media-btn" onclick="showProductDetails('${esc(p.id)}')" aria-label="View details for ${esc(p.title)}">
+            ${primaryImg ? `<img src="${esc(primaryImg)}" alt="${esc(p.title)}" loading="lazy">` : '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#94a3b8;"><span class="material-symbols-outlined" style="font-size:36px;">image</span></div>'}
           </button>
+          ${videos.length ? '<span class="product-video-tag">Video</span>' : ''}
+          <button type="button" class="product-fav-btn ${wishlist.has(String(p.id)) ? 'active' : ''}" data-wishlist-id="${esc(p.id)}" onclick="toggleWishlist(this)" aria-label="Toggle ${esc(p.title)} in wishlist">
+            <span class="material-symbols-outlined" aria-hidden="true">favorite</span>
+          </button>
+          ${p.is_verified ? `<div class="seller-badge-tag"><span class="material-symbols-outlined" style="font-size: 11px;" aria-hidden="true">verified</span> ${esc(p.seller_name)}</div>` : ''}
         </div>
-      </div>
-    </article>
-  `).join(''));
+        <div class="product-details">
+          <span class="product-meta-sub">${esc(p.category_label || p.category)}</span>
+          <button type="button" class="product-name product-title-btn" onclick="showProductDetails('${esc(p.id)}')">${esc(p.title)}</button>
+          ${p.rating ? `<div class="product-rating-row">
+            <span class="material-symbols-outlined" style="font-size: 13px;" aria-hidden="true">star</span> ${esc(p.rating)} <span class="review-count">(${Number(p.review_count || 0)})</span>
+          </div>` : ''}
+          <div class="product-bottom-row">
+            <div class="product-price-block">
+              <span class="product-price">₦${Number(p.price).toLocaleString()}</span>
+            </div>
+            <button type="button" class="add-cart-btn" data-add-to-cart data-id="${Number(p.id)}" data-title="${esc(p.title)}" data-price="${Number(p.price)}" data-seller="${esc(p.seller_name)}" data-category="${esc(p.category_label || p.category)}" data-image="${esc(primaryImg)}" ${isInStock ? '' : 'disabled title="Out of stock"'} aria-label="Add ${esc(p.title)} to cart">
+              <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">add_shopping_cart</span>
+            </button>
+          </div>
+        </div>
+      </article>
+    `;
+  }).join(''));
 
+  grid.dataset.originalOrderCaptured = 'true';
   filterMarketProducts();
   renderWishlist();
 }
@@ -191,22 +248,23 @@ function updateCategoryFilterState(selectedButton) {
 
 function toggleVerifiedOnly(btn) {
   onlyVerified = !onlyVerified;
-  btn.classList.toggle('active');
+  btn.classList.toggle('active', onlyVerified);
   filterMarketProducts();
 }
 
 function filterMarketProducts() {
-  const search = document.getElementById('marketSearchInput')?.value.toLowerCase() || '';
+  const search = (document.getElementById('marketSearchInput')?.value || '').trim().toLowerCase();
   const cards = document.querySelectorAll('#marketProductsGrid .product-card:not(.skeleton-card)');
   let count = 0;
 
-  cards.forEach(card => {
-    const title = card.querySelector('.product-name')?.textContent.toLowerCase() || '';
-    const cardCategory = card.dataset.category;
+  cards.forEach((card) => {
+    const title = (card.querySelector('.product-name')?.textContent || '').toLowerCase();
+    const categoryLabel = (card.querySelector('.product-meta-sub')?.textContent || '').toLowerCase();
+    const cardCategory = (card.dataset.category || '').toLowerCase();
     const isVerified = card.dataset.verified === 'true';
 
-    const matchesSearch = title.includes(search);
-    const matchesCategory = (currentCategory === 'all' || cardCategory === currentCategory);
+    const matchesSearch = !search || title.includes(search) || categoryLabel.includes(search) || cardCategory.includes(search);
+    const matchesCategory = (currentCategory === 'all' || card.dataset.category === currentCategory);
     const matchesVerified = (!onlyVerified || isVerified);
 
     if (matchesSearch && matchesCategory && matchesVerified) {
@@ -218,34 +276,32 @@ function filterMarketProducts() {
   });
 
   const countEl = document.getElementById('productCount');
-  if (countEl) countEl.textContent = count;
+  if (countEl) countEl.textContent = String(count);
 }
 
-function addToCart(id, name, price, seller) {
+function addToCart(id, name, price, seller, imageOverride = '') {
   const product = products.find((item) => String(item.id) === String(id));
   const existing = getItems().find((item) => String(item.id) === String(id));
-  const maxQty = product ? Math.min(Number(product.stock), 50) : 50;
-  if (product && (!product.in_stock || (existing && existing.qty >= maxQty))) {
-    showToast(product.in_stock ? `Only ${Number(product.stock)} of ${name} are in stock.` : `${name} is out of stock.`, 'info');
+  const maxQty = product ? Math.min(Number(product.stock) || 50, 50) : 50;
+  const isInStock = product ? (product.in_stock ?? Number(product.stock) > 0) : true;
+  if (!isInStock || (existing && existing.qty >= maxQty)) {
+    showToast(!isInStock ? `${name} is out of stock.` : `Only ${maxQty} of ${name} are in stock.`, 'info');
     return;
   }
+  const resolvedImage = imageOverride || getProductImages(product)[0] || '';
   addItem({
     id: Number(id),
     title: name,
     price: Number(price),
     sellerId: seller,
     category: product?.category_label || product?.category || '',
-    image: product?.image_url || '',
+    image: resolvedImage,
   });
-  if (window.showToast) {
-    window.showToast(`${name} added to cart!`, 'success');
-  } else {
-    alert(`${name} added to cart!`);
-  }
+  showToast(`${name} added to cart!`, 'success');
 }
 
 cartSubscribe((items) => {
-  checkoutKey = null; // cart changed: next checkout is a new purchase
+  checkoutKey = null;
   const badge = document.getElementById('cartCountBadge');
   const mobileBadge = document.getElementById('mobileCartBadge');
   const totalCount = items.reduce((sum, i) => sum + i.qty, 0);
@@ -260,9 +316,7 @@ function toggleWishlist(btn) {
   if (wishlist.has(id)) wishlist.delete(id);
   else wishlist.add(id);
   localStorage.setItem('kapita.market.wishlist', JSON.stringify([...wishlist]));
-  document.querySelectorAll('[data-wishlist-id]').forEach((button) => {
-    button.classList.toggle('active', wishlist.has(button.dataset.wishlistId));
-  });
+  syncWishlistButtons();
   renderWishlist();
 }
 
@@ -272,8 +326,8 @@ function toggleCategoryDropdown(e) {
   const wrapper = e.currentTarget.parentElement;
   const isShown = menu.classList.contains('show');
 
-  document.querySelectorAll('.category-dropdown-menu').forEach(m => m.classList.remove('show'));
-  document.querySelectorAll('.filter-dropdown-wrapper').forEach(w => w.classList.remove('active'));
+  document.querySelectorAll('.category-dropdown-menu').forEach((m) => m.classList.remove('show'));
+  document.querySelectorAll('.filter-dropdown-wrapper').forEach((w) => w.classList.remove('active'));
 
   if (!isShown) {
     menu.classList.add('show');
@@ -305,13 +359,13 @@ function switchMarketView(viewKey, btn) {
     showToast('Add at least one product before checkout.', 'info');
     return;
   }
-  document.querySelectorAll('.market-view-pane').forEach(pane => pane.style.display = 'none');
+  document.querySelectorAll('.market-view-pane').forEach((pane) => { pane.style.display = 'none'; });
 
   if (btn) {
-    document.querySelectorAll('.market-nav-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.market-nav-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
   } else {
-    document.querySelectorAll('.market-nav-btn').forEach(b => {
+    document.querySelectorAll('.market-nav-btn').forEach((b) => {
       if (b.getAttribute('onclick') && b.getAttribute('onclick').includes(`'${viewKey}'`)) {
         b.classList.add('active');
       } else {
@@ -350,6 +404,7 @@ function toggleSortDropdown(e) {
 }
 
 function sortProducts(sortKey) {
+  currentSort = sortKey;
   const grid = document.getElementById('marketProductsGrid');
   if (!grid) return;
 
@@ -379,13 +434,14 @@ function sortProducts(sortKey) {
     }
   });
 
-  sorted.forEach(card => grid.appendChild(card));
+  sorted.forEach((card) => grid.appendChild(card));
 }
 
 function selectSortOption(sortKey, sortText, itemEl) {
-  document.getElementById('currentSortLabel').textContent = sortText;
+  const labelEl = document.getElementById('currentSortLabel');
+  if (labelEl) labelEl.textContent = sortText;
 
-  document.querySelectorAll('#sortDropdownMenu .dropdown-item').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('#sortDropdownMenu .dropdown-item').forEach((el) => el.classList.remove('active'));
   itemEl.classList.add('active');
 
   const menu = document.getElementById('sortDropdownMenu');
@@ -419,7 +475,7 @@ function updateCartQty(itemId, delta) {
   const item = getItems().find((entry) => String(entry.id) === String(itemId));
   if (!item) return;
   const product = products.find((entry) => String(entry.id) === String(itemId));
-  const maxQty = product ? Math.min(Number(product.stock), 50) : 50;
+  const maxQty = product ? Math.min(Number(product.stock) || 50, 50) : 50;
   if (item.qty + delta > maxQty) {
     showToast(`Only ${maxQty} of ${item.title} can be ordered at once.`, 'info');
     return;
@@ -453,7 +509,7 @@ function renderCart() {
         </div>
       </div>
       <div class="cart-item-row" id="cart-item-${Number(item.id)}">
-        ${item.image ? `<img src="${esc(item.image)}" class="cart-item-img" alt="${esc(item.title)}">` : ''}
+        ${item.image ? `<button type="button" class="product-card-media-btn" style="width:72px;height:72px;border-radius:12px;overflow:hidden;flex-shrink:0;" onclick="showProductDetails('${Number(item.id)}')" aria-label="View ${esc(item.title)}"><img src="${esc(item.image)}" class="cart-item-img" alt="${esc(item.title)}"></button>` : ''}
         <div class="cart-item-details">
           <span class="cart-item-category">${esc(item.category)}</span>
           <h3 class="cart-item-title">${esc(item.title)}</h3>
@@ -520,15 +576,15 @@ async function hydrateMarketplaceBalance() {
 
 function changeMainImage(src, thumbEl) {
   const image = document.getElementById('pdpMainImage');
-  if (image) image.src = src;
-  document.querySelectorAll('.pdp-thumb').forEach(t => t.classList.remove('active'));
+  if (image && src) image.src = src;
+  document.querySelectorAll('.pdp-thumb').forEach((t) => t.classList.remove('active'));
   if (thumbEl) thumbEl.classList.add('active');
 }
 
 function updatePdpQty(delta) {
   const input = document.getElementById('pdpQtyInput');
   if (!input) return;
-  let current = parseInt(input.value) || 1;
+  let current = parseInt(input.value, 10) || 1;
   current = Math.max(1, Math.min(Number(input.max) || Infinity, current + delta));
   input.value = String(current);
 }
@@ -537,8 +593,13 @@ async function showProductDetails(productId) {
   try {
     selectedProduct = await request(`/marketplace/products/${encodeURIComponent(productId)}`);
   } catch (err) {
-    showToast(err instanceof ApiError ? err.message : 'Could not load this product.', 'error');
-    return;
+    const cached = products.find((p) => String(p.id) === String(productId));
+    if (cached) {
+      selectedProduct = cached;
+    } else {
+      showToast(err instanceof ApiError ? err.message : 'Could not load this product.', 'error');
+      return;
+    }
   }
   renderProductDetail();
   switchMarketView('productDetail');
@@ -548,42 +609,83 @@ function renderProductDetail() {
   const container = document.getElementById('productDetailContent');
   if (!container || !selectedProduct) return;
   const product = selectedProduct;
+  const images = getProductImages(product);
+  const videos = getProductVideos(product);
+  const primaryImage = images[0] || '';
+  const isInStock = product.in_stock ?? (Number(product.stock) > 0);
+  const maxQty = Math.min(Number(product.stock) || 50, 50);
+
   setHtml(container, `
     <div class="pdp-breadcrumbs" aria-label="Breadcrumb">
-    <span onclick="switchMarketView('browse')">Browse</span>
-    <span class="material-symbols-outlined icon">chevron_right</span>
-    <span>${esc(product.category_label || product.category)}</span>
-    <span class="material-symbols-outlined icon">chevron_right</span>
-    <span class="active">${esc(product.title)}</span>
+      <span onclick="switchMarketView('browse')">Browse</span>
+      <span class="material-symbols-outlined icon" aria-hidden="true">chevron_right</span>
+      <span>${esc(product.category_label || product.category)}</span>
+      <span class="material-symbols-outlined icon" aria-hidden="true">chevron_right</span>
+      <span class="active">${esc(product.title)}</span>
     </div>
     <div class="pdp-main-grid">
       <div class="pdp-gallery-card">
         <div class="pdp-main-img-wrapper">
-          ${product.image_url ? `<img id="pdpMainImage" src="${esc(product.image_url)}" alt="${esc(product.title)}">` : '<div class="pdp-main-img-placeholder"></div>'}
-          ${product.video_url ? `<video src="${esc(product.video_url)}" controls playsinline preload="metadata" aria-label="${esc(product.title)} video" style="width:100%;max-height:420px;object-fit:contain;background:#111;"></video>` : ''}
-          ${(product.gallery_videos || []).map((url, index) => `<video src="${esc(url)}" controls playsinline preload="metadata" aria-label="${esc(product.title)} video ${index + 1}" style="width:100%;max-height:420px;object-fit:contain;background:#111;"></video>`).join('')}
+          ${primaryImage ? `<img id="pdpMainImage" src="${esc(primaryImage)}" alt="${esc(product.title)}">` : '<div class="pdp-main-img-placeholder" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#94a3b8;"><span class="material-symbols-outlined" style="font-size:48px;">image</span></div>'}
+          ${images.length > 1 ? `<span class="pdp-media-count-badge"><span class="material-symbols-outlined" style="font-size:14px;" aria-hidden="true">photo_library</span> ${images.length} photos</span>` : ''}
           <button type="button" class="pdp-fav-btn ${wishlist.has(String(product.id)) ? 'active' : ''}" data-wishlist-id="${esc(product.id)}" onclick="toggleWishlist(this)" aria-label="Toggle wishlist">
             <span class="material-symbols-outlined" aria-hidden="true">favorite</span>
           </button>
         </div>
+        ${images.length > 1 ? `
+          <div class="pdp-thumbnails-row" role="list" aria-label="Product gallery thumbnails">
+            ${images.map((url, idx) => `
+              <img src="${esc(url)}" alt="${esc(product.title)} view ${idx + 1}" class="pdp-thumb ${idx === 0 ? 'active' : ''}" onclick="changeMainImage('${esc(url)}', this)">
+            `).join('')}
+          </div>
+        ` : ''}
+        ${videos.length ? `
+          <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px;">
+            ${videos.map((url, index) => `<video src="${esc(url)}" controls playsinline preload="metadata" aria-label="${esc(product.title)} video ${index + 1}" style="width:100%;max-height:360px;border-radius:12px;object-fit:contain;background:#111;"></video>`).join('')}
+          </div>
+        ` : ''}
       </div>
       <div class="pdp-buy-card">
         <div class="pdp-seller-pill"><strong>${esc(product.seller_name)}</strong>${product.is_verified ? ' · Verified seller' : ''}</div>
         <h1 class="pdp-title">${esc(product.title)}</h1>
-        <p class="pdp-description">${esc(product.short_description || '')}</p>
+        ${product.rating ? `
+          <div class="pdp-rating-row">
+            <span class="stars"><span class="material-symbols-outlined star-filled" aria-hidden="true">star</span></span>
+            <span class="rating-val">${esc(product.rating)}</span>
+            <span class="review-count">(${Number(product.review_count || 0)} reviews)</span>
+          </div>
+        ` : ''}
+        <p class="pdp-description">${esc(product.short_description || product.description || '')}</p>
         <div class="pdp-price-box"><div class="pdp-current-price">${formatMoney(product.price)}</div></div>
-        <p class="stock-badge ${product.in_stock ? 'in-stock' : 'out-of-stock'}">${product.in_stock ? `${Number(product.stock)} in stock` : 'Out of stock'}</p>
+        <p class="stock-badge ${isInStock ? 'in-stock' : 'out-of-stock'}">${isInStock ? `${Number(product.stock ?? maxQty)} in stock` : 'Out of stock'}</p>
         <div class="pdp-action-row">
           <div class="cart-qty-control pdp-qty">
             <button type="button" class="cart-qty-btn" onclick="updatePdpQty(-1)" aria-label="Decrease quantity">-</button>
             <label for="pdpQtyInput" class="sr-only">Product quantity</label>
-            <input type="number" id="pdpQtyInput" value="1" class="cart-qty-input" min="1" max="${Math.min(Number(product.stock) || 1, 50)}" readonly>
+            <input type="number" id="pdpQtyInput" value="1" class="cart-qty-input" min="1" max="${maxQty}" readonly>
             <button type="button" class="cart-qty-btn" onclick="updatePdpQty(1)" aria-label="Increase quantity">+</button>
           </div>
-          <button type="button" class="pdp-add-cart-btn" onclick="buyNowPdp()" ${product.in_stock ? '' : 'disabled'}>Add to Cart</button>
-          <button type="button" class="pdp-buy-now-btn" onclick="buyNowPdp(true)" ${product.in_stock ? '' : 'disabled'}>Buy Now</button>
+          <button type="button" class="pdp-add-cart-btn" onclick="buyNowPdp(false)" ${isInStock ? '' : 'disabled'}>Add to Cart</button>
+          <button type="button" class="pdp-buy-now-btn" onclick="buyNowPdp(true)" ${isInStock ? '' : 'disabled'}>Buy Now</button>
         </div>
-        <p>Order payments are held in escrow until delivery is confirmed.</p>
+        <p class="cart-subtitle">Order payments are held in escrow until delivery is confirmed.</p>
+      </div>
+    </div>
+    <div class="pdp-details-section">
+      <div class="pdp-tabs-header" role="tablist" aria-label="Product details tabs">
+        <button type="button" role="tab" aria-selected="true" class="pdp-tab-btn active" onclick="switchPdpTab('overview', this)">Overview</button>
+        <button type="button" role="tab" aria-selected="false" class="pdp-tab-btn" onclick="switchPdpTab('specs', this)">Details</button>
+      </div>
+      <div id="pdpTabOverview" class="pdp-tab-content pdp-tab-panel">
+        <p style="margin:0;">${esc(product.description || product.short_description || 'Verified listing on theKapita Marketplace.')}</p>
+      </div>
+      <div id="pdpTabSpecs" class="pdp-tab-content pdp-tab-panel" style="display:none;">
+        <div class="specs-grid">
+          <div class="spec-row"><span>Seller</span><strong>${esc(product.seller_name || '—')}</strong></div>
+          <div class="spec-row"><span>Category</span><strong>${esc(product.category_label || product.category || '—')}</strong></div>
+          <div class="spec-row"><span>Photos</span><strong>${images.length}</strong></div>
+          <div class="spec-row"><span>Escrow Protection</span><strong>Kapita Pay Escrow</strong></div>
+        </div>
       </div>
     </div>
   `);
@@ -591,7 +693,7 @@ function renderProductDetail() {
 
 function buyNowPdp(goToCheckout = false) {
   if (!selectedProduct) return;
-  const stock = Math.min(Number(selectedProduct.stock), 50);
+  const stock = Math.min(Number(selectedProduct.stock) || 50, 50);
   const quantity = Math.min(stock, Math.max(1, Number(document.getElementById('pdpQtyInput')?.value) || 1));
   const existing = getItems().find((item) => String(item.id) === String(selectedProduct.id));
   const quantityToAdd = Math.min(quantity, Math.max(0, stock - (existing?.qty || 0)));
@@ -599,16 +701,21 @@ function buyNowPdp(goToCheckout = false) {
     showToast(`Only ${stock} of ${selectedProduct.title} are in stock.`, 'info');
     return;
   }
-  addToCart(selectedProduct.id, selectedProduct.title, selectedProduct.price, selectedProduct.seller_name);
+  const primaryImage = getProductImages(selectedProduct)[0] || '';
+  addToCart(selectedProduct.id, selectedProduct.title, selectedProduct.price, selectedProduct.seller_name, primaryImage);
   if (quantityToAdd > 1) setQty(Number(selectedProduct.id), (existing?.qty || 0) + quantityToAdd);
   if (goToCheckout) switchMarketView('checkout');
 }
 
 function switchPdpTab(tabKey, btnEl) {
-  document.querySelectorAll('.pdp-tab-btn').forEach(b => b.classList.remove('active'));
-  document.querySelectorAll('.pdp-tab-content').forEach(c => c.style.display = 'none');
+  document.querySelectorAll('.pdp-tab-btn').forEach((b) => {
+    b.classList.remove('active');
+    b.setAttribute('aria-selected', 'false');
+  });
+  document.querySelectorAll('.pdp-tab-content').forEach((c) => { c.style.display = 'none'; });
 
   btnEl.classList.add('active');
+  btnEl.setAttribute('aria-selected', 'true');
   const target = document.getElementById(`pdpTab${tabKey.charAt(0).toUpperCase() + tabKey.slice(1)}`);
   if (target) target.style.display = 'block';
 }
@@ -627,41 +734,43 @@ function renderWishlist() {
         <span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span> Clear Wishlist
       </button>
     </div>
-    ${saved.length ? saved.map((product) => `
-      <article class="seller-cart-card">
-        <div class="cart-item-row">
-          ${product.image_url ? `<img src="${esc(product.image_url)}" class="cart-item-img" alt="${esc(product.title)}">` : ''}
-          <div class="cart-item-details">
-            <span class="cart-item-category">${esc(product.category_label || product.category)}</span>
-            <h3 class="cart-item-title">${esc(product.title)}</h3>
-            <div class="cart-item-price-mobile">${formatMoney(product.price)}</div>
+    ${saved.length ? saved.map((product) => {
+      const primaryImg = getProductImages(product)[0] || '';
+      const isInStock = product.in_stock ?? (Number(product.stock) > 0);
+      return `
+        <article class="seller-cart-card">
+          <div class="cart-item-row">
+            ${primaryImg ? `<button type="button" class="product-card-media-btn" style="width:72px;height:72px;border-radius:12px;overflow:hidden;flex-shrink:0;" onclick="showProductDetails('${Number(product.id)}')" aria-label="View ${esc(product.title)}"><img src="${esc(primaryImg)}" class="cart-item-img" alt="${esc(product.title)}"></button>` : ''}
+            <div class="cart-item-details">
+              <span class="cart-item-category">${esc(product.category_label || product.category)}</span>
+              <h3 class="cart-item-title"><button type="button" class="product-title-btn" onclick="showProductDetails('${Number(product.id)}')">${esc(product.title)}</button></h3>
+              <div class="cart-item-price-mobile">${formatMoney(product.price)}</div>
+            </div>
+            <div class="cart-item-price-desktop">${formatMoney(product.price)}</div>
+            <button type="button" class="wishlist-move-cart-btn" data-add-to-cart data-id="${Number(product.id)}" data-title="${esc(product.title)}" data-price="${Number(product.price)}" data-seller="${esc(product.seller_name)}" data-image="${esc(primaryImg)}" ${isInStock ? '' : 'disabled'}>
+              <span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span> Add to Cart
+            </button>
+            <button type="button" class="cart-remove-btn" data-wishlist-id="${Number(product.id)}" onclick="removeFromWishlist('${Number(product.id)}')" aria-label="Remove ${esc(product.title)} from wishlist">
+              <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+            </button>
           </div>
-          <div class="cart-item-price-desktop">${formatMoney(product.price)}</div>
-          <button type="button" class="wishlist-move-cart-btn" data-add-to-cart data-id="${Number(product.id)}" data-title="${esc(product.title)}" data-price="${Number(product.price)}" data-seller="${esc(product.seller_name)}" ${product.in_stock ? '' : 'disabled'}>
-            <span class="material-symbols-outlined" aria-hidden="true">shopping_cart</span> Add to Cart
-          </button>
-          <button type="button" class="cart-remove-btn" data-wishlist-id="${Number(product.id)}" onclick="removeFromWishlist('${Number(product.id)}')" aria-label="Remove ${esc(product.title)} from wishlist">
-            <span class="material-symbols-outlined" aria-hidden="true">delete</span>
-          </button>
-        </div>
-      </article>
-    `).join('') : '<p class="cart-subtitle">Your wishlist is empty. Use the heart on a product to save it here.</p>'}
+        </article>
+      `;
+    }).join('') : '<p class="cart-subtitle">Your wishlist is empty. Use the heart on a product to save it here.</p>'}
   `);
 }
 
 function removeFromWishlist(productId) {
   wishlist.delete(String(productId));
   localStorage.setItem('kapita.market.wishlist', JSON.stringify([...wishlist]));
-  document.querySelectorAll('[data-wishlist-id]').forEach((button) => {
-    button.classList.toggle('active', wishlist.has(button.dataset.wishlistId));
-  });
+  syncWishlistButtons();
   renderWishlist();
 }
 
 function clearWishlist() {
   wishlist.clear();
   localStorage.removeItem('kapita.market.wishlist');
-  document.querySelectorAll('[data-wishlist-id]').forEach((button) => button.classList.remove('active'));
+  syncWishlistButtons();
   renderWishlist();
 }
 
@@ -700,8 +809,10 @@ async function loadOrders() {
             <div class="order-total-block"><span>Total:</span><strong>${formatMoney(order.total)}</strong></div>
           </div>
           ${['in_escrow', 'shipped'].includes(order.status) ? `
-            <button type="button" class="order-action-btn-sub" onclick="confirmOrder('${esc(order.reference)}')">Confirm delivery</button>
-            ${order.status === 'in_escrow' ? `<button type="button" class="order-action-btn-sub" onclick="cancelOrder('${esc(order.reference)}')">Cancel order</button>` : ''}
+            <div style="padding: 0 20px 16px; display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="order-action-btn-sub" onclick="confirmOrder('${esc(order.reference)}')">Confirm delivery</button>
+              ${order.status === 'in_escrow' ? `<button type="button" class="order-action-btn-sub" onclick="cancelOrder('${esc(order.reference)}')">Cancel order</button>` : ''}
+            </div>
           ` : ''}
         </article>
       `).join('') : '<p class="cart-subtitle">You have no marketplace orders yet.</p>'}
@@ -741,7 +852,6 @@ function clearCart() {
   clearCartState();
 }
 
-/* REAL NETWORK ORDER PLACEMENT WITH DISABLED BUTTON & SPINNER */
 async function placeOrder() {
   const items = getItems();
   const btn = document.querySelector('#viewCheckout .checkout-submit-btn');
@@ -761,9 +871,6 @@ async function placeOrder() {
   }
 
   try {
-    // API Call to create live order in escrow
-    // The server re-prices everything from its own catalog; only ids and quantities are sent.
-    // One key per cart state, so a retry after a lost response can't charge twice.
     checkoutKey ||= crypto.randomUUID();
     const delivery = Object.fromEntries(new FormData(deliveryForm).entries());
     await authorizedRequest('/marketplace/orders', {
@@ -773,29 +880,29 @@ async function placeOrder() {
     });
     checkoutKey = null;
 
-    if (window.showToast) window.showToast('Order placed successfully! Funds secured in escrow.', 'success');
-    else alert('Order placed! Funds secured in escrow.');
+    showToast('Order placed successfully! Funds secured in escrow.', 'success');
 
     clearCartState();
     await fetchAndRenderProducts();
     switchMarketView('orders');
   } catch (err) {
     const msg = err instanceof ApiError ? err.message : 'Order creation failed. Check network connection.';
-    if (window.showToast) window.showToast(msg, 'error');
-    else alert(msg);
+    showToast(msg, 'error');
   } finally {
     renderCheckoutSummary();
   }
 }
 
 function openAIProductAssistant() {
-  alert('theKapita AI product assistant is coming soon — ask a seller directly for now.');
+  filterMarketProducts();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   const handleAddToCart = (e) => {
     const btn = e.target.closest('[data-add-to-cart]');
-    if (btn && !btn.disabled) addToCart(btn.dataset.id, btn.dataset.title, btn.dataset.price, btn.dataset.seller);
+    if (btn && !btn.disabled) {
+      addToCart(btn.dataset.id, btn.dataset.title, btn.dataset.price, btn.dataset.seller, btn.dataset.image || '');
+    }
   };
   document.getElementById('marketProductsGrid')?.addEventListener('click', handleAddToCart);
   document.getElementById('viewWishlist')?.addEventListener('click', handleAddToCart);
@@ -807,7 +914,6 @@ document.addEventListener('DOMContentLoaded', () => {
   renderCart();
   renderWishlist();
   if (isAuthenticated()) hydrateMarketplaceBalance();
-  // Load products dynamically on page load
   fetchAndRenderProducts();
 });
 
