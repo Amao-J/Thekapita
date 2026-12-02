@@ -31,6 +31,17 @@ const listeners = new Set();
 function persist() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   listeners.forEach((fn) => fn(state));
+  promptLegalIfNeeded();
+}
+
+/** Existing users (and anyone whose accepted version is out of date) must accept the Terms of Service and
+ * Privacy Policy. The prompt is loaded on demand so pages that never need it don't pay for it. */
+function promptLegalIfNeeded() {
+  const legal = state.user?.legal;
+  if (typeof document === 'undefined' || !state.accessToken || !legal || legal.accepted) return;
+  const show = () => import('../ui/legalGate.js').then((m) => m.showLegalGate(legal));
+  if (document.body) show();
+  else document.addEventListener('DOMContentLoaded', show, { once: true });
 }
 
 /** Call from any page to react to login/logout/profile changes, e.g.
@@ -70,10 +81,10 @@ export async function loginWithGoogle(credential) {
   await hydrateProfile();
 }
 
-export async function register({ fullName, email, phone, password }) {
+export async function register({ fullName, email, phone, password, acceptTerms = false }) {
   const tokens = await request(ENDPOINTS.auth.register, {
     method: 'POST',
-    body: { full_name: fullName, email, phone, password },
+    body: { full_name: fullName, email, phone, password, accept_terms: acceptTerms },
   });
   applyTokens(tokens);
   await hydrateProfile();
@@ -84,6 +95,24 @@ export async function hydrateProfile() {
   state = { ...state, user };
   persist();
   return user;
+}
+
+/** Resolves immediately if the signed-in user has accepted the current Terms/Privacy Policy; otherwise shows the
+ * acceptance screen and resolves once they agree. The sign-in flow awaits this before leaving the auth page. */
+export async function ensureLegalAccepted() {
+  const legal = state.user?.legal;
+  if (!state.accessToken || !legal || legal.accepted) return;
+  const { showLegalGate } = await import('../ui/legalGate.js');
+  await showLegalGate(legal);
+}
+
+/** Record acceptance of the versions the user was shown, then refresh the cached profile. */
+export async function acceptLegal(legal) {
+  await authorizedRequest(ENDPOINTS.profile.legalAccept, {
+    method: 'POST',
+    body: { terms_version: legal.terms_version, privacy_version: legal.privacy_version },
+  });
+  return hydrateProfile();
 }
 
 export async function updateProfile(profile) {
@@ -205,4 +234,11 @@ export async function authorizedRequest(path, opts = {}) {
     }
     throw err;
   }
+}
+
+// On every page load: pick up the legal status for users whose cached profile predates it, and re-show the
+// prompt if they still owe an acceptance (e.g. they reloaded without accepting).
+if (typeof document !== 'undefined' && state.accessToken && state.user) {
+  if (!state.user.legal) hydrateProfile().catch(() => {});
+  else promptLegalIfNeeded();
 }

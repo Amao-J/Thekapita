@@ -18,11 +18,13 @@ from ninja.errors import HttpError
 from .auth import JWTAuth, decode_token, issue_token_pair
 from .throttles import anon_throttle
 from .idempotency import IdempotencyConflict, get_or_create_idempotent_response
-from . import ledger
+from . import ledger, legal
 from .models import LedgerEntry, Profile, RideBooking, RideDriver, ServicePreference, SocialAccount, UsedRefreshToken, UserSettings, Wallet, WalletBeneficiary, WalletFundingRequest
 from .ride_service import RideServiceError, cancel_ride as cancel_ride_request, dispatch_requested_ride
 from .schemas import (
     GoogleLoginIn,
+    LegalAcceptIn,
+    LegalOut,
     PreferencesIn,
     PreferencesOut,
     RideBookingIn,
@@ -106,6 +108,8 @@ def register(request, payload: RegisterIn):
     Wallet.objects.create(user=user)
     ServicePreference.objects.create(user=user)
     UserSettings.objects.create(user=user)
+    if payload.accept_terms:
+        legal.record(user, request, source="signup")
     return issue_token_pair(user)
 
 
@@ -236,7 +240,17 @@ def _profile_out(user):
         "language": p.language,
         "preferences": user.service_prefs,
         "settings": user.app_settings,
+        "legal": legal.status(user),
     }
+
+
+@profile_router.post("/legal/accept", response=LegalOut, auth=JWTAuth())
+def accept_legal(request, payload: LegalAcceptIn):
+    # The client must be showing the current text: refuse a stale acceptance rather than record the wrong version.
+    if (payload.terms_version, payload.privacy_version) != legal.current_versions():
+        raise HttpError(409, "The Terms of Service or Privacy Policy changed. Reload and review the latest version.")
+    legal.record(request.auth, request, source="prompt")
+    return legal.status(request.auth)
 
 
 @profile_router.get("/me", response=ProfileOut, auth=JWTAuth())

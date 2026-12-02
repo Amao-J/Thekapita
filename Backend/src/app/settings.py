@@ -345,3 +345,14 @@ APP_BASE_URL = _env("APP_BASE_URL", default="http://localhost:5173")
 EXPO_PUSH_ACCESS_TOKEN = _env("EXPO_PUSH_ACCESS_TOKEN", default="")
 # Send in a background thread right after commit. Failures/retries are picked up by `manage.py send_notifications`.
 NOTIFICATIONS_ASYNC = _env("NOTIFICATIONS_ASYNC", default="true").lower() != "false"
+
+# ---- Legal ------------------------------------------------------------------------------
+# Bump a version to make EVERY user accept the new text again (a prompt appears at their next sign-in / page load).
+TERMS_VERSION = _env("TERMS_VERSION", default="2026-12-01")
+PRIVACY_VERSION = _env("PRIVACY_VERSION", default="2026-12-01")
+TERMS_URL = _env("TERMS_URL", default=APP_BASE_URL.rstrip("/") + "/terms.html")
+PRIVACY_URL = _env("PRIVACY_URL", default=APP_BASE_URL.rstrip("/") + "/terms-and-policies-v1.docx")
+# When "true", the API refuses every write (POST/PATCH/PUT/DELETE) from a user who hasn't accepted the current
+# versions, except accepting them, signing in and signing out. Turn it on once the web and mobile apps that show the
+# prompt are live, otherwise older app builds that can't show it would be locked out of paying.
+LEGAL_ENFORCE = _env("LEGAL_ENFORCE", default="false").lower() == "true"

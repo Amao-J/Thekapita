@@ -14,6 +14,7 @@ class RegisterIn(Schema):
     email: EmailStr
     phone: str
     password: str
+    accept_terms: bool = False   # ticked the Terms of Service + Privacy Policy box
 
     @field_validator("password")
     @classmethod
@@ -71,6 +72,19 @@ class SettingsOut(Schema):
     offers: bool = False
 
 
+class LegalOut(Schema):
+    accepted: bool
+    terms_version: str
+    privacy_version: str
+    terms_url: str
+    privacy_url: str
+
+
+class LegalAcceptIn(Schema):
+    terms_version: str
+    privacy_version: str
+
+
 class ProfileOut(Schema):
     full_name: str
     bio: str = ""
@@ -85,6 +99,7 @@ class ProfileOut(Schema):
     language: str = "English"
     preferences: PreferencesOut
     settings: SettingsOut
+    legal: LegalOut
 
 
 class ProfileUpdateIn(Schema):

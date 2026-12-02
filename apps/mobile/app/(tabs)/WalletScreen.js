@@ -491,9 +491,10 @@ export default function WalletScreen() {
   const renderCards = () => (
     <SectionCard style={styles.centerCard}>
       <Text style={styles.virtualCard}>theKapita</Text>
-      <Text style={styles.sectionTitle}>theKapita Black Virtual Card</Text>
+      <Text style={styles.sectionTitle}>theKapita Virtual Card</Text>
+      <Text style={[styles.mutedSmall, styles.centerText, { fontWeight: '700', marginBottom: 6 }]}>COMING SOON</Text>
       <Text style={[styles.muted, styles.centerText]}>
-        Virtual cards are unavailable until a card issuer is connected to this wallet.
+        Kapita virtual cards are coming soon. You'll be able to create a card, fund it from your wallet and use it for online payments.
       </Text>
     </SectionCard>
   );

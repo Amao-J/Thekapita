@@ -13,6 +13,7 @@ from django.db.models import Sum
 from . import ledger
 from .ride_service import RideServiceError, complete_ride, dispatch_requested_ride
 from .models import (
+    LegalAcceptance,
     LedgerEntry, Profile, RideBooking, RideDriver, ServicePreference, UserSettings, Wallet,
     WalletBeneficiary, WalletFundingRequest,
 )
@@ -184,3 +185,14 @@ class RideDriverAdmin(admin.ModelAdmin):
         ("Dispatch", {"fields": ("ride_types", "is_active", "is_online", "is_available")}),
         ("Last known location", {"fields": ("latitude", "longitude", "location_updated_at")}),
     )
+
+
+@admin.register(LegalAcceptance)
+class LegalAcceptanceAdmin(admin.ModelAdmin):
+    list_display = ("accepted_at", "user", "terms_version", "privacy_version", "source", "ip_address")
+    list_filter = ("terms_version", "privacy_version", "source")
+    search_fields = ("user__email",)
+    readonly_fields = ("user", "terms_version", "privacy_version", "source", "ip_address", "user_agent", "accepted_at")
+
+    def has_add_permission(self, request):
+        return False   # an audit trail: only the app writes it

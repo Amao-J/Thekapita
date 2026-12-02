@@ -1372,3 +1372,18 @@
   align-items: center;
   gap: 12px;
 }
+
+.soon-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: rgba(11, 107, 58, .12);
+  color: #0b6b3a;
+  vertical-align: middle;
+}
+.soon-pill-lg { font-size: 12px; padding: 4px 12px; margin: 8px 0 0; }

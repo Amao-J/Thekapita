@@ -247,3 +247,19 @@ class RideDriver(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.plate_number})"
+
+
+class LegalAcceptance(models.Model):
+    """Audit trail: who accepted which version of the Terms of Service and Privacy Policy, when, and from where.
+    Bumping TERMS_VERSION / PRIVACY_VERSION in settings makes every user accept again."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="legal_acceptances")
+    terms_version = models.CharField(max_length=20)
+    privacy_version = models.CharField(max_length=20)
+    source = models.CharField(max_length=10, default="prompt")   # signup | prompt
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+    accepted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "terms_version", "privacy_version"], name="uniq_legal_acceptance")]
+        ordering = ["-accepted_at"]

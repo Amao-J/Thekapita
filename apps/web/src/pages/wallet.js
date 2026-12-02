@@ -654,33 +654,6 @@ async function removeBeneficiary(beneficiaryId) {
    5. UTILITIES & RECIPIENT DIRECTORY ENGINE
    -------------------------------------------------------------------------- */
 
-function toggleCardDetails() {
-  const num = document.getElementById('cardNumberDisplay');
-  const cvv = document.getElementById('cardCvvDisplay');
-  if (!num || !cvv) return;
-
-  const revealed = !num.textContent.includes('••••');
-  if (!revealed) {
-    num.textContent = '5399 4102 8812 8821';
-    cvv.textContent = '842';
-  } else {
-    num.textContent = '•••• •••• •••• 8821';
-    cvv.textContent = '•••';
-  }
-}
-
-function toggleFreezeCard(btn) {
-  if (btn.textContent === 'Freeze Card') {
-    btn.textContent = 'Unfreeze Card';
-    btn.style.color = '#ff4d4d';
-    if (window.showToast) window.showToast('Card frozen for security', 'info');
-  } else {
-    btn.textContent = 'Freeze Card';
-    btn.style.color = '';
-    if (window.showToast) window.showToast('Card active', 'success');
-  }
-}
-
 function filterTx(type, btnElement) {
   const scope = btnElement?.closest('.filter-pills');
   scope?.querySelectorAll('.pill').forEach((p) => p.classList.remove('active'));
@@ -997,8 +970,6 @@ window.executeFunding = executeFunding;
 window.executeSend = executeSend;
 window.saveBeneficiary = saveBeneficiary;
 window.removeBeneficiary = removeBeneficiary;
-window.toggleCardDetails = toggleCardDetails;
-window.toggleFreezeCard = toggleFreezeCard;
 window.filterTx = filterTx;
 window.openBillPay = openBillPay;
 window.quickSendTo = quickSendTo;

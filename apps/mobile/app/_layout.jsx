@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
-import { isAuthenticated, restoreSession, subscribe } from '../state/session.js';
+import { getCurrentUser, isAuthenticated, restoreSession, subscribe } from '../state/session.js';
+import LegalGate from '../components/LegalGate.jsx';
 import { colors } from '../theme/tokens.js';
 
 export default function RootLayout() {
   const [booting, setBooting] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
+  const [legal, setLegal] = useState(null);   // set while the user still owes a Terms/Privacy acceptance
 
   useEffect(() => {
     let mounted = true;
     const unsubscribe = subscribe(() => {
       if (mounted) {
         setAuthenticated(isAuthenticated());
+        const l = getCurrentUser()?.legal;
+        setLegal(isAuthenticated() && l && !l.accepted ? l : null);
       }
     });
 
@@ -20,6 +24,8 @@ export default function RootLayout() {
       .then(() => {
         if (mounted) {
           setAuthenticated(isAuthenticated());
+          const l = getCurrentUser()?.legal;
+          setLegal(isAuthenticated() && l && !l.accepted ? l : null);
           setBooting(false);
         }
       })
@@ -45,6 +51,8 @@ export default function RootLayout() {
   }
 
   return (
+    <>
+    {legal ? <LegalGate legal={legal} /> : null}
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Protected guard={!authenticated}>
@@ -54,5 +62,6 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
       </Stack.Protected>
     </Stack>
+    </>
   );
 }

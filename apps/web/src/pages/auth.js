@@ -1,4 +1,4 @@
-import { login, loginWithGoogle, register, isAuthenticated } from '../state/session.js';
+import { login, loginWithGoogle, register, isAuthenticated, ensureLegalAccepted } from '../state/session.js';
 import { validateRegisterForm } from '@thekapita/shared/validators';
 import { ApiError } from '../api/client.js';
 
@@ -55,6 +55,7 @@ function wireSignIn() {
     setBusy(form, true, 'Signing in...');
     try {
       await login(identifier, password);
+      await ensureLegalAccepted();
       window.location.href = afterAuthUrl();
     } catch (err) {
       const message = err instanceof ApiError ? err.message : 'Could not reach theKapita API server. Check your connection.';
@@ -79,6 +80,7 @@ function wireSignUp() {
       email: document.getElementById('signupEmail').value.trim(),
       phone: document.getElementById('signupPhone').value.trim(),
       password: document.getElementById('signupPassword').value,
+      acceptTerms: Boolean(document.getElementById('agreeTerms')?.checked),
     };
 
     const { valid, errors } = validateRegisterForm(fields);
@@ -90,6 +92,7 @@ function wireSignUp() {
     setBusy(form, true, 'Creating Account...');
     try {
       await register(fields);
+      await ensureLegalAccepted();
       window.location.href = afterAuthUrl();
     } catch (err) {
       const message = err instanceof ApiError ? err.message : 'Could not reach theKapita API server. Check your connection.';
@@ -159,6 +162,7 @@ async function onGoogleCredential({ credential }) {
   const errorEl = document.getElementById('signInError') || document.getElementById('signUpError');
   try {
     await loginWithGoogle(credential);
+    await ensureLegalAccepted();
     window.location.href = afterAuthUrl();
   } catch (err) {
     showError(errorEl, err instanceof ApiError ? err.message : 'Could not reach theKapita API server.');

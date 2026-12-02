@@ -76,10 +76,10 @@ export async function login(identifier, password) {
   registerForPush(authorizedRequest);
 }
 
-export async function register({ fullName, email, phone, password }) {
+export async function register({ fullName, email, phone, password, acceptTerms = false }) {
   const tokens = await request(ENDPOINTS.auth.register, {
     method: 'POST',
-    body: { full_name: fullName, email, phone, password },
+    body: { full_name: fullName, email, phone, password, accept_terms: acceptTerms },
   });
   await applyTokens(tokens);
   await hydrateProfile();
@@ -91,6 +91,15 @@ export async function hydrateProfile() {
   state = { ...state, user };
   notify();
   return user;
+}
+
+/** Record acceptance of the Terms of Service / Privacy Policy versions the user was shown, then refresh the profile. */
+export async function acceptLegal(legal) {
+  await authorizedRequest(ENDPOINTS.profile.legalAccept, {
+    method: 'POST',
+    body: { terms_version: legal.terms_version, privacy_version: legal.privacy_version },
+  });
+  return hydrateProfile();
 }
 
 export async function logout() {

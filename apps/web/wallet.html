@@ -110,7 +110,7 @@
 
     <nav class="wallet-tabs" role="tablist" aria-label="Wallet Sections">
       <button type="button" role="tab" aria-selected="true" id="tab-btn-overview" aria-controls="walletTabOverview" class="w-tab-btn active" onclick="switchWalletTab('overview', this)">Overview</button>
-      <button type="button" role="tab" aria-selected="false" id="tab-btn-cards" aria-controls="walletTabCards" class="w-tab-btn" tabindex="-1" onclick="switchWalletTab('cards', this)">Kapita Cards</button>
+      <button type="button" role="tab" aria-selected="false" id="tab-btn-cards" aria-controls="walletTabCards" class="w-tab-btn" tabindex="-1" onclick="switchWalletTab('cards', this)">Kapita Cards <span class="soon-pill">Soon</span></button>
       <button type="button" role="tab" aria-selected="false" id="tab-btn-bills" aria-controls="walletTabBills" class="w-tab-btn" tabindex="-1" onclick="switchWalletTab('bills', this)">Bills &amp; Utility</button>
       <button type="button" role="tab" aria-selected="false" id="tab-btn-recipients" aria-controls="walletTabRecipients" class="w-tab-btn" tabindex="-1" onclick="switchWalletTab('recipients', this)">Recipients</button>
       <button type="button" role="tab" aria-selected="false" id="tab-btn-insights" aria-controls="walletTabInsights" class="w-tab-btn" tabindex="-1" onclick="switchWalletTab('insights', this)">Analytics</button>
@@ -296,38 +296,24 @@
     <div id="walletTabCards" role="tabpanel" aria-labelledby="tab-btn-cards" class="w-tab-pane" tabindex="0" hidden>
       <section class="kapita-card text-center" style="max-width: 680px; margin: 0 auto;" aria-labelledby="card-sec-heading">
         <div class="card-header justify-center">
-          <h2 id="card-sec-heading" class="card-heading-md">theKapita Black Virtual Card</h2>
+          <h2 id="card-sec-heading" class="card-heading-md">theKapita Virtual Card</h2>
+          <span class="soon-pill soon-pill-lg">Coming soon</span>
         </div>
-        
-        <div class="kapita-virtual-card">
+
+        <div class="kapita-virtual-card" style="opacity:.55" aria-hidden="true">
           <div class="card-chip-row">
             <span class="card-brand-logo">theKapita.</span>
-            <span class="material-symbols-outlined card-chip-icon" aria-hidden="true">contactless</span>
+            <span class="material-symbols-outlined card-chip-icon">contactless</span>
           </div>
-          <div class="card-number-display" id="cardNumberDisplay">
-            •••• •••• •••• 8821
-          </div>
+          <div class="card-number-display">•••• •••• •••• ••••</div>
           <div class="card-bottom-meta">
-            <div>
-              <span class="card-meta-label">Card Holder</span>
-              <strong id="cardHolderNameDisplay">Loading...</strong>
-            </div>
-            <div>
-              <span class="card-meta-label">Expires</span>
-              <strong>08/29</strong>
-            </div>
-            <div>
-              <span class="card-meta-label">CVV</span>
-              <strong id="cardCvvDisplay">•••</strong>
-            </div>
+            <div><span class="card-meta-label">Card Holder</span><strong id="cardHolderNameDisplay">Loading...</strong></div>
+            <div><span class="card-meta-label">Expires</span><strong>--/--</strong></div>
+            <div><span class="card-meta-label">CVV</span><strong>•••</strong></div>
           </div>
         </div>
 
-        <div class="card-controls-row">
-          <button type="button" class="btn-secondary" onclick="toggleCardDetails()">Show Details</button>
-          <button type="button" class="btn-secondary" onclick="toggleFreezeCard(this)">Freeze Card</button>
-          <button type="button" class="btn-primary" onclick="alert('Card limit management modal opening...')">Manage Limits</button>
-        </div>
+        <p class="tab-subtitle" style="margin-top:16px">Kapita virtual cards are coming soon. You'll be able to create a card, fund it from your wallet and use it for online payments.</p>
       </section>
     </div>
 

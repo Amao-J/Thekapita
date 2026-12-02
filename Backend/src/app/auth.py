@@ -4,6 +4,7 @@ import uuid
 import jwt
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from ninja.errors import HttpError
 from ninja.security import HttpBearer
 
 User = get_user_model()
@@ -50,6 +51,20 @@ class JWTAuth(HttpBearer):
         except jwt.PyJWTError:
             return None  
         try:
-            return User.objects.get(pk=int(payload["sub"]), is_active=True)
+            user = User.objects.get(pk=int(payload["sub"]), is_active=True)
         except User.DoesNotExist:
             return None
+        self._require_legal(request, user)
+        return user
+
+    @staticmethod
+    def _require_legal(request, user):
+        """With LEGAL_ENFORCE on, a user who hasn't accepted the current Terms/Privacy Policy can read but not change anything."""
+        if not settings.LEGAL_ENFORCE or request.method in ("GET", "HEAD", "OPTIONS"):
+            return
+        path = request.path
+        if path.startswith(("/api/auth/", "/api/profile/legal/")):
+            return
+        from . import legal   # local import: legal -> models -> auth would be circular at import time
+        if not legal.is_accepted(user):
+            raise HttpError(403, "Please accept the updated Terms of Service and Privacy Policy to continue.")
