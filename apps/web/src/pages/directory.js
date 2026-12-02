@@ -12,6 +12,7 @@ import { currentPosition, geocode, hasCoords } from '../ui/map.js';
 import { uploadPhoto } from '../ui/image.js';
 import { photoCreditTag } from '../ui/photoCredit.js';
 import { describeRoute, getRoadRoute } from '../ui/route.js';
+import { getReadNotificationIds, saveReadNotificationIds } from '../state/notificationRead.js';
 
 const state = {
   category: 'All',        // 'All' | 'Businesses' | 'Government' | 'Schools' | 'Hospitals' (labels the page already uses)
@@ -32,6 +33,7 @@ const state = {
 };
 
 const PAGE_SIZE = 60;
+const NOTIFICATION_READ_KEY = 'kapita.notifications.directory.read.v1';
 
 const SPEED_KMH = { drive: 30, transit: 20, walk: 5 }; // rough city averages for a straight-line estimate
 
@@ -539,19 +541,44 @@ function toggleNotifDropdown() {
 }
 
 function refreshNotifBadge() {
-  const unread = document.querySelectorAll('#notifDropdown .notif-item:not(.read)').length;
+  const items = Array.from(document.querySelectorAll('#notifDropdown .notif-item'));
+  const unread = items.filter((item) => !item.classList.contains('read')).length;
   const badge = $('notifBadge');
-  badge.textContent = String(unread);
-  badge.style.display = unread ? '' : 'none';
+  if (badge) {
+    badge.textContent = String(unread);
+    badge.style.display = unread ? '' : 'none';
+  }
+  const markAll = document.querySelector('#notifDropdown .notif-header button');
+  if (markAll) markAll.hidden = unread === 0;
 }
 
 function markNotificationRead(id) {
-  $(id)?.classList.add('read');
+  const dropdown = $('notifDropdown');
+  const item = $(id);
+  if (!dropdown || !item || !dropdown.contains(item)) return;
+  const ids = getReadNotificationIds(NOTIFICATION_READ_KEY);
+  ids.add(item.id);
+  saveReadNotificationIds(NOTIFICATION_READ_KEY, ids);
+  item.classList.add('read');
   refreshNotifBadge();
 }
 
 function markAllNotificationsRead() {
-  document.querySelectorAll('#notifDropdown .notif-item').forEach((n) => n.classList.add('read'));
+  const items = Array.from(document.querySelectorAll('#notifDropdown .notif-item'));
+  const ids = getReadNotificationIds(NOTIFICATION_READ_KEY);
+  items.forEach((item) => {
+    ids.add(item.id);
+    item.classList.add('read');
+  });
+  saveReadNotificationIds(NOTIFICATION_READ_KEY, ids);
+  refreshNotifBadge();
+}
+
+function restoreNotificationReadState() {
+  const ids = getReadNotificationIds(NOTIFICATION_READ_KEY);
+  document.querySelectorAll('#notifDropdown .notif-item').forEach((item) => {
+    item.classList.toggle('read', ids.has(item.id));
+  });
   refreshNotifBadge();
 }
 
@@ -570,5 +597,6 @@ Object.assign(window, {
 
 $('aiParsedFeedback').style.display = 'none';
 $('loadMoreBtn').addEventListener('click', () => loadListings(true));
+restoreNotificationReadState();
 loadListings();
 loadBookmarks();

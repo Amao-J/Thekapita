@@ -1,6 +1,9 @@
 import { request, ApiError } from '../api/client.js';
 import { authorizedRequest, isAuthenticated } from '../state/session.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
+import { getReadNotificationIds, saveReadNotificationIds } from '../state/notificationRead.js';
+
+const NOTIFICATION_READ_KEY = 'kapita.notifications.haven.read.v1';
 
 // Global Modal Functions
 function openModal(id) {
@@ -681,20 +684,44 @@ function toggleNotifDropdown() {
 }
 
 function markNotificationRead(id) {
-  document.getElementById(id).classList.add("read");
+  const dropdown = document.getElementById('notifDropdown');
+  const item = document.getElementById(id);
+  if (!dropdown || !item || !dropdown.contains(item)) return;
+  const ids = getReadNotificationIds(NOTIFICATION_READ_KEY);
+  ids.add(item.id);
+  saveReadNotificationIds(NOTIFICATION_READ_KEY, ids);
+  item.classList.add("read");
   updateNotifBadge();
 }
 
 function markAllNotificationsRead() {
-  document.querySelectorAll(".notif-item").forEach(el => el.classList.add("read"));
+  const items = Array.from(document.querySelectorAll("#notifDropdown .notif-item"));
+  const ids = getReadNotificationIds(NOTIFICATION_READ_KEY);
+  items.forEach((item) => {
+    ids.add(item.id);
+    item.classList.add("read");
+  });
+  saveReadNotificationIds(NOTIFICATION_READ_KEY, ids);
   updateNotifBadge();
 }
 
 function updateNotifBadge() {
-  const unread = document.querySelectorAll(".notif-item:not(.read)").length;
+  const unread = document.querySelectorAll("#notifDropdown .notif-item:not(.read)").length;
   const badge = document.getElementById("notifBadge");
-  badge.textContent = unread;
-  if (unread === 0) badge.style.display = "none";
+  if (badge) {
+    badge.textContent = String(unread);
+    badge.style.display = unread ? '' : 'none';
+  }
+  const markAll = document.querySelector("#notifDropdown .notif-header button");
+  if (markAll) markAll.hidden = unread === 0;
+}
+
+function restoreNotificationReadState() {
+  const ids = getReadNotificationIds(NOTIFICATION_READ_KEY);
+  document.querySelectorAll("#notifDropdown .notif-item").forEach((item) => {
+    item.classList.toggle("read", ids.has(item.id));
+  });
+  updateNotifBadge();
 }
 
 Object.assign(window, {
@@ -706,3 +733,5 @@ Object.assign(window, {
   switchDashTab, toggleAutoRotate, toggleBookmark, toggleNotifDropdown, togglePillFilter,
   triggerEscrowFlow, zoom360,
 });
+
+restoreNotificationReadState();

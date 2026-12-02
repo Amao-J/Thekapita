@@ -5,6 +5,7 @@ import {
   isAuthenticated,
   subscribe as subscribeSession,
 } from '../state/session.js';
+import { getReadNotificationIds, saveReadNotificationIds } from '../state/notificationRead.js';
 
 const NOTIFICATION_READ_KEY = 'kapita.notifications.read.v1';
 
@@ -19,14 +20,6 @@ function setHtml(element, markup) {
   element.innerHTML = markup;
 }
 
-function getReadNotificationIds() {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(NOTIFICATION_READ_KEY) || '[]'));
-  } catch {
-    return new Set();
-  }
-}
-
 function relativeTime(value) {
   const timestamp = new Date(value).getTime();
   if (!Number.isFinite(timestamp)) return '';
@@ -37,22 +30,23 @@ function relativeTime(value) {
 }
 
 function updateNotificationBadge(notifications) {
-  const unreadCount = notifications.filter((item) => !getReadNotificationIds().has(item.id)).length;
+  const readIds = getReadNotificationIds(NOTIFICATION_READ_KEY);
+  const unreadCount = notifications.filter((item) => !readIds.has(item.id)).length;
   const badge = document.querySelector('.notif-badge');
   const button = document.getElementById('notifBtn');
+  const markRead = document.querySelector('.mark-read');
   if (badge) {
     badge.textContent = String(unreadCount);
     badge.hidden = unreadCount === 0;
   }
+  if (markRead) markRead.hidden = unreadCount === 0;
   if (button) button.setAttribute('aria-label', unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications');
 }
 
 function renderNotifications(notifications, error = '') {
   const list = document.querySelector('.notif-list');
-  const markRead = document.querySelector('.mark-read');
   if (!list) return;
-  const readIds = getReadNotificationIds();
-  if (markRead) markRead.hidden = notifications.length === 0;
+  const readIds = getReadNotificationIds(NOTIFICATION_READ_KEY);
   setHtml(list, notifications.length ? notifications.map((item) => `
     <a class="notif-item ${readIds.has(item.id) ? '' : 'unread'}" data-notification-id="${escapeHtml(item.id)}" href="${item.href}">
       <div class="notif-icon-circle ${item.kind === 'order' ? 'eats-icon' : 'pay-icon'}" aria-hidden="true">${item.kind === 'order' ? '🛍️' : '💳'}</div>
@@ -105,16 +99,14 @@ async function loadNotifications() {
 }
 
 function markNotificationsRead() {
+  const items = Array.from(document.querySelectorAll('.notif-list .notif-item[data-notification-id]'));
   const ids = new Set([
-    ...getReadNotificationIds(),
-    ...Array.from(document.querySelectorAll('.notif-item[data-notification-id]'), (item) => item.dataset.notificationId),
+    ...getReadNotificationIds(NOTIFICATION_READ_KEY),
+    ...items.map((item) => item.dataset.notificationId),
   ]);
-  localStorage.setItem(NOTIFICATION_READ_KEY, JSON.stringify([...ids]));
-  document.querySelectorAll('.notif-item.unread').forEach((item) => item.classList.remove('unread'));
-  const badge = document.querySelector('.notif-badge');
-  const button = document.getElementById('notifBtn');
-  if (badge) badge.hidden = true;
-  if (button) button.setAttribute('aria-label', 'Notifications');
+  saveReadNotificationIds(NOTIFICATION_READ_KEY, ids);
+  items.forEach((item) => item.classList.remove('unread'));
+  updateNotificationBadge(items.map((item) => ({ id: item.dataset.notificationId })));
 }
 
 function updateHomepageGreeting() {
@@ -313,11 +305,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelector('.notif-list')?.addEventListener('click', (event) => {
     const item = event.target.closest('.notif-item[data-notification-id]');
     if (!item) return;
-    const ids = getReadNotificationIds();
+    const ids = getReadNotificationIds(NOTIFICATION_READ_KEY);
     ids.add(item.dataset.notificationId);
-    localStorage.setItem(NOTIFICATION_READ_KEY, JSON.stringify([...ids]));
+    saveReadNotificationIds(NOTIFICATION_READ_KEY, ids);
     item.classList.remove('unread');
-    const notifications = Array.from(document.querySelectorAll('.notif-item[data-notification-id]'), (node) => ({
+    const notifications = Array.from(document.querySelectorAll('.notif-list .notif-item[data-notification-id]'), (node) => ({
       id: node.dataset.notificationId,
     }));
     updateNotificationBadge(notifications);
