@@ -298,6 +298,8 @@ def get_balance(request):
         "balance": wallet.balance,
         "daily_limit": wallet.daily_limit,
         "monthly_limit": wallet.monthly_limit,
+        "transfer_fee": Decimal(str(settings.WALLET_TRANSFER_FEE)),
+        "free_transfers_per_day": settings.WALLET_TRANSFER_FREE_DAILY_COUNT,
     }
 
 

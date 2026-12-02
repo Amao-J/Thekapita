@@ -353,12 +353,22 @@ function openWalletModal(actionType, recipientId = '') {
     `;
   } else if (actionType === 'send') {
     title.textContent = 'Send Money';
-    subtitle.textContent = 'Your first 3 transfers each day are free; a ₦15 fee applies from the 4th.';
+    const { transferFee, freeTransfersPerDay } = getBalance();
+    const feeAmount = transferFee == null ? null : Number(transferFee);
+    const feeLabel = feeAmount == null
+      ? 'a service fee'
+      : feeAmount === 0 ? 'no fee' : `a ₦${feeAmount.toLocaleString('en-NG')} fee`;
+    const freeCountLabel = freeTransfersPerDay == null ? 'your daily free-transfer allowance' : `your first ${freeTransfersPerDay} transfers each day`;
+    subtitle.textContent = `${freeCountLabel} are free; ${feeLabel} applies afterward.`;
+    const feeDescription = feeAmount == null
+      ? 'Any applicable service fee is added to your debit.'
+      : feeAmount === 0 ? 'No fee is currently added after the free-transfer allowance.'
+        : `A ₦${feeAmount.toLocaleString('en-NG')} fee is added to your debit after the free-transfer allowance.`;
     content.innerHTML = `
       <div class="pending-ledger-notice">
         <div>
           <strong>Daily transfer fees</strong>
-          <p>The first 3 successful transfers each day are free. After that, ₦15 is added to your debit; the recipient gets the full amount.</p>
+          <p>${feeDescription} The recipient gets the full amount you enter.</p>
         </div>
       </div>
       <form class="wallet-modal-form" onsubmit="executeSend(event)">

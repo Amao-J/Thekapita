@@ -14,7 +14,10 @@ import { newIdempotencyKey } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { formatCurrency } from '@thekapita/shared/currency';
 
-let balanceState = { balance: null, currency: 'NGN', dailyLimit: null, monthlyLimit: null };
+let balanceState = {
+  balance: null, currency: 'NGN', dailyLimit: null, monthlyLimit: null,
+  transferFee: null, freeTransfersPerDay: null,
+};
 const listeners = new Set();
 
 function notify() {
@@ -50,6 +53,8 @@ export async function refreshBalance() {
     currency: data.currency,
     dailyLimit: data.daily_limit,
     monthlyLimit: data.monthly_limit,
+    transferFee: data.transfer_fee,
+    freeTransfersPerDay: data.free_transfers_per_day,
   };
   notify();
   return balanceState;

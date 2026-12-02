@@ -75,6 +75,12 @@ class WalletTransferTests(TestCase):
             wallet__user=self.bola, reference=ref, kind=LedgerEntry.Kind.TRANSFER_FEE
         ).exists())
 
+    def test_balance_response_includes_transfer_fee_policy(self):
+        response = self.client.get("/api/wallet/balance", **self.h)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Decimal(response.json()["transfer_fee"]), Decimal("15.00"))
+        self.assertEqual(response.json()["free_transfers_per_day"], 3)
+
     def test_retry_with_the_same_key_moves_money_once(self):
         self.send("KPT-222222", 500, key="same")
         self.send("KPT-222222", 500, key="same")

@@ -124,6 +124,8 @@ class WalletBalanceOut(Schema):
     currency: str = "NGN"
     daily_limit: Decimal
     monthly_limit: Decimal
+    transfer_fee: Decimal
+    free_transfers_per_day: int
 
 
 class WalletMonthOut(Schema):
