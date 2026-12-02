@@ -2,7 +2,7 @@
    PROFILE CONTROLLER & TAB SWITCHING
    ========================================== */
 import { refreshBalance, getBalanceDisplay } from '../state/ledger.js';
-import { isAuthenticated, hydrateProfile, updateProfile, getCurrentUser } from '../state/session.js';
+import { isAuthenticated, hydrateProfile, updateProfile, getCurrentUser, logout } from '../state/session.js';
 
 if (!isAuthenticated()) {
   window.location.href = 'auth.html';
@@ -102,6 +102,11 @@ function copyKapitaId() {
   if (!id) return;
   navigator.clipboard.writeText(id);
   alert(`theKapita ID (${id}) copied to clipboard!`);
+}
+
+function signOut() {
+  logout();
+  window.location.href = 'auth.html';
 }
 
 /* ==========================================
@@ -283,3 +288,4 @@ window.saveProfileChanges = saveProfileChanges;
 window.openQrModal = openQrModal;
 window.closeQrModal = closeQrModal;
 window.copyKapitaId = copyKapitaId;
+window.signOut = signOut;
