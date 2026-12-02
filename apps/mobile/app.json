@@ -24,6 +24,7 @@
       "@react-native-vector-icons/ionicons",
       "react-native-bottom-tabs",
       "expo-router",
+      "expo-notifications",
       "expo-status-bar"
     ]
   }

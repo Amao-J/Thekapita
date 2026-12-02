@@ -14,6 +14,8 @@ from django.db import transaction
 from app import ledger
 from app.models import WalletFundingRequest
 
+from notifications import events
+
 from . import flutterwave as flw
 
 log = logging.getLogger(__name__)
@@ -90,6 +92,7 @@ def confirm_funding(tx_ref, transaction_id=None, user=None) -> str:
         ledger.credit(funding.wallet.user, funding.amount, funding.reference)
         funding.status = WalletFundingRequest.Status.CONFIRMED
         funding.save(update_fields=["status"])
+        events.topup_confirmed(funding.wallet.user, funding.amount, funding.reference)
         return "confirmed"
 
 

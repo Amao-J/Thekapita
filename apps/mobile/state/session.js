@@ -12,6 +12,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { request, ApiError } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
+import { registerForPush, unregisterPush } from './push.js';
 
 const ACCESS_KEY = 'kapita.accessToken';
 const REFRESH_KEY = 'kapita.refreshToken';
@@ -49,6 +50,7 @@ export async function restoreSession() {
   if (accessToken) {
     try {
       await hydrateProfile();
+      registerForPush(authorizedRequest); // fire and forget; never blocks startup
     } catch {
       // Stored token is dead (expired/revoked) — clear it rather than
       // leave the app thinking it's signed in when every call will 401.
@@ -71,6 +73,7 @@ export async function login(identifier, password) {
   const tokens = await request(ENDPOINTS.auth.login, { method: 'POST', body: { identifier, password } });
   await applyTokens(tokens);
   await hydrateProfile();
+  registerForPush(authorizedRequest);
 }
 
 export async function register({ fullName, email, phone, password }) {
@@ -80,6 +83,7 @@ export async function register({ fullName, email, phone, password }) {
   });
   await applyTokens(tokens);
   await hydrateProfile();
+  registerForPush(authorizedRequest);
 }
 
 export async function hydrateProfile() {
@@ -90,6 +94,7 @@ export async function hydrateProfile() {
 }
 
 export async function logout() {
+  if (state.accessToken) await unregisterPush(authorizedRequest);
   state = { accessToken: null, refreshToken: null, user: null };
   await Promise.all([SecureStore.deleteItemAsync(ACCESS_KEY), SecureStore.deleteItemAsync(REFRESH_KEY)]);
   notify();

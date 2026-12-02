@@ -522,6 +522,7 @@ def send_money(request, payload: SendMoneyIn):
             ref, balance = ledger.transfer(request.auth, recipient, payload.amount)
         except ledger.LedgerError as exc:
             return 422, {"detail": str(exc)}
+        events.transfer_received(recipient, request.auth, payload.amount, ref)
         return 200, {"status": "success", "message": "Transfer complete.",
                      "reference": ref, "balance": str(balance)}
 
@@ -666,6 +667,8 @@ from food.api import router as food_router  # noqa: E402
 from directory.api import router as directory_router  # noqa: E402
 from haven.api import router as haven_router  # noqa: E402
 from bills.api import router as bills_router, flw_router, split_router, withdraw_router  # noqa: E402
+from notifications.api import router as notifications_router  # noqa: E402
+from notifications import events  # noqa: E402
 from .driver_api import driver_router  # noqa: E402
 from .routing_api import routing_router  # noqa: E402
 
@@ -679,3 +682,4 @@ api.add_router("/bills/", bills_router)
 api.add_router("/payments/flutterwave/", flw_router)
 api.add_router("/withdrawals/", withdraw_router)
 api.add_router("/splits/", split_router)
+api.add_router("/notifications/", notifications_router)

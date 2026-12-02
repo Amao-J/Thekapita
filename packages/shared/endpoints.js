@@ -20,6 +20,12 @@ export const ENDPOINTS = Object.freeze({
     transactions: '/wallet/transactions',
     beneficiaries: '/wallet/beneficiaries',
   },
+  notifications: {
+    inbox: '/notifications/inbox', // GET ?limit&before_id -> {unread, items}
+    read: '/notifications/read', // POST {ids?}
+    devices: '/notifications/devices', // POST {token, platform}
+    removeDevice: '/notifications/devices/remove', // POST {token}
+  },
   routing: {
     route: '/routing/route', // GET ?from_lat&from_lng&to_lat&to_lng -> road distance, traffic-aware ETA, polyline
   },

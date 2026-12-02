@@ -65,6 +65,7 @@ class SettingsOut(Schema):
     personalization: bool = True
     marketing: bool = False
     push: bool = True
+    email: bool = True
     messages: bool = True
     updates: bool = True
     offers: bool = False
@@ -310,6 +311,7 @@ class SettingsIn(Schema):
     personalization: bool | None = None
     marketing: bool | None = None
     push: bool | None = None
+    email: bool | None = None
     messages: bool | None = None
     updates: bool | None = None
     offers: bool | None = None

@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     'directory',
     'haven',
     'bills',
+    'notifications',
  
     
 ]
@@ -325,3 +326,16 @@ WITHDRAWAL_DAILY_LIMIT = int(_env("WITHDRAWAL_DAILY_LIMIT", default="1000000")) 
 WITHDRAWAL_MIN_KYC_TIER = int(_env("WITHDRAWAL_MIN_KYC_TIER", default="1"))
 # Only pay out to an account whose name matches the profile name ("back to their personal accounts").
 WITHDRAWAL_REQUIRE_NAME_MATCH = _env("WITHDRAWAL_REQUIRE_NAME_MATCH", default="true").lower() != "false"
+
+# ---- Notifications ---------------------------------------------------------------------
+# Email via Resend (https://resend.com). EMAIL_FROM must be on a domain verified in Resend,
+# e.g. "theKapita <notify@mail.yourdomain.com>". Without the key, emails are recorded as "skipped".
+RESEND_API_KEY = _env("RESEND_API_KEY", default="")
+EMAIL_FROM = _env("EMAIL_FROM", default="")
+EMAIL_REPLY_TO = _env("EMAIL_REPLY_TO", default="")
+# Base URL for links inside emails (the web app).
+APP_BASE_URL = _env("APP_BASE_URL", default="http://localhost:5173")
+# Push via Expo. The token is optional (only needed if you turn on "enhanced push security" in Expo).
+EXPO_PUSH_ACCESS_TOKEN = _env("EXPO_PUSH_ACCESS_TOKEN", default="")
+# Send in a background thread right after commit. Failures/retries are picked up by `manage.py send_notifications`.
+NOTIFICATIONS_ASYNC = _env("NOTIFICATIONS_ASYNC", default="true").lower() != "false"

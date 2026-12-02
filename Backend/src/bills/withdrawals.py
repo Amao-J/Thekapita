@@ -22,6 +22,7 @@ from . import flutterwave as flw
 from .flutterwave import FlutterwaveError
 from .models import Withdrawal
 from .services import BillError, _money
+from notifications import events
 
 log = logging.getLogger(__name__)
 CENT = Decimal("0.01")
@@ -187,6 +188,7 @@ def _fail_and_refund(w, message):
         locked.status = Withdrawal.Status.FAILED
         locked.provider_message = message[:255]
         locked.save(update_fields=["status", "provider_message", "updated_at"])
+        events.withdrawal_failed(locked)
     w.refresh_from_db()
     return w
 
@@ -201,6 +203,9 @@ def _apply(w, data):
         if w.status == Withdrawal.Status.PENDING:
             w.status = Withdrawal.Status.SUCCESSFUL
             w.provider_message = "Sent to your bank."
+            w.save()
+            events.withdrawal_successful(w)
+            return w
         w.save()
     elif state in FAILURE:
         w.save()

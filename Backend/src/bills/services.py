@@ -14,6 +14,7 @@ from app.ledger import LedgerError
 from . import flutterwave as flw
 from .flutterwave import FlutterwaveError
 from .models import BillPayment
+from notifications import events
 
 log = logging.getLogger(__name__)
 CATALOGUE_TTL = 600  # seconds; billers and plans change rarely
@@ -197,6 +198,8 @@ def _fail_and_refund(payment, message):
         locked.status = BillPayment.Status.FAILED
         locked.provider_message = message[:255]
         locked.save(update_fields=["status", "provider_message", "updated_at"])
+        if not split:
+            events.bill_failed(locked)   # a split's members are told by splits.refund_held_shares
     payment.refresh_from_db()
     return payment
 
@@ -232,7 +235,10 @@ def refresh_bill(payment, force=False) -> BillPayment:
         payment.provider_message = "Completed."
         payment.save()
         from . import splits
-        splits.mark_paid_for_payment(payment)
+        if splits.split_for_payment(payment):
+            splits.mark_paid_for_payment(payment)   # tells the split's members
+        else:
+            events.bill_successful(payment)
     elif state in FAILURE:
         payment.save()
         return _fail_and_refund(payment, f"Provider reported {state}.")

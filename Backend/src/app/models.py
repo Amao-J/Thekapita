@@ -144,6 +144,7 @@ class UserSettings(models.Model):
     marketing = models.BooleanField(default=False)
     # Notifications
     push = models.BooleanField(default=True)
+    email = models.BooleanField(default=True)
     messages = models.BooleanField(default=True)
     updates = models.BooleanField(default=True)
     offers = models.BooleanField(default=False)

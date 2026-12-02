@@ -25,6 +25,7 @@ from app.ledger import LedgerError
 from . import services
 from .models import BillPayment, BillSplit, SplitShare
 from .services import BillError, _money
+from notifications import events
 
 log = logging.getLogger(__name__)
 User = get_user_model()
@@ -123,6 +124,9 @@ def create_split(organizer, *, title, category, biller_code, item_code, customer
             )
             rows = ([(organizer, organizer_share)] if organizer_share > 0 else []) + [(u, a) for (u, _), a in zip(people, others)]
             SplitShare.objects.bulk_create([SplitShare(split=split, user=u, amount=a) for u, a in rows])
+            for u, a in rows:
+                if u.pk != organizer.pk:
+                    events.split_invited(split, u, a)
     except IntegrityError:
         return BillSplit.objects.get(organizer=organizer, idempotency_key=idempotency_key)
     return split
@@ -156,6 +160,9 @@ def contribute(user, reference):
             raise BillError(str(exc), 402)
         share.status, share.paid_by, share.funded_at = SplitShare.Status.FUNDED, user, timezone.now()
         share.save(update_fields=["status", "paid_by", "funded_at"])
+        left = split.shares.exclude(status=SplitShare.Status.FUNDED).count()
+        if user.pk != split.organizer_id:
+            events.split_share_paid(split, user, split.organizer, share.amount, left)
     return _settle_if_complete(reference)
 
 
@@ -240,12 +247,17 @@ def refund_held_shares(split, reason):
         split = BillSplit.objects.select_for_update().get(pk=split.pk)
         if split.status in (BillSplit.Status.PAID, BillSplit.Status.REFUNDED):
             return split
+        refunded = {}
         for share in split.shares.select_for_update().filter(status=SplitShare.Status.FUNDED):
             ledger.refund_split(share.paid_by, share.amount, share.ledger_reference)
             share.status = SplitShare.Status.REFUNDED
             share.save(update_fields=["status"])
+            refunded[share.paid_by] = refunded.get(share.paid_by, Decimal("0")) + share.amount
         split.status, split.closed_reason = BillSplit.Status.REFUNDED, reason
         split.save(update_fields=["status", "closed_reason", "updated_at"])
+        people = {s.user for s in split.shares.select_related("user")} | set(refunded)
+        for u in people:
+            events.split_closed(split, u, reason, refunded.get(u, 0))
     return split
 
 
@@ -275,5 +287,9 @@ def _settle_if_complete(reference):
 
 def mark_paid_for_payment(payment):
     """Called when the underlying BillPayment is confirmed successful."""
-    BillSplit.objects.filter(bill_payment=payment, status=BillSplit.Status.PAYING).update(
+    changed = BillSplit.objects.filter(bill_payment=payment, status=BillSplit.Status.PAYING).update(
         status=BillSplit.Status.PAID, updated_at=timezone.now())
+    if changed:
+        split = BillSplit.objects.get(bill_payment=payment)
+        for share in split.shares.select_related("user"):
+            events.split_paid(split, share.user)
