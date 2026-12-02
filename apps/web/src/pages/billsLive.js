@@ -28,7 +28,63 @@ const CATEGORY_MATCH = {
   internet: (c) => /internet|^INT/i.test(`${c.code} ${c.name}`),
 };
 
+const SUGGESTION_KINDS = {
+  AIRTIME: { kind: 'airtime', service: 'airtime' },
+  MOBILEDATA: { kind: 'airtime', service: 'data' },
+  UTILITYBILLS: { kind: 'utilities', service: '' },
+  CABLEBILLS: { kind: 'cable', service: '' },
+};
+
 const naira = (n) => `₦${Number(n).toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+export function findMostFrequentBillPayment(rows = []) {
+  const counts = new Map();
+  for (const payment of rows || []) {
+    if (payment.status !== 'successful') continue;
+    const category = String(payment.category || '').trim().toUpperCase();
+    const destination = SUGGESTION_KINDS[category]
+      || (/internet|^INT/i.test(category) ? { kind: 'internet', service: '' } : null);
+    const biller = String(payment.biller_name || '').trim();
+    const item = String(payment.item_name || '').trim();
+    const account = String(payment.customer_id || '').trim();
+    if (!destination || !biller || !account) continue;
+
+    const key = JSON.stringify([category, biller.toLowerCase(), item.toLowerCase(), account]);
+    const existing = counts.get(key);
+    if (existing) existing.count += 1;
+    else counts.set(key, { payment, count: 1, ...destination });
+  }
+
+  let mostFrequent = null;
+  for (const candidate of counts.values()) {
+    if (!mostFrequent || candidate.count > mostFrequent.count) mostFrequent = candidate;
+  }
+  return mostFrequent;
+}
+
+function renderFrequentBillSuggestion(rows) {
+  const banner = document.getElementById('frequentBillSuggestion');
+  const text = document.getElementById('frequentBillSuggestionText');
+  const button = document.getElementById('repeatFrequentBill');
+  if (!banner || !text || !button) return;
+
+  const suggestion = findMostFrequentBillPayment(rows);
+  if (!suggestion) {
+    banner.style.display = 'none';
+    return;
+  }
+
+  const { payment, count, kind, service } = suggestion;
+  const label = [payment.biller_name, payment.item_name].filter(Boolean).join(' · ');
+  const account = String(payment.customer_id);
+  text.textContent = `Most frequent in recent bills: ${label}, account ending ${account.slice(-4)} (${count} successful payment${count === 1 ? '' : 's'}).`;
+  button.dataset.kind = kind;
+  button.dataset.account = account;
+  button.dataset.provider = payment.biller_name;
+  button.dataset.service = service;
+  button.dataset.itemName = payment.item_name || '';
+  banner.style.display = 'flex';
+}
 
 /** Tiny hyperscript: h('div', {class:'x', onclick: fn}, 'text', childNode, ...). */
 function h(tag, attrs = {}, ...children) {
@@ -69,7 +125,7 @@ function setOptions(select, options, placeholder) {
 /**
  * Opens the modal for one of LIVE_KINDS.
  * @param {string} kind
- * @param {{account?: string, provider?: string}} defaults
+ * @param {{account?: string, provider?: string, service?: string, item?: string}} defaults
  * @param {{modal: HTMLElement, title: HTMLElement, subtitle: HTMLElement, content: HTMLElement}} els
  * @param {{onPaid?: (payment: object) => void, onSelect?: (selection: object) => void, onBack?: () => void}} hooks
  *   With `onSelect` the form only chooses a bill (used by split bills): nothing is charged, and the choice is
@@ -86,6 +142,7 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     ? h('select', { class: 'form-control', id: 'liveService' },
         h('option', { value: 'airtime' }, 'Airtime Recharge'), h('option', { value: 'data' }, 'Data Bundle'))
     : null;
+  if (serviceSel && defaults.service) serviceSel.value = defaults.service;
   const providerSel = h('select', { class: 'form-control', id: 'liveProvider', required: true });
   const planSel = h('select', { class: 'form-control', id: 'livePlan', required: true });
   const customerLabel = h('label', { for: 'liveCustomer' }, 'Customer ID');
@@ -160,7 +217,14 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     const single = ctx.items.length === 1;
     setOptions(planSel, ctx.items.map((i) => ({ value: i.item_code, label: i.amount > 0 ? `${i.name} — ${naira(i.amount)}` : i.name })), single ? null : 'Select…');
     document.getElementById('livePlanGroup').style.display = single ? 'none' : '';
-    if (single) selectItem(ctx.items[0].item_code);
+    const wantedItem = String(defaults.item || '').trim().toLowerCase();
+    const matchingItem = wantedItem && ctx.items.find((item) => item.name.trim().toLowerCase() === wantedItem);
+    if (matchingItem) {
+      planSel.value = matchingItem.item_code;
+      selectItem(matchingItem.item_code);
+    } else if (single) {
+      selectItem(ctx.items[0].item_code);
+    }
   }
 
   async function loadProviders() {
@@ -299,10 +363,12 @@ export async function renderBillHistory(container, { settlePending = true } = {}
   try {
     rows = await authorizedRequest(`${ENDPOINTS.bills.history}?limit=30`);
   } catch (err) {
+    renderFrequentBillSuggestion([]);
     container.replaceChildren(h('p', { style: 'padding:16px;color:#64748b' },
       err instanceof ApiError ? err.message : 'Could not load your payment history.'));
     return false;
   }
+  renderFrequentBillSuggestion(rows);
   container.replaceChildren(...(rows.length
     ? rows.map(historyRow)
     : [h('p', { style: 'padding:16px;color:#64748b' }, 'No bill payments yet. Your receipts and tokens will appear here.')]));

@@ -109,15 +109,12 @@
         <button type="button" class="retry-btn" onclick="retryLastOperation()">Retry</button>
       </div>
 
-      <!-- Smart AI Spend Insights Banner -->
-      <section class="ai-insight-banner" aria-label="Smart Spending Insight">
+      <section id="frequentBillSuggestion" class="ai-insight-banner" aria-label="Most frequent recent bill" style="display: none;">
         <div class="ai-insight-icon">
-          <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+          <span class="material-symbols-outlined" aria-hidden="true">autorenew</span>
         </div>
-        <div class="ai-insight-text">
-          <strong>Kapita AI Smart Insight:</strong> Your Ikeja Electric token is due in 3 days based on your regular monthly usage. Estimated: ₦15,000.
-        </div>
-        <button type="button" class="ai-insight-action-btn" onclick="openBillModal('electricity', 'Ikeja Electric (IKEDC)')">Pre-fill Payment</button>
+        <div class="ai-insight-text" id="frequentBillSuggestionText" aria-live="polite"></div>
+        <button type="button" class="ai-insight-action-btn" id="repeatFrequentBill">Repeat bill</button>
       </section>
 
       <!-- SERVICES TAB VIEW -->

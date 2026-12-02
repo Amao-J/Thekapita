@@ -14,6 +14,10 @@ document.addEventListener('DOMContentLoaded', () => {
   initNetworkListeners();
   fetchLiveWalletBalance();
   fetchLivePaymentHistory();
+  document.getElementById('repeatFrequentBill')?.addEventListener('click', (event) => {
+    const { kind, account, provider, service, itemName } = event.currentTarget.dataset;
+    if (kind) openBillModal(kind, account || '', provider || '', service || '', itemName || '');
+  });
   // Arrive from the wallet's Quick Utilities with ?pay=airtime|utilities|cable|internet.
   const pay = new URLSearchParams(window.location.search).get('pay');
   if (pay && LIVE_KINDS.has(pay)) openBillModal(pay);
@@ -120,7 +124,7 @@ function switchBillsTab(tabKey, btnElement) {
 
 /* 4. Dynamic Form & Accessibility Pass */
 /* 4. Dynamic Form & Accessibility Pass */
-function openBillModal(serviceType, defaultAccount = '', defaultProvider = '') {
+function openBillModal(serviceType, defaultAccount = '', defaultProvider = '', defaultService = '', defaultItem = '') {
   const modal = document.getElementById('billActionModal');
   const title = document.getElementById('billModalTitle');
   const subtitle = document.getElementById('billModalSubtitle');
@@ -135,7 +139,9 @@ function openBillModal(serviceType, defaultAccount = '', defaultProvider = '') {
   }
 
   if (LIVE_KINDS.has(serviceType)) {
-    openLiveBillModal(serviceType, { account: defaultAccount, provider: defaultProvider },
+    openLiveBillModal(serviceType, {
+      account: defaultAccount, provider: defaultProvider, service: defaultService, item: defaultItem,
+    },
       { modal, title, subtitle, content }, { onPaid: handlePaid });
     return;
   }
