@@ -12,15 +12,16 @@ from app.auth import JWTAuth
 from app.throttles import user_throttle
 
 from . import flutterwave as flw
-from . import funding, services, withdrawals
+from . import funding, services, splits, withdrawals
 from .flutterwave import FlutterwaveError
-from .models import BillPayment, Withdrawal
+from .models import BillPayment, BillSplit, Withdrawal
 from .services import BillError
 
 log = logging.getLogger(__name__)
 router = Router()
 flw_router = Router()
 withdraw_router = Router()
+split_router = Router()
 
 
 # ---- schemas -----------------------------------------------------------------------------
@@ -367,3 +368,150 @@ def get_withdrawal(request, reference: str):
     if w.status == Withdrawal.Status.PENDING and flw.configured():
         w = withdrawals.refresh_withdrawal(w)
     return _wd_out(w)
+
+
+# ---- split bills -----------------------------------------------------------------------------
+
+class SplitPersonIn(Schema):
+    identifier: str                    # @handle, KPT id or email
+    amount: Decimal | None = None      # only for custom splits
+
+
+class SplitCreateIn(Schema):
+    title: str = ""
+    category: str = ""
+    biller_code: str
+    item_code: str
+    customer_id: str
+    amount: Decimal
+    participants: list[SplitPersonIn]
+    mode: str = "equal"                # equal | custom (the organizer's share is whatever is left)
+    expires_in_hours: int | None = None
+
+
+class SplitShareOut(Schema):
+    name: str
+    amount: float
+    status: str
+    status_label: str
+    covered: bool                      # the organizer paid this one
+    is_me: bool
+
+
+class SplitOut(Schema):
+    reference: str
+    title: str
+    is_organizer: bool
+    organizer_name: str
+    category: str
+    biller_name: str
+    item_name: str
+    customer_id: str
+    customer_name: str
+    amount: float
+    fee: float
+    total: float
+    status: str
+    status_label: str
+    closed_reason: str
+    expires_at: str
+    created_at: str
+    funded_total: float
+    shares: list[SplitShareOut]
+    my_share: float | None
+    my_status: str | None
+    bill_status: str | None
+    token: str | None                  # prepaid token, organizer only
+
+
+def _split_out(split: BillSplit, user):
+    shares = list(split.shares.select_related("user", "user__profile"))
+    mine = next((s for s in shares if s.user_id == user.pk), None)
+    payment = split.bill_payment
+    funded = sum((s.amount for s in shares if s.status == "funded"), Decimal("0"))
+    return {
+        "reference": split.reference, "title": split.title, "is_organizer": split.organizer_id == user.pk,
+        "organizer_name": splits.display_name(split.organizer), "category": split.category,
+        "biller_name": split.biller_name, "item_name": split.item_name, "customer_id": split.customer_id,
+        "customer_name": split.customer_name, "amount": float(split.amount), "fee": float(split.fee),
+        "total": float(split.total), "status": split.status, "status_label": split.get_status_display(),
+        "closed_reason": split.closed_reason, "expires_at": split.expires_at.isoformat(),
+        "created_at": split.created_at.isoformat(), "funded_total": float(funded),
+        "shares": [{
+            "name": splits.display_name(s.user), "amount": float(s.amount), "status": s.status,
+            "status_label": s.get_status_display(), "covered": bool(s.paid_by_id and s.paid_by_id != s.user_id),
+            "is_me": s.user_id == user.pk,
+        } for s in shares],
+        "my_share": float(mine.amount) if mine else None, "my_status": mine.status if mine else None,
+        "bill_status": payment.status if payment else None,
+        "token": (payment.token or None) if payment and split.organizer_id == user.pk else None,
+    }
+
+
+def _split_action(request, reference, fn):
+    split = _run(fn, request.auth, reference)
+    return _split_out(BillSplit.objects.get(pk=split.pk), request.auth)
+
+
+@split_router.post("/new", response={201: SplitOut}, auth=JWTAuth(), throttle=[user_throttle("split_create", "20/h")])
+def split_create(request, payload: SplitCreateIn):
+    """Start a split: the bill is validated and priced here, shares are computed here, nobody is charged yet."""
+    if not flw.configured():
+        raise HttpError(503, "Bill payments are not available right now.")
+    key = request.headers.get("Idempotency-Key")
+    if not key:
+        raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
+    split = _run(splits.create_split, request.auth, title=payload.title, category=payload.category,
+                 biller_code=payload.biller_code, item_code=payload.item_code, customer_id=payload.customer_id,
+                 amount=payload.amount, participants=[p.dict() for p in payload.participants], mode=payload.mode,
+                 expires_in_hours=payload.expires_in_hours, idempotency_key=key[:255])
+    return 201, _split_out(split, request.auth)
+
+
+@split_router.get("/mine", response=list[SplitOut], auth=JWTAuth())
+def split_mine(request, limit: int = 30):
+    from django.db.models import Q
+    qs = BillSplit.objects.filter(Q(organizer=request.auth) | Q(shares__user=request.auth)).distinct()
+    return [_split_out(s, request.auth) for s in qs.select_related("organizer", "bill_payment")[: max(1, min(limit, 100))]]
+
+
+@split_router.get("/{reference}", response=SplitOut, auth=JWTAuth())
+def split_get(request, reference: str):
+    split = BillSplit.objects.filter(reference=reference).select_related("organizer", "bill_payment").first()
+    if not split:
+        raise HttpError(404, "Split not found.")
+    _run(splits._participant_or_404, request.auth, split)
+    if split.status == BillSplit.Status.OPEN:
+        splits.expire_due()
+        split.refresh_from_db()
+    if split.bill_payment_id and split.status == BillSplit.Status.PAYING and flw.configured():
+        services.refresh_bill(split.bill_payment)
+        split.refresh_from_db()
+    return _split_out(split, request.auth)
+
+
+@split_router.post("/{reference}/contribute", response=SplitOut, auth=JWTAuth(), throttle=[user_throttle("split_pay", "60/h")])
+def split_contribute(request, reference: str):
+    """Pay my share from my wallet. If it completes the pool the bill is paid straight away."""
+    return _split_action(request, reference, splits.contribute)
+
+
+@split_router.post("/{reference}/take-back", response=SplitOut, auth=JWTAuth())
+def split_take_back(request, reference: str):
+    return _split_action(request, reference, splits.take_back)
+
+
+@split_router.post("/{reference}/decline", response=SplitOut, auth=JWTAuth())
+def split_decline(request, reference: str):
+    return _split_action(request, reference, splits.decline)
+
+
+@split_router.post("/{reference}/cover", response=SplitOut, auth=JWTAuth(), throttle=[user_throttle("split_cover", "30/h")])
+def split_cover(request, reference: str):
+    """Organizer pays every unpaid share from their own wallet."""
+    return _split_action(request, reference, splits.cover_unpaid)
+
+
+@split_router.post("/{reference}/cancel", response=SplitOut, auth=JWTAuth())
+def split_cancel(request, reference: str):
+    return _split_action(request, reference, splits.cancel)

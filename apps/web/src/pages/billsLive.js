@@ -71,7 +71,9 @@ function setOptions(select, options, placeholder) {
  * @param {string} kind
  * @param {{account?: string, provider?: string}} defaults
  * @param {{modal: HTMLElement, title: HTMLElement, subtitle: HTMLElement, content: HTMLElement}} els
- * @param {{onPaid: (payment: object) => void}} hooks
+ * @param {{onPaid?: (payment: object) => void, onSelect?: (selection: object) => void, onBack?: () => void}} hooks
+ *   With `onSelect` the form only chooses a bill (used by split bills): nothing is charged, and the choice is
+ *   handed over instead. `onBack` adds a back link.
  */
 export function openLiveBillModal(kind, defaults, els, hooks) {
   const cfg = KINDS[kind];
@@ -100,7 +102,8 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
   const fixedPrice = h('div', { style: 'font-size:20px;font-weight:700;margin:4px 0 12px;display:none' });
   const summary = h('div', { 'aria-live': 'polite', style: 'font-size:13px;color:#64748b;margin:8px 0' });
   const errorBox = h('div', { role: 'alert', style: 'color:#dc2626;font-size:13px;margin:8px 0;display:none' });
-  const submitBtn = h('button', { type: 'submit', class: 'btn-primary w-full', id: 'btnSubmitBill', disabled: true }, cfg.submit);
+  const selecting = typeof hooks.onSelect === 'function';
+  const submitBtn = h('button', { type: 'submit', class: 'btn-primary w-full', id: 'btnSubmitBill', disabled: true }, selecting ? 'Continue' : cfg.submit);
 
   const form = h('form', { novalidate: false },
     serviceSel && field('Service Type', serviceSel, 'liveService'),
@@ -108,6 +111,7 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     h('div', { class: 'form-group', id: 'livePlanGroup' }, h('label', { for: 'livePlan' }, 'Plan / Package'), planSel),
     h('div', { class: 'form-group' }, customerLabel, customerInput, verifyLine),
     amountGroup, fixedPrice, summary, errorBox, submitBtn,
+    hooks.onBack && h('button', { type: 'button', class: 'btn-secondary w-full', style: 'margin-top:8px;', onclick: hooks.onBack }, 'Back'),
   );
   els.content.replaceChildren(form);
   els.modal.classList.add('active');
@@ -126,7 +130,9 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     fixedPrice.textContent = fixed ? naira(item.amount) : '';
     const amount = fixed ? item.amount : parseFloat(amountInput.value) || 0;
     summary.textContent = amount > 0
-      ? `You will pay ${naira(amount + item.fee)}${item.fee > 0 ? ` (includes a ${naira(item.fee)} fee)` : ''} from your wallet.`
+      ? (selecting
+        ? `Bill total ${naira(amount + item.fee)}${item.fee > 0 ? ` (includes a ${naira(item.fee)} fee)` : ''}, shared between everyone you add next.`
+        : `You will pay ${naira(amount + item.fee)}${item.fee > 0 ? ` (includes a ${naira(item.fee)} fee)` : ''} from your wallet.`)
       : '';
     submitBtn.disabled = !(amount > 0 && customerInput.value.trim());
   }
@@ -211,6 +217,15 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     if (!ctx.item) return;
     const fixed = ctx.item.amount > 0;
     const amount = fixed ? ctx.item.amount : parseFloat(amountInput.value);
+    if (selecting) {
+      hooks.onSelect({
+        category: categoryCode() || '', biller_code: providerSel.value, item_code: ctx.item.item_code,
+        customer_id: customerInput.value.trim(), amount, fee: ctx.item.fee || 0,
+        provider_name: providerSel.selectedOptions[0]?.textContent || '', item_name: ctx.item.name || '',
+        customer_name: verifyLine.textContent.replace(/^✓\s*/, ''),
+      });
+      return;
+    }
     showError('');
     submitBtn.disabled = true;
     submitBtn.textContent = 'Processing…';

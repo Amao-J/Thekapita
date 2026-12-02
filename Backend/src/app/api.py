@@ -341,7 +341,7 @@ def get_wallet_analytics(request):
     K = LedgerEntry.Kind
     groups = [
         ("orders", "Eats & Marketplace", (K.ESCROW_HOLD, K.ESCROW_REFUND)),
-        ("bills", "Bills & Utility", (K.BILL_PAYMENT, K.BILL_REFUND)),
+        ("bills", "Bills & Utility", (K.BILL_PAYMENT, K.BILL_REFUND, K.SPLIT_CONTRIBUTION, K.SPLIT_REFUND)),
         ("rides", "Rides", (K.RIDE_CHARGE, K.RIDE_REFUND)),
         ("transfers", "Transfers sent", (K.TRANSFER_OUT,)),
         ("withdrawals", "Withdrawals", (K.WITHDRAWAL, K.WITHDRAWAL_REFUND)),
@@ -665,7 +665,7 @@ from marketplace.api import router as marketplace_router  # noqa: E402
 from food.api import router as food_router  # noqa: E402
 from directory.api import router as directory_router  # noqa: E402
 from haven.api import router as haven_router  # noqa: E402
-from bills.api import router as bills_router, flw_router, withdraw_router  # noqa: E402
+from bills.api import router as bills_router, flw_router, split_router, withdraw_router  # noqa: E402
 from .driver_api import driver_router  # noqa: E402
 from .routing_api import routing_router  # noqa: E402
 
@@ -678,3 +678,4 @@ api.add_router("/haven/", haven_router)
 api.add_router("/bills/", bills_router)
 api.add_router("/payments/flutterwave/", flw_router)
 api.add_router("/withdrawals/", withdraw_router)
+api.add_router("/splits/", split_router)

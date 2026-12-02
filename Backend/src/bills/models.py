@@ -93,3 +93,77 @@ class Withdrawal(models.Model):
 
     def __str__(self):
         return f"{self.reference} {self.amount} {self.status}"
+
+
+class BillSplit(models.Model):
+    """A bill several people pool money for.
+
+    Each participant's share is debited from their own wallet when THEY choose to contribute (nobody can be
+    charged by someone else) and held against this split. Once every share is funded the bill is paid through
+    the normal Flutterwave path (a BillPayment with no wallet debit of its own). If the split is cancelled or
+    expires, or the provider definitively refuses the bill, every held share is refunded to whoever paid it.
+    """
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Collecting"
+        PAYING = "paying", "Paying the bill"
+        PAID = "paid", "Paid"
+        REFUNDED = "refunded", "Refunded"
+
+    organizer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="organized_splits")
+    reference = models.CharField(max_length=40, unique=True)
+    idempotency_key = models.CharField(max_length=255)
+    title = models.CharField(max_length=120, blank=True)
+    category = models.CharField(max_length=30, blank=True)
+    biller_code = models.CharField(max_length=30)
+    biller_name = models.CharField(max_length=120, blank=True)
+    item_code = models.CharField(max_length=40)
+    item_name = models.CharField(max_length=160, blank=True)
+    customer_id = models.CharField(max_length=60)
+    customer_name = models.CharField(max_length=160, blank=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    fee = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN, db_index=True)
+    closed_reason = models.CharField(max_length=20, blank=True)     # cancelled | expired | payment_failed
+    expires_at = models.DateTimeField(db_index=True)
+    bill_payment = models.OneToOneField(BillPayment, null=True, blank=True, on_delete=models.PROTECT, related_name="split")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.UniqueConstraint(fields=["organizer", "idempotency_key"], name="bills_split_uniq_user_idem")]
+
+    @property
+    def total(self):
+        return self.amount + self.fee
+
+    def __str__(self):
+        return f"{self.reference} {self.total} {self.status}"
+
+
+class SplitShare(models.Model):
+    class Status(models.TextChoices):
+        INVITED = "invited", "Not paid yet"
+        FUNDED = "funded", "Paid"
+        DECLINED = "declined", "Declined"
+        REFUNDED = "refunded", "Refunded"
+
+    split = models.ForeignKey(BillSplit, on_delete=models.CASCADE, related_name="shares")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="split_shares")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.INVITED)
+    # Whose wallet funded it: the participant, or the organizer when they chose to cover this share.
+    paid_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    funded_at = models.DateTimeField(null=True, blank=True)
+    # Bumped every time the money is taken back, so paying again uses a fresh ledger reference (a hold and its
+    # refund share one reference per attempt; re-using it would make the second hold a silent no-op).
+    attempt = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["split", "user"], name="bills_share_uniq_split_user")]
+
+    @property
+    def ledger_reference(self):
+        return f"{self.split.reference}-{self.pk}-{self.attempt}"

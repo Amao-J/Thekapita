@@ -4,6 +4,7 @@
 
 import { refreshBalance } from '../state/ledger.js';
 import { LIVE_KINDS, openLiveBillModal, renderBillHistory, watchPayment } from './billsLive.js';
+import { openSplitHub } from './splitBills.js';
 
 // Global State
 let isOnline = navigator.onLine;
@@ -127,6 +128,11 @@ function openBillModal(serviceType, defaultAccount = '', defaultProvider = '') {
   if (!modal || !content) return;
 
   hideErrorNotice();
+
+  if (serviceType === 'split') {
+    openSplitHub({ modal, title, subtitle, content }, { onChange: fetchLiveWalletBalance });
+    return;
+  }
 
   if (LIVE_KINDS.has(serviceType)) {
     openLiveBillModal(serviceType, { account: defaultAccount, provider: defaultProvider },
@@ -382,33 +388,7 @@ function openBillModal(serviceType, defaultAccount = '', defaultProvider = '') {
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Pay Invoice</button>
       </form>
     `;
-  } else if (serviceType === 'split') {
-    title.textContent = 'Household Bill-Splitting Hub';
-    subtitle.textContent = 'Split apartment rent, electricity & cleaner fees with roomies';
-    content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Shared Bill Request')">
-        <div class="form-group">
-          <label for="splitTitle">Bill Purpose / Title</label>
-          <input type="text" id="splitTitle" value="September Electricity & Estate Dues" class="form-control" required />
-        </div>
-        <div class="form-group">
-          <label for="splitTotalAmount">Total Shared Bill Amount (₦)</label>
-          <input type="number" id="splitTotalAmount" value="45000" class="form-control" style="font-size: 20px; font-weight: 700;" oninput="calculateSplitShares()" required />
-        </div>
-        <div class="form-group">
-          <label for="splitParticipants">Select Roommates (Kapita Handles or Phone Numbers)</label>
-          <input type="text" id="splitParticipants" value="@sarah, @ahmed, @john" class="form-control" placeholder="e.g. @sarah, @ahmed" oninput="calculateSplitShares()" required />
-        </div>
-        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; margin-bottom: 16px;">
-          <div style="font-size: 12px; color: #475569; margin-bottom: 4px;">Automatic Breakdown (4 People Total including You):</div>
-          <strong style="font-size: 16px; color: #008a57;" id="splitShareDisplay">₦11,250.00 per person</strong>
-        </div>
-        <button type="submit" class="btn-primary w-full" style="margin-top: 4px;" id="btnSubmitBill">
-          <span>Request Roommate Contributions</span>
-        </button>
-      </form>
-    `;
-} else {
+  } else {
     // Default Fallback Form
     title.textContent = 'Pay Utility Bill';
     subtitle.textContent = 'Secure single-tap payment';
@@ -433,20 +413,6 @@ function openBillModal(serviceType, defaultAccount = '', defaultProvider = '') {
   modal.classList.add('active');
   const firstInput = content.querySelector('input, select');
   if (firstInput) firstInput.focus();
-}
-
-function calculateSplitShares() {
-  const totalInput = document.getElementById('splitTotalAmount');
-  const participantsInput = document.getElementById('splitParticipants');
-  const display = document.getElementById('splitShareDisplay');
-  if (!totalInput || !display) return;
-
-  const total = parseFloat(totalInput.value) || 0;
-  const rawList = participantsInput ? participantsInput.value : '';
-  const count = rawList.split(',').filter(item => item.trim() !== '').length + 1;
-
-  const share = total / count;
-  display.textContent = `₦${share.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} per person (${count} members)`;
 }
 
 function closeBillModal(e) {
@@ -556,6 +522,6 @@ function filterBillServices() {
 
 // The page's inline onclick/onsubmit handlers look these up on window (this file is an ES module).
 Object.assign(window, {
-  calculateSplitShares, closeBillModal, copyTokenText, filterBillServices, handleBillSubmit,
+  closeBillModal, copyTokenText, filterBillServices, handleBillSubmit,
   openBillModal, retryLastOperation, switchBillsTab, toggleAutopayState, toggleHeaderNavMenu,
 });

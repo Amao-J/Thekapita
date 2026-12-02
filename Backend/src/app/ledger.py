@@ -216,3 +216,33 @@ def refund_withdrawal(user, amount: Decimal, reference: str):
         wallet.balance += amount
         wallet.save(update_fields=["balance"])
     return wallet.balance
+
+
+@transaction.atomic
+def hold_split(user, amount: Decimal, reference: str):
+    """Debit a wallet for its share of a pooled bill. Idempotent by reference."""
+    wallet = Wallet.objects.select_for_update().get(user=user)
+    entry = LedgerEntry.objects.filter(wallet=wallet, reference=reference, kind=LedgerEntry.Kind.SPLIT_CONTRIBUTION).first()
+    if entry:
+        if entry.amount != -amount:
+            raise LedgerError("Split reference already exists with a different amount.")
+        return wallet.balance
+    if wallet.balance < amount:
+        raise LedgerError("Insufficient wallet balance for your share.")
+    LedgerEntry.objects.create(wallet=wallet, reference=reference, kind=LedgerEntry.Kind.SPLIT_CONTRIBUTION, amount=-amount)
+    wallet.balance -= amount
+    wallet.save(update_fields=["balance"])
+    return wallet.balance
+
+
+@transaction.atomic
+def refund_split(user, amount: Decimal, reference: str):
+    """Return a held share. Idempotent by reference."""
+    wallet = Wallet.objects.select_for_update().get(user=user)
+    _, created = LedgerEntry.objects.get_or_create(
+        wallet=wallet, reference=reference, kind=LedgerEntry.Kind.SPLIT_REFUND, defaults={"amount": amount},
+    )
+    if created:
+        wallet.balance += amount
+        wallet.save(update_fields=["balance"])
+    return wallet.balance

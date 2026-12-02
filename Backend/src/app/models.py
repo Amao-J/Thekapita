@@ -87,6 +87,8 @@ class LedgerEntry(models.Model):
         BILL_REFUND = "bill_refund"        # bill failed at the provider -> money back
         WITHDRAWAL = "withdrawal"          # wallet -> bank account via Flutterwave transfer (amount + fees)
         WITHDRAWAL_REFUND = "withdrawal_refund"  # transfer definitively failed -> money back
+        SPLIT_CONTRIBUTION = "split_contribution"  # a share of a pooled bill, held until the bill is paid
+        SPLIT_REFUND = "split_refund"      # split cancelled / expired / bill failed -> share returned
 
     wallet = models.ForeignKey(Wallet, on_delete=models.PROTECT, related_name="entries")
     amount = models.DecimalField(max_digits=14, decimal_places=2)

@@ -94,6 +94,16 @@ export const ENDPOINTS = Object.freeze({
     history: '/withdrawals/history',
     withdrawal: (reference) => `/withdrawals/${reference}`, // polling settles processing withdrawals
   },
+  splits: {
+    create: '/splits/new', // POST, Idempotency-Key required; nobody is charged until they pay their own share
+    mine: '/splits/mine',
+    split: (ref) => `/splits/${ref}`,
+    contribute: (ref) => `/splits/${ref}/contribute`,
+    takeBack: (ref) => `/splits/${ref}/take-back`,
+    decline: (ref) => `/splits/${ref}/decline`,
+    cover: (ref) => `/splits/${ref}/cover`, // organizer pays all unpaid shares
+    cancel: (ref) => `/splits/${ref}/cancel`,
+  },
   payments: {
     verifyFunding: '/payments/flutterwave/verify', // GET ?tx_ref&transaction_id (transaction_id optional), on return from Flutterwave checkout
     topups: '/payments/flutterwave/topups', // GET ?limit, the caller's recent top-ups (reference, amount, channel, status, created_at)

@@ -314,6 +314,10 @@ WALLET_TOPUP_MIN = int(_env("WALLET_TOPUP_MIN", default="100"))        # naira
 WALLET_TOPUP_MAX = int(_env("WALLET_TOPUP_MAX", default="1000000"))     # naira, per top-up
 BILLS_MAX_AMOUNT = int(_env("BILLS_MAX_AMOUNT", default="500000"))  # naira, per bill
 # Bank withdrawals. The user pays amount + platform fee + Flutterwave's own transfer fee.
+# Split bills: several people pool money for one bill.
+SPLIT_MAX_PARTICIPANTS = int(_env("SPLIT_MAX_PARTICIPANTS", default="10"))
+SPLIT_DEFAULT_HOURS = int(_env("SPLIT_DEFAULT_HOURS", default="48"))   # how long people have to fund their share
+SPLIT_MAX_HOURS = int(_env("SPLIT_MAX_HOURS", default="168"))
 WITHDRAWAL_FEE_RATE = _env("WITHDRAWAL_FEE_RATE", default="0.015")          # platform fee: 1.5% of the amount
 WITHDRAWAL_MIN = int(_env("WITHDRAWAL_MIN", default="100"))                 # naira
 WITHDRAWAL_MAX = int(_env("WITHDRAWAL_MAX", default="500000"))              # naira, per withdrawal

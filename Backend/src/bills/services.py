@@ -90,6 +90,28 @@ def validate_customer(biller_code, item_code, customer_id):
 
 # ---- paying -----------------------------------------------------------------------------
 
+def prepare_bill(*, biller_code, item_code, customer_id, amount, category):
+    """Validate a bill request the same way for a single payment and for a split. Never trusts the client for price.
+
+    -> dict(amount, customer_id, item, fee, customer_name)
+    """
+    amount = _money(amount)
+    customer_id = (customer_id or "").strip()
+    if not customer_id or len(customer_id) > 60:
+        raise BillError("Enter a valid phone, meter or smartcard number.")
+    if amount <= 0 or amount > settings.BILLS_MAX_AMOUNT:
+        raise BillError(f"Amount must be between ₦1 and ₦{settings.BILLS_MAX_AMOUNT:,}.")
+    item = find_item(biller_code, item_code)
+    fixed = _money(item.get("amount") or 0, "plan price")
+    if fixed > 0 and fixed != amount:
+        raise BillError("That amount doesn't match the selected plan.")
+    fee = _money(item.get("fee") or 0, "fee")
+    customer_name = ""
+    if category not in NO_VALIDATION:
+        customer_name = validate_customer(biller_code, item_code, customer_id).get("name") or ""
+    return {"amount": amount, "customer_id": customer_id, "item": item, "fee": fee, "customer_name": customer_name}
+
+
 def pay_bill(user, *, biller_code, item_code, customer_id, amount, category, idempotency_key) -> BillPayment:
     amount = _money(amount)
     customer_id = (customer_id or "").strip()
@@ -102,14 +124,8 @@ def pay_bill(user, *, biller_code, item_code, customer_id, amount, category, ide
     if existing:
         return _replay(existing, biller_code, item_code, customer_id, amount)
 
-    item = find_item(biller_code, item_code)           # never trust the client for price
-    fixed = _money(item.get("amount") or 0, "plan price")
-    if fixed > 0 and fixed != amount:
-        raise BillError("That amount doesn't match the selected plan.")
-    fee = _money(item.get("fee") or 0, "fee")
-    customer_name = ""
-    if category not in NO_VALIDATION:
-        customer_name = validate_customer(biller_code, item_code, customer_id).get("name") or ""
+    prepared = prepare_bill(biller_code=biller_code, item_code=item_code, customer_id=customer_id, amount=amount, category=category)
+    item, fee, customer_name = prepared["item"], prepared["fee"], prepared["customer_name"]
 
     reference = f"KB-{uuid.uuid4().hex[:14].upper()}"
     try:
@@ -127,15 +143,21 @@ def pay_bill(user, *, biller_code, item_code, customer_id, amount, category, ide
         return _replay(BillPayment.objects.get(user=user, idempotency_key=idempotency_key),
                        biller_code, item_code, customer_id, amount)
 
+    return submit_payment(payment)
+
+
+def submit_payment(payment):
+    """Send an already-funded BillPayment to Flutterwave. A definitive refusal refunds; anything unclear stays pending."""
     try:
-        data = flw.create_bill_payment(biller_code, item_code, customer_id=customer_id, amount=amount,
-                                       reference=reference, callback_url=settings.FLW_BILLS_CALLBACK_URL)
+        data = flw.create_bill_payment(payment.biller_code, payment.item_code, customer_id=payment.customer_id,
+                                       amount=payment.amount, reference=payment.reference,
+                                       callback_url=settings.FLW_BILLS_CALLBACK_URL)
     except FlutterwaveError as exc:
         if exc.definitive:
             _fail_and_refund(payment, str(exc))
             raise BillError(f"The provider declined this payment: {exc}. You have not been charged.")
         # Timeout / 5xx: it may have gone through. Keep the money held and let reconciliation decide.
-        log.warning("Bill %s outcome unknown: %s", reference, exc)
+        log.warning("Bill %s outcome unknown: %s", payment.reference, exc)
         payment.provider_message = "Waiting for confirmation from the provider."
         payment.save(update_fields=["provider_message", "updated_at"])
         return payment
@@ -166,7 +188,12 @@ def _fail_and_refund(payment, message):
         locked = BillPayment.objects.select_for_update().get(pk=payment.pk)
         if locked.status == BillPayment.Status.SUCCESSFUL:
             return locked   # never refund something that was delivered
-        ledger.refund_bill(locked.user, locked.total, locked.reference)
+        from . import splits   # local import: splits depends on this module
+        split = splits.split_for_payment(locked)
+        if split:
+            splits.refund_held_shares(split, "payment_failed")   # pooled money goes back to whoever paid it
+        else:
+            ledger.refund_bill(locked.user, locked.total, locked.reference)
         locked.status = BillPayment.Status.FAILED
         locked.provider_message = message[:255]
         locked.save(update_fields=["status", "provider_message", "updated_at"])
@@ -204,6 +231,8 @@ def refresh_bill(payment, force=False) -> BillPayment:
         payment.status = BillPayment.Status.SUCCESSFUL
         payment.provider_message = "Completed."
         payment.save()
+        from . import splits
+        splits.mark_paid_for_payment(payment)
     elif state in FAILURE:
         payment.save()
         return _fail_and_refund(payment, f"Provider reported {state}.")
