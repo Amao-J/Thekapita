@@ -4,9 +4,7 @@ import { newIdempotencyKey } from '../api/client.js';
 import { authorizedRequest } from '../state/session.js';
 import { h, money } from '../ui/dom.js';
 
-// Mirrors WITHDRAWAL_MIN / WITHDRAWAL_MAX / WITHDRAWAL_FEE_RATE on the server, which stays the authority.
-const MIN = 100;
-const MAX = 500000;
+// Withdrawal limits are fetched from the server and remain authoritative there.
 const FEE_RATE_LABEL = '1.5%';
 const POLL_MS = 4000;
 const POLL_TRIES = 6;
@@ -15,6 +13,7 @@ const toast = (message, type = 'info') => window.showToast?.(message, type);
 
 export async function renderWithdrawFlow(root, { onChange = () => {}, onClose = () => window.closeWalletModal?.() } = {}) {
   let banks = [];
+  let limits = null;
   let draft = { bank_code: '', account_number: '', amount: '' };
   let quote = null;
   let idempotencyKey = null;
@@ -26,10 +25,11 @@ export async function renderWithdrawFlow(root, { onChange = () => {}, onClose = 
   }
 
   async function start(errorText) {
-    if (!banks.length) {
+    if (!banks.length || !limits) {
       loading('Loading banks…');
       try {
-        banks = await authorizedRequest(ENDPOINTS.withdrawals.banks);
+        if (!banks.length) banks = await authorizedRequest(ENDPOINTS.withdrawals.banks);
+        if (!limits) limits = await authorizedRequest(ENDPOINTS.withdrawals.limits);
       } catch (err) {
         show(h('p', { role: 'alert' }, err.message || 'Withdrawals are unavailable right now.'));
         return;
@@ -49,7 +49,8 @@ export async function renderWithdrawFlow(root, { onChange = () => {}, onClose = 
       pattern: '\\d{10}', placeholder: '10-digit account number', autocomplete: 'off', required: true, value: draft.account_number,
     });
     const amount = h('input', {
-      id: 'wdAmount', class: 'form-control', type: 'number', min: String(MIN), max: String(MAX), step: '0.01',
+      id: 'wdAmount', class: 'form-control', type: 'number',
+      min: String(limits.min_per_withdrawal), max: String(limits.max_per_withdrawal), step: '0.01',
       inputmode: 'decimal', placeholder: '0.00', required: true, value: draft.amount,
     });
     const submit = h('button', { type: 'submit', class: 'btn-primary w-full', id: 'wdReviewBtn', disabled: true }, 'Review withdrawal');
@@ -112,7 +113,10 @@ export async function renderWithdrawFlow(root, { onChange = () => {}, onClose = 
     h('div', { class: 'form-group' }, h('label', { for: 'wdAccount' }, 'Account number'), account, holder),
     h('div', { class: 'form-group' },
       h('label', { for: 'wdAmount' }, 'Amount to receive (₦)'), amount,
-      h('small', { class: 'form-hint' }, `Between ${money(MIN)} and ${money(MAX)}. A ${FEE_RATE_LABEL} fee plus the bank transfer fee is added.`)),
+      h('small', { class: 'form-hint' },
+        `Tier ${limits.kyc_tier}: ${money(limits.min_per_withdrawal)}–${money(limits.max_per_withdrawal)} per withdrawal; ` +
+        `${money(limits.daily_limit)} daily limit (${money(limits.remaining_today)} remaining today). ` +
+        `A ${FEE_RATE_LABEL} fee plus the bank transfer fee is added.`)),
     submit);
     show(...(errorText ? [h('p', { role: 'alert', class: 'wallet-form-help' }, errorText)] : []), form);
     if (draft.account_number) resolveAccount();    // returning from the review step: show the name again

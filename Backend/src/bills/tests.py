@@ -471,6 +471,48 @@ class WithdrawalTests(TestCase):
         self.assertEqual(r.json(), {"bank_name": "GTBank", "account_number": "0123456789", "account_name": "LOVELACE ADA AUGUSTA"})
         self.m_fee.assert_not_called()
 
+    def test_withdrawal_limits_follow_kyc_tier(self):
+        response = self.client.get("/api/withdrawals/limits", **self.h)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(Decimal(response.json()["max_per_withdrawal"]), Decimal("50000"))
+        self.assertEqual(Decimal(response.json()["daily_limit"]), Decimal("200000"))
+
+        self.user.profile.kyc_tier = 2
+        self.user.profile.save(update_fields=["kyc_tier"])
+        response = self.client.get("/api/withdrawals/limits", **self.h)
+        self.assertEqual(Decimal(response.json()["max_per_withdrawal"]), Decimal("200000"))
+        self.assertEqual(Decimal(response.json()["daily_limit"]), Decimal("500000"))
+
+        self.user.profile.kyc_tier = 3
+        self.user.profile.save(update_fields=["kyc_tier"])
+        response = self.client.get("/api/withdrawals/limits", **self.h)
+        self.assertEqual(Decimal(response.json()["max_per_withdrawal"]), Decimal("500000"))
+        self.assertEqual(Decimal(response.json()["daily_limit"]), Decimal("1000000"))
+
+    @override_settings(WITHDRAWAL_MAX=750000)
+    def test_tier_three_maximum_uses_withdrawal_max_setting(self):
+        self.user.profile.kyc_tier = 3
+        self.user.profile.save(update_fields=["kyc_tier"])
+        response = self.client.get("/api/withdrawals/limits", **self.h)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(Decimal(response.json()["max_per_withdrawal"]), Decimal("750000"))
+
+    def test_withdrawal_quote_enforces_tier_specific_maximum(self):
+        self.assertEqual(self.quote(amount=50001).status_code, 400)
+        self.user.profile.kyc_tier = 2
+        self.user.profile.save(update_fields=["kyc_tier"])
+        self.assertEqual(self.quote(amount=200001).status_code, 400)
+        self.user.profile.kyc_tier = 3
+        self.user.profile.save(update_fields=["kyc_tier"])
+        self.assertEqual(self.quote(amount=500001).status_code, 400)
+
+    @override_settings(WITHDRAWAL_TIER_2_DAILY_LIMIT=15000)
+    def test_tier_two_daily_limit(self):
+        self.user.profile.kyc_tier = 2
+        self.user.profile.save(update_fields=["kyc_tier"])
+        self.assertEqual(self.withdraw("tier-2-a").status_code, 201)
+        self.assertEqual(self.withdraw("tier-2-b", amount=6000).status_code, 422)
+
     def test_resolve_applies_the_own_name_rule_and_validates_input(self):
         post = lambda **b: self.client.post("/api/withdrawals/resolve", {"bank_code": "058", "account_number": "0123456789", **b},
                                             content_type="application/json", **self.h)
@@ -510,6 +552,8 @@ class WithdrawalTests(TestCase):
         self.assertEqual(r.status_code, 400)
 
     def test_insufficient_balance_after_fees(self):
+        self.user.profile.kyc_tier = 3
+        self.user.profile.save(update_fields=["kyc_tier"])
         r = self.withdraw(amount=100000)          # amount alone fits, amount + fees does not
         self.assertEqual(r.status_code, 402, r.content)
         self.assertEqual(self.balance(), Decimal("100000"))
@@ -532,7 +576,7 @@ class WithdrawalTests(TestCase):
         self.assertEqual(self.quote(account_number="123").status_code, 400)
         self.assertEqual(self.quote(bank_code="999").status_code, 400)
 
-    @override_settings(WITHDRAWAL_DAILY_LIMIT=15000)
+    @override_settings(WITHDRAWAL_TIER_1_DAILY_LIMIT=15000)
     def test_daily_limit(self):
         self.assertEqual(self.withdraw("a").status_code, 201)
         self.assertEqual(self.withdraw("b", amount=6000).status_code, 422)

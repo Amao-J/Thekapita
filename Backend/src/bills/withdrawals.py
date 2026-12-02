@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from app import ledger
 from app.ledger import LedgerError
+from app.models import Wallet
 
 from . import flutterwave as flw
 from .flutterwave import FlutterwaveError
@@ -71,6 +72,36 @@ def _withdrawn_today(user):
     return total or Decimal("0")
 
 
+def _limits_for_user(user):
+    profile = getattr(user, "profile", None)
+    tier = getattr(profile, "kyc_tier", 0) or 0
+    if tier < settings.WITHDRAWAL_MIN_KYC_TIER:
+        raise BillError("Verify your identity before withdrawing.", 403)
+
+    limits = {
+        1: (settings.WITHDRAWAL_TIER_1_MAX, settings.WITHDRAWAL_TIER_1_DAILY_LIMIT),
+        2: (settings.WITHDRAWAL_TIER_2_MAX, settings.WITHDRAWAL_TIER_2_DAILY_LIMIT),
+        3: (settings.WITHDRAWAL_MAX, settings.WITHDRAWAL_DAILY_LIMIT),
+    }
+    if tier not in limits:
+        raise BillError("Your KYC tier is not eligible for withdrawals.", 403)
+    maximum, daily_limit = limits[tier]
+    return tier, maximum, daily_limit
+
+
+def withdrawal_limits(user):
+    tier, maximum, daily_limit = _limits_for_user(user)
+    used_today = _withdrawn_today(user)
+    return {
+        "kyc_tier": tier,
+        "min_per_withdrawal": settings.WITHDRAWAL_MIN,
+        "max_per_withdrawal": maximum,
+        "daily_limit": daily_limit,
+        "used_today": used_today,
+        "remaining_today": max(Decimal("0"), Decimal(daily_limit) - used_today),
+    }
+
+
 def _resolve(user, bank_code, account_number):
     """Verify the destination with Flutterwave and apply the own-name rule. -> (bank dict, account name)."""
     bank = next((b for b in banks() if b["code"] == bank_code), None)
@@ -104,16 +135,14 @@ def _prepare(user, bank_code, account_number, amount):
     amount = _money(amount)
     bank_code = (bank_code or "").strip()
     account_number = (account_number or "").strip()
-    lo, hi = settings.WITHDRAWAL_MIN, settings.WITHDRAWAL_MAX
+    tier, maximum, daily_limit = _limits_for_user(user)
+    lo, hi = settings.WITHDRAWAL_MIN, maximum
     if not lo <= amount <= hi:
-        raise BillError(f"Withdrawals must be between ₦{lo:,} and ₦{hi:,}.")
+        raise BillError(f"Tier {tier} withdrawals must be between ₦{lo:,} and ₦{hi:,}.")
     if not re.fullmatch(r"\d{10}", account_number):
         raise BillError("Account numbers have 10 digits.")
-    profile = getattr(user, "profile", None)
-    if (getattr(profile, "kyc_tier", 0) or 0) < settings.WITHDRAWAL_MIN_KYC_TIER:
-        raise BillError("Verify your identity before withdrawing.", 403)
-    if _withdrawn_today(user) + amount > settings.WITHDRAWAL_DAILY_LIMIT:
-        raise BillError("This would exceed your daily withdrawal limit.", 422)
+    if _withdrawn_today(user) + amount > daily_limit:
+        raise BillError(f"This would exceed your Tier {tier} daily withdrawal limit.", 422)
 
     bank, account_name = _resolve(user, bank_code, account_number)
 
@@ -146,6 +175,12 @@ def withdraw(user, *, bank_code, account_number, amount, idempotency_key, expect
     reference = f"KW-{uuid.uuid4().hex[:14].upper()}"
     try:
         with transaction.atomic():
+            Wallet.objects.select_for_update().get(user=user)
+            tier, maximum, daily_limit = _limits_for_user(user)
+            if amount > maximum:
+                raise BillError(f"Tier {tier} withdrawals must not exceed ₦{maximum:,}.")
+            if _withdrawn_today(user) + amount > daily_limit:
+                raise BillError(f"This would exceed your Tier {tier} daily withdrawal limit.", 422)
             w = Withdrawal.objects.create(
                 user=user, reference=reference, idempotency_key=idempotency_key, bank_code=q["bank_code"],
                 bank_name=q["bank_name"][:120], account_number=q["account_number"], account_name=q["account_name"][:160],

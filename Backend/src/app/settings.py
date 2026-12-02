@@ -323,8 +323,12 @@ SPLIT_DEFAULT_HOURS = int(_env("SPLIT_DEFAULT_HOURS", default="48"))   # how lon
 SPLIT_MAX_HOURS = int(_env("SPLIT_MAX_HOURS", default="168"))
 WITHDRAWAL_FEE_RATE = _env("WITHDRAWAL_FEE_RATE", default="0.015")          # platform fee: 1.5% of the amount
 WITHDRAWAL_MIN = int(_env("WITHDRAWAL_MIN", default="100"))                 # naira
-WITHDRAWAL_MAX = int(_env("WITHDRAWAL_MAX", default="500000"))              # naira, per withdrawal
-WITHDRAWAL_DAILY_LIMIT = int(_env("WITHDRAWAL_DAILY_LIMIT", default="1000000"))  # naira per user per day
+WITHDRAWAL_TIER_1_MAX = int(_env("WITHDRAWAL_TIER_1_MAX", default="50000"))
+WITHDRAWAL_TIER_1_DAILY_LIMIT = int(_env("WITHDRAWAL_TIER_1_DAILY_LIMIT", default="200000"))
+WITHDRAWAL_TIER_2_MAX = int(_env("WITHDRAWAL_TIER_2_MAX", default="200000"))
+WITHDRAWAL_TIER_2_DAILY_LIMIT = int(_env("WITHDRAWAL_TIER_2_DAILY_LIMIT", default="500000"))
+WITHDRAWAL_MAX = int(_env("WITHDRAWAL_MAX", default="500000"))              # tier 3 per-withdrawal cap; set to provider's maximum
+WITHDRAWAL_DAILY_LIMIT = int(_env("WITHDRAWAL_DAILY_LIMIT", default="1000000"))  # tier 3 daily cap
 WITHDRAWAL_MIN_KYC_TIER = int(_env("WITHDRAWAL_MIN_KYC_TIER", default="1"))
 # Only pay out to an account whose name matches the profile name ("back to their personal accounts").
 WITHDRAWAL_REQUIRE_NAME_MATCH = _env("WITHDRAWAL_REQUIRE_NAME_MATCH", default="true").lower() != "false"

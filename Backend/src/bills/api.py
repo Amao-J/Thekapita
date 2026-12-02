@@ -287,6 +287,15 @@ class WithdrawQuoteOut(Schema):
     total: float           # what leaves the wallet
 
 
+class WithdrawalLimitsOut(Schema):
+    kyc_tier: int
+    min_per_withdrawal: Decimal
+    max_per_withdrawal: Decimal
+    daily_limit: Decimal
+    used_today: Decimal
+    remaining_today: Decimal
+
+
 class WithdrawIn(WithdrawQuoteIn):
     expected_total: Decimal | None = None   # the total the user was shown; refused with 409 if the fee moved
 
@@ -325,6 +334,12 @@ def _wd_guard():
 def withdrawal_banks(request):
     _wd_guard()
     return _run(withdrawals.banks)
+
+
+@withdraw_router.get("/limits", response=WithdrawalLimitsOut, auth=JWTAuth())
+def withdrawal_limits(request):
+    _wd_guard()
+    return _run(withdrawals.withdrawal_limits, request.auth)
 
 
 @withdraw_router.post("/resolve", response=ResolveOut, auth=JWTAuth(), throttle=[user_throttle("withdraw_resolve", "120/h")])
