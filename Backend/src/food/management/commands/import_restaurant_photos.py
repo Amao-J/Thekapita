@@ -1,4 +1,4 @@
-"""Bulk-load restaurant photos from a folder using each restaurant's slug as the filename."""
+"""Bulk-load restaurant photos from a folder using each restaurant's ID as the filename."""
 import uuid
 from pathlib import Path
 
@@ -9,10 +9,10 @@ from food.models import Restaurant
 
 
 class Command(BaseCommand):
-    help = "Bulk-import restaurant photos named <restaurant-slug>.jpg (or .png/.webp)."
+    help = "Bulk-import restaurant photos named <restaurant-id>.jpg (or .png/.webp)."
 
     def add_arguments(self, parser):
-        parser.add_argument("--folder", required=True, help="Folder containing photos named after restaurant slugs.")
+        parser.add_argument("--folder", required=True, help="Folder containing photos named after restaurant IDs.")
         parser.add_argument("--replace", action="store_true", help="Replace photos that already exist.")
         parser.add_argument("--dry-run", action="store_true", help="Validate matches and images without uploading.")
 
@@ -21,25 +21,28 @@ class Command(BaseCommand):
         if not folder.is_dir():
             raise CommandError(f"{folder} is not a folder.")
 
-        restaurants = {restaurant.slug.casefold(): restaurant for restaurant in Restaurant.objects.all()}
-        files_by_slug = {}
+        restaurants = {restaurant.id: restaurant for restaurant in Restaurant.objects.all()}
+        files_by_id = {}
         failures = []
         stats = {"stored": 0, "skipped": 0}
         for path in sorted(folder.iterdir()):
             if not path.is_file() or path.suffix.lower() not in photos.ALLOWED_EXTENSIONS:
                 continue
-            slug = path.stem.casefold()
-            if slug not in restaurants:
-                failures.append(f"{path.name}: no restaurant matches this filename slug")
+            if not path.stem.isdigit():
+                failures.append(f"{path.name}: expected a numeric restaurant ID as the filename (for example 123.jpg)")
                 continue
-            if slug in files_by_slug:
-                failures.append(f"{path.name}: more than one photo matches restaurant '{restaurants[slug].slug}'")
-                files_by_slug[slug] = None
+            restaurant_id = int(path.stem)
+            if restaurant_id not in restaurants:
+                failures.append(f"{path.name}: no restaurant with ID {restaurant_id}")
                 continue
-            files_by_slug[slug] = path
+            if restaurant_id in files_by_id:
+                failures.append(f"{path.name}: more than one photo matches restaurant ID {restaurant_id}")
+                files_by_id[restaurant_id] = None
+                continue
+            files_by_id[restaurant_id] = path
 
-        for slug, path in files_by_slug.items():
-            restaurant = restaurants[slug]
+        for restaurant_id, path in files_by_id.items():
+            restaurant = restaurants[restaurant_id]
             if path is None:
                 continue
             if (restaurant.image_key or restaurant.image_url) and not opts["replace"]:
