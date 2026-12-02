@@ -76,6 +76,7 @@ class LedgerEntry(models.Model):
     class Kind(models.TextChoices):
         TRANSFER_OUT = "transfer_out"
         TRANSFER_IN = "transfer_in"
+        TRANSFER_FEE = "transfer_fee"
         FUNDING = "funding"
         ESCROW_HOLD = "escrow_hold"        # buyer -> escrow wallet at checkout
         ESCROW_RELEASE = "escrow_release"  # escrow -> seller on delivery

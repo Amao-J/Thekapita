@@ -353,13 +353,12 @@ function openWalletModal(actionType, recipientId = '') {
     `;
   } else if (actionType === 'send') {
     title.textContent = 'Send Money';
-    subtitle.textContent = 'Instant zero-fee transfers within theKapita network';
+    subtitle.textContent = 'Your first 3 transfers each day are free; a ₦15 fee applies from the 4th.';
     content.innerHTML = `
       <div class="pending-ledger-notice">
-        <span class="material-symbols-outlined notice-icon">schedule</span>
         <div>
-          <strong>Transfer Ledger Pending:</strong>
-          <p>Transfers process live against server ledger endpoint <code>/wallet/send</code>.</p>
+          <strong>Daily transfer fees</strong>
+          <p>The first 3 successful transfers each day are free. After that, ₦15 is added to your debit; the recipient gets the full amount.</p>
         </div>
       </div>
       <form class="wallet-modal-form" onsubmit="executeSend(event)">
@@ -569,9 +568,14 @@ async function executeSend(event) {
   }
 
   try {
-    await sendMoney(recipient, amount);
+    const result = await sendMoney(recipient, amount);
 
-    if (window.showToast) window.showToast(`Transfer of ₦${amount.toLocaleString()}.00 submitted!`, 'success');
+    const fee = Number(result.fee || 0);
+    const total = Number(result.total || amount);
+    if (window.showToast) {
+      const feeMessage = fee > 0 ? ` A ₦${fee.toLocaleString()} fee was added (₦${total.toLocaleString()} total).` : '';
+      window.showToast(`Transfer of ₦${amount.toLocaleString()}.00 complete.${feeMessage}`, 'success');
+    }
     else alert('Transfer request submitted to ledger! Status: PENDING SETTLEMENT.');
 
     closeWalletModal();

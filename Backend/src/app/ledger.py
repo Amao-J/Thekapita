@@ -5,6 +5,7 @@ that inserts the matching entries, under a row lock."""
 import uuid
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -32,11 +33,21 @@ def transfer(sender, recipient, amount: Decimal):
               Wallet.objects.select_for_update().filter(user__in=[sender, recipient]).order_by("pk")}
     src, dst = locked[sender.pk], locked[recipient.pk]
 
-    if src.balance < amount:
-        raise LedgerError("Insufficient balance.")
     now = timezone.localtime()
     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     month_start = day_start.replace(day=1)
+    daily_transfer_count = src.entries.filter(
+        kind=LedgerEntry.Kind.TRANSFER_OUT, created_at__gte=day_start
+    ).count()
+    fee = (
+        Decimal(str(settings.WALLET_TRANSFER_FEE))
+        if daily_transfer_count >= settings.WALLET_TRANSFER_FREE_DAILY_COUNT
+        else Decimal("0.00")
+    )
+    total = amount + fee
+
+    if src.balance < total:
+        raise LedgerError("Insufficient balance.")
     if _spent(src, day_start) + amount > src.daily_limit:
         raise LedgerError("This would exceed your daily transfer limit.")
     if _spent(src, month_start) + amount > src.monthly_limit:
@@ -45,13 +56,16 @@ def transfer(sender, recipient, amount: Decimal):
     ref = f"TX-{uuid.uuid4().hex[:10].upper()}"
     LedgerEntry.objects.create(wallet=src, amount=-amount, kind=LedgerEntry.Kind.TRANSFER_OUT,
                                counterparty=recipient, reference=ref)
+    if fee:
+        LedgerEntry.objects.create(wallet=src, amount=-fee, kind=LedgerEntry.Kind.TRANSFER_FEE,
+                                   reference=ref)
     LedgerEntry.objects.create(wallet=dst, amount=amount, kind=LedgerEntry.Kind.TRANSFER_IN,
                                counterparty=sender, reference=ref)
-    src.balance -= amount
+    src.balance -= total
     dst.balance += amount
     src.save(update_fields=["balance"])
     dst.save(update_fields=["balance"])
-    return ref, src.balance
+    return ref, src.balance, fee
 
 
 @transaction.atomic

@@ -343,7 +343,7 @@ def get_wallet_analytics(request):
         ("orders", "Eats & Marketplace", (K.ESCROW_HOLD, K.ESCROW_REFUND)),
         ("bills", "Bills & Utility", (K.BILL_PAYMENT, K.BILL_REFUND, K.SPLIT_CONTRIBUTION, K.SPLIT_REFUND)),
         ("rides", "Rides", (K.RIDE_CHARGE, K.RIDE_REFUND)),
-        ("transfers", "Transfers sent", (K.TRANSFER_OUT,)),
+        ("transfers", "Transfers sent", (K.TRANSFER_OUT, K.TRANSFER_FEE)),
         ("withdrawals", "Withdrawals", (K.WITHDRAWAL, K.WITHDRAWAL_REFUND)),
     ]
     channels = []
@@ -379,7 +379,7 @@ def list_transactions(request, limit: int = 30, offset: int = 0):
             cp_profile = None
         name = (cp.first_name or cp.email) if cp else e.get_kind_display().replace("Funding", "Wallet funding")
         out.append({
-            "id": e.reference,
+            "id": f"{e.reference}:{e.kind}" if e.kind == LedgerEntry.Kind.TRANSFER_FEE else e.reference,
             "kind": "credit" if e.amount > 0 else "debit",
             "amount": abs(e.amount),
             "counterparty": name,
@@ -519,12 +519,13 @@ def send_money(request, payload: SendMoneyIn):
             return 404, {"detail": "No theKapita account found for that email, @handle or ID."}
         _profile(request.auth)
         try:
-            ref, balance = ledger.transfer(request.auth, recipient, payload.amount)
+            ref, balance, fee = ledger.transfer(request.auth, recipient, payload.amount)
         except ledger.LedgerError as exc:
             return 422, {"detail": str(exc)}
         events.transfer_received(recipient, request.auth, payload.amount, ref)
         return 200, {"status": "success", "message": "Transfer complete.",
-                     "reference": ref, "balance": str(balance)}
+                     "reference": ref, "balance": str(balance), "fee": str(fee),
+                     "total": str(payload.amount + fee)}
 
     try:
         # One transaction: if two requests race on the same key, the loser's

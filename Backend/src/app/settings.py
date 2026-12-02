@@ -313,6 +313,8 @@ FLW_REDIRECT_URL = _env("FLW_REDIRECT_URL", default="http://localhost:5173/walle
 FLW_BILLS_CALLBACK_URL = _env("FLW_BILLS_CALLBACK_URL", default="")
 WALLET_TOPUP_MIN = int(_env("WALLET_TOPUP_MIN", default="100"))        # naira
 WALLET_TOPUP_MAX = int(_env("WALLET_TOPUP_MAX", default="1000000"))     # naira, per top-up
+WALLET_TRANSFER_FREE_DAILY_COUNT = int(_env("WALLET_TRANSFER_FREE_DAILY_COUNT", default="3"))
+WALLET_TRANSFER_FEE = _env("WALLET_TRANSFER_FEE", default="15.00")     # naira, charged from the 4th daily transfer
 BILLS_MAX_AMOUNT = int(_env("BILLS_MAX_AMOUNT", default="500000"))  # naira, per bill
 # Bank withdrawals. The user pays amount + platform fee + Flutterwave's own transfer fee.
 # Split bills: several people pool money for one bill.

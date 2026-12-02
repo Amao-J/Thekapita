@@ -48,6 +48,33 @@ class WalletTransferTests(TestCase):
         inn = LedgerEntry.objects.get(wallet__user=self.bola, reference=ref)
         self.assertEqual((out.kind, out.amount, inn.kind, inn.amount), ("transfer_out", Decimal("-250"), "transfer_in", Decimal("250")))
 
+    def test_fourth_daily_transfer_adds_fee_to_sender_only(self):
+        for i in range(3):
+            response = self.send("KPT-222222", 100, key=f"free-{i}")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["fee"], "0.00")
+
+        response = self.send("KPT-222222", 100, key="charged")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["fee"], "15.00")
+        self.assertEqual(response.json()["total"], "115.00")
+        self.assertEqual(bal(self.ada), Decimal("9585"))
+        self.assertEqual(bal(self.bola), Decimal("400"))
+        fee = LedgerEntry.objects.get(
+            wallet__user=self.ada, reference=response.json()["reference"],
+            kind=LedgerEntry.Kind.TRANSFER_FEE,
+        )
+        self.assertEqual(fee.amount, Decimal("-15.00"))
+
+    def test_incoming_transfers_do_not_use_daily_free_allowance(self):
+        for i in range(3):
+            self.send("KPT-222222", 100, key=f"ada-{i}")
+        ref, _, fee = ledger.transfer(self.bola, self.ada, Decimal("10"))
+        self.assertEqual(fee, Decimal("0.00"))
+        self.assertFalse(LedgerEntry.objects.filter(
+            wallet__user=self.bola, reference=ref, kind=LedgerEntry.Kind.TRANSFER_FEE
+        ).exists())
+
     def test_retry_with_the_same_key_moves_money_once(self):
         self.send("KPT-222222", 500, key="same")
         self.send("KPT-222222", 500, key="same")
