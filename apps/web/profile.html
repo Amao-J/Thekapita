@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>theKapita. — Central Identity &amp; Control Center</title>
+  <title>theKapita. — Profile &amp; Control Center</title>
 
   <script src="src/pages/theme.js"></script>
 
@@ -22,12 +22,17 @@
 <body class="profile-body">
 
   <header class="desktop-header profile-back-header">
-    <button type="button" class="header-back-action" onclick="window.location.href='index.html'" aria-label="Go back to Ecosystem Dashboard">
-      <span class="back-btn-circle">
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
-      </span>
-      <span class="header-back-title">All Services</span>
-    </button>
+    <div class="logo-container">
+      <a href="index.html" class="back-to-home" title="Back to theKapita Home" aria-label="Go back to Ecosystem Dashboard">
+        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">arrow_back</span>
+      </a>
+
+      <a href="index.html" class="brand-title" style="text-decoration: none;">
+        <span class="prefix">the</span>Kapita<span class="dot">.</span>
+        <span class="module-badge">PROFILE</span>
+      </a>
+    </div>
+
     <div class="header-right">
       <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle dark or light theme"></button>
     </div>
@@ -192,14 +197,10 @@
             </div>
           </section>
 
-          
-
         </div>
 
         <div class="grid-column gap-24">
           
-          
-
           <section class="kapita-card" aria-labelledby="overview-activity-heading">
             <div class="card-header">
               <h2 id="overview-activity-heading" class="card-title-md">Ecosystem Activity</h2>
@@ -208,8 +209,6 @@
 
             <div class="activity-timeline" id="overviewActivity" aria-live="polite"><p class="act-time">Loading…</p></div>
           </section>
-
-          
 
         </div>
 

@@ -1183,3 +1183,468 @@
           grid-template-columns: 1fr;
         }
       }
+
+      /* ==========================================
+   MULTI-IMAGE PROPERTY GALLERY & DARK THEME CONTROLS
+   ========================================== */
+.gallery-viewer-container {
+  width: 100%;
+  height: 310px;
+  border-radius: 16px;
+  background: #0f172a;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color);
+}
+
+.gallery-main-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-viewer-container video {
+  width: 100%;
+  max-height: 310px;
+  object-fit: contain;
+  background: #111111;
+}
+
+.gallery-counter-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: rgba(18, 18, 18, 0.88);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  z-index: 4;
+}
+
+/* High-contrast arrow buttons for both light & dark themes */
+.gallery-arrow-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(18, 18, 18, 0.86);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 4;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.gallery-arrow-btn:hover:not(:disabled) {
+  background: var(--emerald);
+  color: var(--black);
+  border-color: var(--emerald);
+}
+
+.gallery-arrow-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.gallery-prev-btn {
+  left: 12px;
+}
+
+.gallery-next-btn {
+  right: 12px;
+}
+
+.gallery-thumb-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 14px;
+}
+
+.gallery-thumb-strip:empty {
+  display: none;
+}
+
+.gallery-thumb-btn {
+  width: 56px;
+  height: 42px;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.gallery-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-thumb-btn.active,
+.gallery-thumb-btn:hover {
+  opacity: 1;
+  border-color: var(--emerald);
+}
+
+/* Detail price & description contrast */
+.detail-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.detail-price-val {
+  font-family: var(--font-heading);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.detail-desc-text {
+  font-size: 13px;
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+
+/* Side-by-side Book & Initiate Escrow Payment row */
+.detail-cta-row {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.detail-cta-row .btn-submit-primary {
+  width: auto;
+}
+
+.btn-book-action {
+  flex: 1;
+  background: var(--emerald);
+  color: #121212;
+}
+
+.btn-escrow-action {
+  flex: 1.6;
+  background: #1e293b;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.btn-escrow-action:hover {
+  background: #334155;
+}
+
+/* Explicit Dark Theme Overrides for Modal Controls */
+[data-theme="dark"] .detail-modal-card,
+.dark .detail-modal-card,
+body.dark-theme .detail-modal-card {
+  background: #18181b;
+  color: #f8fafc;
+  border: 1px solid #2e2e36;
+}
+
+[data-theme="dark"] .detail-modal-card .close-modal-btn,
+.dark .detail-modal-card .close-modal-btn,
+body.dark-theme .detail-modal-card .close-modal-btn {
+  background: #27272a;
+  color: #f8fafc;
+  border: 1px solid #3f3f46;
+}
+
+[data-theme="dark"] .detail-modal-card .document-checklist-box,
+.dark .detail-modal-card .document-checklist-box,
+body.dark-theme .detail-modal-card .document-checklist-box {
+  background: #222227;
+  border-color: #35353e;
+  color: #e4e4e7;
+}
+
+[data-theme="dark"] .detail-modal-card .btn-escrow-action,
+.dark .detail-modal-card .btn-escrow-action,
+body.dark-theme .detail-modal-card .btn-escrow-action {
+  background: #27272a;
+  color: #ffffff;
+  border: 1px solid #52525b;
+}
+
+@media (max-width: 520px) {
+  .detail-cta-row {
+    gap: 8px;
+  }
+
+  .detail-cta-row .btn-submit-primary {
+    padding: 12px 10px;
+    font-size: 12.5px;
+  }
+}
+
+/* ==========================================
+   HYBRID VIEWER & CONTROLS (MULTI-IMAGE + 360 PAN)
+   ========================================== */
+.virtual-view-container {
+  width: 100%;
+  height: 300px;
+  border-radius: 16px;
+  background: #111111;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 10px;
+  user-select: none;
+  border: 1px solid var(--border-color);
+}
+
+.virtual-view-container video {
+  width: 100%;
+  max-height: 300px;
+  object-fit: contain;
+  background: #111111;
+}
+
+.virtual-view-img {
+  width: 160%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  top: 0;
+  left: -30%;
+  transform-origin: center center;
+  transition: left 0.16s ease, transform 0.16s ease;
+}
+
+/* Multi-image mode fits cleanly without horizontal 360 crop */
+.virtual-view-container.multi-image-mode .virtual-view-img {
+  width: 100%;
+  height: 100%;
+  left: 0 !important;
+  object-fit: cover;
+}
+
+.panorama-overlay-tag {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: rgba(18, 18, 18, 0.9);
+  color: var(--emerald);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.panorama-controls-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(18, 18, 18, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 6px 12px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 5;
+}
+
+.pan-btn {
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.pan-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--emerald);
+}
+
+.pan-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.gallery-thumb-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 12px;
+}
+
+.gallery-thumb-strip:empty {
+  display: none;
+}
+
+.gallery-thumb-btn {
+  width: 56px;
+  height: 42px;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.65;
+}
+
+.gallery-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-thumb-btn.active,
+.gallery-thumb-btn:hover {
+  opacity: 1;
+  border-color: var(--emerald);
+}
+
+/* ==========================================
+   PILLS & TAGS VISIBILITY ON DARK THEME
+   ========================================== */
+.virtual-tour-pill {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  background: #121212;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 3;
+}
+
+[data-theme="dark"] .virtual-tour-pill,
+.dark .virtual-tour-pill,
+body.dark-theme .virtual-tour-pill {
+  background: rgba(18, 18, 18, 0.94);
+  color: #f8fafc;
+  border-color: rgba(0, 208, 132, 0.45);
+}
+
+[data-theme="dark"] .pill-btn,
+.dark .pill-btn,
+body.dark-theme .pill-btn {
+  background: #1e1e24;
+  color: #f1f5f9;
+  border-color: #3f3f46;
+}
+
+[data-theme="dark"] .pill-btn:hover,
+[data-theme="dark"] .pill-btn.active,
+.dark .pill-btn:hover,
+.dark .pill-btn.active,
+body.dark-theme .pill-btn:hover,
+body.dark-theme .pill-btn.active {
+  background: var(--emerald);
+  color: #121212;
+  border-color: var(--emerald);
+}
+
+[data-theme="dark"] .badge-agent-verified,
+.dark .badge-agent-verified,
+body.dark-theme .badge-agent-verified {
+  background: #27272a;
+  color: #e4e4e7;
+  border: 1px solid #3f3f46;
+}
+
+[data-theme="dark"] .badge-title-verified,
+.dark .badge-title-verified,
+body.dark-theme .badge-title-verified {
+  background: rgba(0, 208, 132, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+[data-theme="dark"] .detail-modal-card,
+.dark .detail-modal-card,
+body.dark-theme .detail-modal-card {
+  background: #18181b;
+  color: #f8fafc;
+  border: 1px solid #2e2e36;
+}
+
+[data-theme="dark"] .detail-modal-card .close-modal-btn,
+.dark .detail-modal-card .close-modal-btn,
+body.dark-theme .detail-modal-card .close-modal-btn {
+  background: #27272a;
+  color: #f8fafc;
+  border: 1px solid #3f3f46;
+}
+
+[data-theme="dark"] .detail-modal-card .document-checklist-box,
+.dark .detail-modal-card .document-checklist-box,
+body.dark-theme .detail-modal-card .document-checklist-box {
+  background: #222227;
+  border-color: #35353e;
+  color: #e4e4e7;
+}
+
+.detail-cta-row {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.detail-cta-row .btn-submit-primary {
+  width: auto;
+}
+
+.btn-book-action {
+  flex: 1;
+  background: var(--emerald);
+  color: #121212;
+}
+
+.btn-escrow-action {
+  flex: 1.6;
+  background: #27272a;
+  color: #ffffff;
+  border: 1px solid #52525b;
+}

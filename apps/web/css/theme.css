@@ -5176,3 +5176,146 @@
     height: 36px;
   }
 }
+
+/* ==========================================================================
+   MARKETPLACE PRODUCT DETAIL DARK THEME CONTRAST FIXES
+   ========================================================================== */
+[data-theme="dark"] #viewProductDetail .pdp-breadcrumbs,
+.dark #viewProductDetail .pdp-breadcrumbs,
+body.dark-theme #viewProductDetail .pdp-breadcrumbs {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-breadcrumbs span.active,
+.dark #viewProductDetail .pdp-breadcrumbs span.active,
+body.dark-theme #viewProductDetail .pdp-breadcrumbs span.active {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-gallery-card,
+[data-theme="dark"] #viewProductDetail .pdp-buy-card,
+[data-theme="dark"] #viewProductDetail .pdp-details-section,
+.dark #viewProductDetail .pdp-gallery-card,
+.dark #viewProductDetail .pdp-buy-card,
+.dark #viewProductDetail .pdp-details-section,
+body.dark-theme #viewProductDetail .pdp-gallery-card,
+body.dark-theme #viewProductDetail .pdp-buy-card,
+body.dark-theme #viewProductDetail .pdp-details-section {
+  background: #18181b;
+  border-color: #2e2e36;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-main-img-wrapper,
+[data-theme="dark"] #viewProductDetail .pdp-thumb,
+[data-theme="dark"] #viewProductDetail .spec-row,
+.dark #viewProductDetail .pdp-main-img-wrapper,
+.dark #viewProductDetail .pdp-thumb,
+.dark #viewProductDetail .spec-row,
+body.dark-theme #viewProductDetail .pdp-main-img-wrapper,
+body.dark-theme #viewProductDetail .pdp-thumb,
+body.dark-theme #viewProductDetail .spec-row {
+  background: #222228;
+  border-color: #35353e;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-title,
+[data-theme="dark"] #viewProductDetail .pdp-current-price,
+[data-theme="dark"] #viewProductDetail .rating-val,
+[data-theme="dark"] #viewProductDetail .spec-row strong,
+.dark #viewProductDetail .pdp-title,
+.dark #viewProductDetail .pdp-current-price,
+.dark #viewProductDetail .rating-val,
+.dark #viewProductDetail .spec-row strong,
+body.dark-theme #viewProductDetail .pdp-title,
+body.dark-theme #viewProductDetail .pdp-current-price,
+body.dark-theme #viewProductDetail .rating-val,
+body.dark-theme #viewProductDetail .spec-row strong {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-description,
+[data-theme="dark"] #viewProductDetail .pdp-tab-panel,
+[data-theme="dark"] #viewProductDetail .cart-subtitle,
+[data-theme="dark"] #viewProductDetail .review-count,
+[data-theme="dark"] #viewProductDetail .spec-row span,
+.dark #viewProductDetail .pdp-description,
+.dark #viewProductDetail .pdp-tab-panel,
+.dark #viewProductDetail .cart-subtitle,
+.dark #viewProductDetail .review-count,
+.dark #viewProductDetail .spec-row span,
+body.dark-theme #viewProductDetail .pdp-description,
+body.dark-theme #viewProductDetail .pdp-tab-panel,
+body.dark-theme #viewProductDetail .cart-subtitle,
+body.dark-theme #viewProductDetail .review-count,
+body.dark-theme #viewProductDetail .spec-row span {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-seller-pill,
+.dark #viewProductDetail .pdp-seller-pill,
+body.dark-theme #viewProductDetail .pdp-seller-pill {
+  background: rgba(0, 208, 132, 0.14);
+  border-color: rgba(0, 208, 132, 0.35);
+  color: #34d399;
+}
+
+[data-theme="dark"] #viewProductDetail .stock-badge.in-stock,
+.dark #viewProductDetail .stock-badge.in-stock,
+body.dark-theme #viewProductDetail .stock-badge.in-stock {
+  background: rgba(0, 208, 132, 0.16);
+  color: #34d399;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-price-box,
+[data-theme="dark"] #viewProductDetail .pdp-tabs-header,
+.dark #viewProductDetail .pdp-price-box,
+.dark #viewProductDetail .pdp-tabs-header,
+body.dark-theme #viewProductDetail .pdp-price-box,
+body.dark-theme #viewProductDetail .pdp-tabs-header {
+  border-color: #2e2e36;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-tab-btn,
+.dark #viewProductDetail .pdp-tab-btn,
+body.dark-theme #viewProductDetail .pdp-tab-btn {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-tab-btn.active,
+.dark #viewProductDetail .pdp-tab-btn.active,
+body.dark-theme #viewProductDetail .pdp-tab-btn.active {
+  color: #00d084;
+  border-bottom-color: #00d084;
+}
+
+[data-theme="dark"] #viewProductDetail .cart-qty-control,
+.dark #viewProductDetail .cart-qty-control,
+body.dark-theme #viewProductDetail .cart-qty-control {
+  background: #27272a !important;
+  border-color: #3f3f46 !important;
+}
+
+[data-theme="dark"] #viewProductDetail .cart-qty-btn,
+[data-theme="dark"] #viewProductDetail .cart-qty-input,
+.dark #viewProductDetail .cart-qty-btn,
+.dark #viewProductDetail .cart-qty-input,
+body.dark-theme #viewProductDetail .cart-qty-btn,
+body.dark-theme #viewProductDetail .cart-qty-input {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-fav-btn,
+.dark #viewProductDetail .pdp-fav-btn,
+body.dark-theme #viewProductDetail .pdp-fav-btn {
+  background: #27272a;
+  border-color: #3f3f46;
+  color: #e4e4e7;
+}
+
+[data-theme="dark"] #viewProductDetail .pdp-fav-btn.active,
+.dark #viewProductDetail .pdp-fav-btn.active,
+body.dark-theme #viewProductDetail .pdp-fav-btn.active {
+  color: #f87171;
+  border-color: #f87171;
+}

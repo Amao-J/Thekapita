@@ -28,11 +28,10 @@
     <!-- TOP HEADER NAVBAR WITH INTEGRATED NAVIGATION PANEL -->
     <header class="app-header">
       <div class="logo-container">
-        <!-- 1. BACK ARROW ADDED -->
         <a href="index.html" class="back-to-home" title="Back to theKapita Home" aria-label="Go back to Home">
           <span class="material-symbols-outlined" style="font-size: 20px;">arrow_back</span>
         </a>
-        
+
         <a href="#" class="brand-title" onclick="showAllProperties(); return false;" style="text-decoration: none;">
           <span class="prefix">the</span>Kapita<span class="dot">.</span>
           <span class="module-badge">HAVEN</span>
@@ -66,8 +65,8 @@
 
         <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle dark or light theme"></button>
 
-        <button onclick="openModal('vendorDashboardModal')" class="btn-add-property" aria-label="Owner and Agent Portal">
-          <span class="material-symbols-outlined" style="font-size: 18px;">dashboard</span>
+        <button onclick="openModal('vendorDashboardModal')" class="btn-add-property" aria-label="Owner and Agent Portal" title="Owner & Agent Portal">
+          <span class="material-symbols-outlined" style="font-size: 20px;">add_home</span>
         </button>
 
         <button id="notifBellBtn" class="icon-btn" onclick="toggleNotifDropdown()" aria-label="Notifications">
@@ -101,7 +100,7 @@
 
     <!-- MAIN PORTAL CONTAINER -->
     <main id="mainContent" class="portal-container">
-      
+
       <!-- HERO & REDESIGNED SEARCH CONSOLE -->
       <section class="search-hero-section">
         <p class="hero-subtitle">Discover property sales, rentals, and commercial spaces.</p>
@@ -144,10 +143,6 @@
           <button onclick="togglePillFilter(this, 'Certificate of Occupancy')" class="pill-btn">
             <span class="material-symbols-outlined pill-icon-verified" style="font-size: 16px;">verified</span>
             Verified Title (C of O)
-          </button>
-          <button onclick="togglePillFilter(this, '360 Tour')" class="pill-btn">
-            <span class="material-symbols-outlined" style="font-size: 16px;">360</span>
-            360° Virtual Tour
           </button>
           <button onclick="togglePillFilter(this, 'Short-Let')" class="pill-btn">
             <span class="material-symbols-outlined" style="font-size: 16px;">hotel</span>
@@ -200,52 +195,55 @@
       </button>
 
       <button onclick="openModal('vendorDashboardModal')" class="market-nav-btn">
-        <span class="material-symbols-outlined">dashboard</span>
+        <span class="material-symbols-outlined">add_home</span>
         <span>Portal</span>
       </button>
     </nav>
 
     <!-- ================= MODALS ================= -->
 
-    <!-- 1. PROPERTY DETAIL & INTERACTIVE 360 PANORAMA SIMULATOR MODAL -->
+    <!-- 1. PROPERTY DETAIL MODAL (MULTI-IMAGE GALLERY FOR >1 PHOTO, 360 PAN FOR 1 PHOTO) -->
     <div id="detailModal" class="modal-overlay">
-      <div class="modal-card">
+      <div class="modal-card detail-modal-card">
         <div class="modal-header">
           <div>
             <h3 class="modal-title" id="modalPropTitle">Property Title</h3>
             <p class="modal-subtitle-muted" id="modalPropLocation">Location Address</p>
           </div>
-          <button onclick="closeModal('detailModal')" class="close-modal-btn">
+          <button onclick="closeModal('detailModal')" class="close-modal-btn" aria-label="Close property details">
             <span class="material-symbols-outlined">close</span>
           </button>
         </div>
 
-        <!-- WORKING 360 SIMULATION BOX -->
         <div class="virtual-view-container" id="virtual360Container">
           <img id="modalPropImg" src="" class="virtual-view-img" alt="Property View">
-          <video id="modalPropVideo" controls playsinline preload="metadata" hidden style="width:100%;max-height:360px;object-fit:contain;background:#111;"></video>
+          <video id="modalPropVideo" controls playsinline preload="metadata" hidden></video>
+
           <div class="panorama-overlay-tag">
-            <span class="material-symbols-outlined">360</span>
-            <span id="panStatusText">360° Interactive View (Click controls or drag to pan)</span>
+            <span class="material-symbols-outlined" id="viewerModeIcon" style="font-size: 15px;">photo_library</span>
+            <span id="panStatusText">1 / 1</span>
           </div>
+
           <div class="panorama-controls-bar">
-            <button onclick="pan360(-30)" class="pan-btn" title="Pan Left">
+            <button type="button" onclick="handleViewerPrev()" id="viewerPrevBtn" class="pan-btn" title="Previous / Pan Left" aria-label="Previous or Pan Left">
               <span class="material-symbols-outlined">arrow_back</span>
             </button>
-            <button onclick="toggleAutoRotate()" class="pan-btn" title="Auto Rotate">
+            <button type="button" onclick="toggleAutoRotate()" id="autoRotateBtn" class="pan-btn" title="Auto Rotate (Single Image)" aria-label="Auto Rotate">
               <span class="material-symbols-outlined" id="autoRotateIcon">sync</span>
             </button>
-            <button onclick="zoom360(0.1)" class="pan-btn" title="Zoom In">
+            <button type="button" onclick="zoom360(0.15)" id="zoomInBtn" class="pan-btn" title="Zoom In" aria-label="Zoom In">
               <span class="material-symbols-outlined">zoom_in</span>
             </button>
-            <button onclick="zoom360(-0.1)" class="pan-btn" title="Zoom Out">
+            <button type="button" onclick="zoom360(-0.15)" id="zoomOutBtn" class="pan-btn" title="Zoom Out" aria-label="Zoom Out">
               <span class="material-symbols-outlined">zoom_out</span>
             </button>
-            <button onclick="pan360(30)" class="pan-btn" title="Pan Right">
+            <button type="button" onclick="handleViewerNext()" id="viewerNextBtn" class="pan-btn" title="Next / Pan Right" aria-label="Next or Pan Right">
               <span class="material-symbols-outlined">arrow_forward</span>
             </button>
           </div>
         </div>
+
+        <div id="galleryThumbStrip" class="gallery-thumb-strip"></div>
 
         <div class="detail-price-row">
           <span class="detail-price-val" id="modalPropPrice">₦0</span>
@@ -271,10 +269,9 @@
           </div>
         </div>
 
-        <!-- 3. SHORTENED BOOK & ESCROW TEXT -->
         <div class="detail-cta-row">
-          <button onclick="openScheduleModal()" class="btn-submit-primary" style="flex: 1;">Book</button>
-          <button onclick="triggerEscrowFlow()" class="btn-submit-primary btn-escrow-dark" style="flex: 1.5;">Initiate Escrow Payment</button>
+          <button type="button" onclick="openScheduleModal()" class="btn-submit-primary btn-book-action">Book</button>
+          <button type="button" onclick="triggerEscrowFlow()" class="btn-submit-primary btn-escrow-action">Initiate Escrow Payment</button>
         </div>
       </div>
     </div>
@@ -305,10 +302,10 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">Viewing Type</label>
-            <select class="form-control">
+            <label class="form-label" for="viewingTypeSelect">Viewing Type</label>
+            <select id="viewingTypeSelect" class="form-control">
               <option value="physical">Physical On-Site Inspection</option>
-              <option value="virtual">Guided 360° Live Video Call Inspection</option>
+              <option value="virtual">Guided Live Video Call Inspection</option>
             </select>
           </div>
 
@@ -375,8 +372,8 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">State Land Registry Jurisdiction</label>
-            <select class="form-control">
+            <label class="form-label" for="landRegistrySelect">State Land Registry Jurisdiction</label>
+            <select id="landRegistrySelect" class="form-control">
               <option>Lagos State Lands Bureau (Alausa)</option>
               <option>FCT Abuja AGIS Land Registry</option>
               <option>Rivers State Ministry of Lands</option>
@@ -400,14 +397,14 @@
             <span class="material-symbols-outlined">close</span>
           </button>
         </div>
-        
+
         <!-- Dashboard Navigation Tabs -->
         <div class="dash-nav-tabs">
           <button class="dash-tab active" onclick="switchDashTab('dashOverview', this)">Overview</button>
           <button class="dash-tab" onclick="switchDashTab('dashListings', this)">My Properties</button>
           <button class="dash-tab" onclick="switchDashTab('dashOffers', this)">Escrow Offers <span class="badge-count">1</span></button>
         </div>
-        
+
         <!-- TAB 1: OVERVIEW -->
         <div id="dashOverview" class="dash-tab-content active">
           <div class="dash-stats-grid">
@@ -428,7 +425,7 @@
               <span class="dash-stat-value dash-stat-emerald">1</span>
             </div>
           </div>
-          
+
           <div class="my-listings-list" style="padding: 16px;">
             <h4 class="dash-activity-heading">Recent Portal Activity</h4>
             <div class="checklist-item"><span class="material-symbols-outlined activity-icon-blue" style="font-size:16px;">visibility</span> 12 new views on "Modern 3-Bedroom" today.</div>
@@ -436,7 +433,7 @@
             <div class="checklist-item"><span class="material-symbols-outlined activity-icon-amber" style="font-size:16px;">pending_actions</span> Title audit pending for newly added "Lekki Duplex".</div>
           </div>
         </div>
-        
+
         <!-- TAB 2: MY LISTINGS -->
         <div id="dashListings" class="dash-tab-content">
           <div class="dash-action-bar">
@@ -445,12 +442,12 @@
               <span class="material-symbols-outlined" style="font-size: 16px;">add</span> Add Property
             </button>
           </div>
-          
+
           <div class="my-listings-list" id="dashboardListingsContainer">
             <!-- Dynamic Vendor Listings injected via JavaScript -->
           </div>
         </div>
-        
+
         <!-- TAB 3: ESCROW OFFERS & MESSAGES -->
         <div id="dashOffers" class="dash-tab-content">
           <h4 class="dash-offers-heading">Active Inquiries & Escrow Contracts</h4>
@@ -502,7 +499,7 @@
               <label class="form-label" for="newPropTitle">Property Title / Name *</label>
               <input type="text" id="newPropTitle" class="form-control" placeholder="e.g. Contemporary 4 Bed Duplex" required>
             </div>
-            
+
             <div class="form-group">
               <label class="form-label" for="newPropCategory">Property Category *</label>
               <select id="newPropCategory" class="form-control" required>
@@ -512,7 +509,7 @@
                 <option value="land">Land / Plot</option>
               </select>
             </div>
-            
+
             <div class="form-group">
               <label class="form-label" for="newPropIntent">Listing Intent *</label>
               <select id="newPropIntent" class="form-control" required>
@@ -531,7 +528,7 @@
               </div>
             </div>
           </div>
-          
+
           <!-- Location & Specs Section -->
           <h4 class="form-section-title">Location & Specifications</h4>
           <div class="form-grid-2col">
@@ -543,7 +540,7 @@
               <label class="form-label" for="newPropLocation">City / Region *</label>
               <input type="text" id="newPropLocation" class="form-control" placeholder="e.g. Lekki Phase 1, Lagos" required>
             </div>
-            
+
             <div class="form-group">
               <label class="form-label" for="newPropBeds">Bedrooms</label>
               <input type="number" id="newPropBeds" class="form-control" placeholder="e.g. 4">
@@ -553,12 +550,12 @@
               <input type="number" id="newPropBaths" class="form-control" placeholder="e.g. 4">
             </div>
           </div>
-          
+
           <div class="form-group">
             <label class="form-label" for="newPropDesc">Detailed Description</label>
             <textarea id="newPropDesc" class="form-textarea" placeholder="Describe the property's key features, amenities, and selling points..."></textarea>
           </div>
-          
+
           <!-- Legal & Media Section -->
           <h4 class="form-section-title">Legal Title & Media (For Verification)</h4>
           <div class="form-group">
@@ -616,7 +613,7 @@
               <input type="text" id="editPropLocation" class="form-control" required>
             </div>
           </div>
-          
+
           <h4 class="form-section-title">Specifications</h4>
           <div class="form-grid-2col">
             <div class="form-group">
@@ -628,7 +625,7 @@
               <input type="number" id="editPropBaths" class="form-control">
             </div>
           </div>
-          
+
           <div class="form-group">
             <label class="form-label" for="editPropDesc">Detailed Description</label>
             <textarea id="editPropDesc" class="form-textarea"></textarea>

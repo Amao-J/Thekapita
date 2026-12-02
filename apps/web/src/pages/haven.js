@@ -4,7 +4,6 @@ import { ENDPOINTS } from '@thekapita/shared/endpoints';
 
 // Global Modal Functions
 function openModal(id) {
-  // The owner portal and the add-property form need an account (listings belong to a user).
   if ((id === 'vendorDashboardModal' || id === 'addPropertyModal') && !requireSignIn()) return;
   document.getElementById(id).classList.add("active");
   if (id === 'vendorDashboardModal') loadMyProperties();
@@ -33,11 +32,9 @@ function switchDashTab(tabId, btnElement) {
   btnElement.classList.add('active');
 }
 
-// Listing text comes from other users, so escape it before it goes into innerHTML.
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function setHtml(element, markup) {
-  // eslint-disable-next-line no-restricted-properties -- every dynamic value in the templates is passed through esc().
   element.innerHTML = markup;
 }
 
@@ -47,9 +44,23 @@ function setHtml(element, markup) {
 const FALLBACK_IMG = "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80";
 const PAGE_SIZE = 100;
 
-// Public grid (live listings) and the signed-in owner's own listings (any status).
 let propertiesDataset = [];
 let myProperties = [];
+
+function extractGalleryImages(p) {
+  const candidates = [];
+  if (Array.isArray(p.images)) {
+    for (const entry of p.images) {
+      if (typeof entry === "string" && entry.trim()) candidates.push(entry.trim());
+      else if (entry && typeof entry.url === "string" && entry.url.trim()) candidates.push(entry.url.trim());
+    }
+  }
+  if (typeof p.image_url === "string" && p.image_url.trim()) {
+    candidates.unshift(p.image_url.trim());
+  }
+  const unique = [...new Set(candidates)];
+  return unique.length ? unique : [FALLBACK_IMG];
+}
 
 function formatPrice(p) {
   const base = `₦${Number(p.price).toLocaleString()}`;
@@ -65,8 +76,8 @@ function formatSpecs(p) {
   return parts.length ? parts.join(" • ") : p.category_label;
 }
 
-// API shape -> the shape the page's renderers already use.
 function toView(p) {
+  const images = extractGalleryImages(p);
   return {
     id: p.id,
     title: p.title,
@@ -82,7 +93,8 @@ function toView(p) {
     titleVerified: p.title_verified,
     agentVerified: p.agent_verified,
     featured: p.featured,
-    img: p.image_url || FALLBACK_IMG,
+    img: images[0],
+    images,
     videoUrl: p.video_url,
     bookmarked: p.bookmarked,
     vendorOwned: p.is_mine,
@@ -140,7 +152,9 @@ let currentEditPropId = null;
 let showingOnlyBookmarks = false;
 let activePillFilter = null;
 
-// 360 Panorama State Variables
+// Hybrid Gallery & Single-Image 360 State
+let galleryImages = [FALLBACK_IMG];
+let galleryIndex = 0;
 let currentPanX = -30;
 let currentZoom = 1;
 let autoRotateInterval = null;
@@ -303,301 +317,392 @@ async function handleAddProperty(e) {
     : `Property '${created.title}' submitted successfully. It is currently under Title Verification and will go live shortly.`);
 }
 
-      // Filter & Render Property Grid
-      function renderProperties(items) {
-        const grid = document.getElementById("propertyGrid");
-        setHtml(grid, "");
-        document.getElementById("propertyCountTag").textContent = `${items.length} Listings Found`;
+// Filter & Render Property Grid
+function renderProperties(items) {
+  const grid = document.getElementById("propertyGrid");
+  setHtml(grid, "");
+  document.getElementById("propertyCountTag").textContent = `${items.length} Listings Found`;
 
-        if (items.length === 0) {
-          setHtml(grid, `
-            <div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; color: #64748b;">
-              <span class="material-symbols-outlined" style="font-size: 48px; margin-bottom: 8px;">home_work</span>
-              <p>No verified properties found matching your search parameters.</p>
-            </div>
-          `);
-          return;
-        }
+  if (items.length === 0) {
+    setHtml(grid, `
+      <div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; color: #64748b;">
+        <span class="material-symbols-outlined" style="font-size: 48px; margin-bottom: 8px;">home_work</span>
+        <p>No verified properties found matching your search parameters.</p>
+      </div>
+    `);
+    return;
+  }
 
-        items.forEach(item => {
-          const card = document.createElement("div");
-          card.className = `property-card ${item.featured ? 'featured' : ''}`;
-          
-          setHtml(card, `
-            ${item.featured ? '<span class="featured-badge">FEATURED</span>' : ''}
-            <button class="btn-card-bookmark ${item.bookmarked ? 'bookmarked' : ''}" onclick="event.stopPropagation(); toggleBookmark(${item.id})">
-              <span class="material-symbols-outlined" style="font-size: 18px;">bookmark</span>
-            </button>
-            <div class="property-img-wrapper" onclick="openDetailModal(${item.id})">
-              ${item.videoUrl
-                ? `<video src="${esc(item.videoUrl)}" class="property-img" controls playsinline preload="metadata" onclick="event.stopPropagation()" aria-label="${esc(item.title)} video"></video>`
-                : `<img src="${esc(item.img)}" class="property-img" alt="${esc(item.title)}">`}
-              <div class="virtual-tour-pill">
-                <span class="material-symbols-outlined" style="font-size: 14px;">360</span>
-                <span>360° Tour</span>
-              </div>
-            </div>
-            <div class="property-info-body">
-              <div class="property-price">${esc(item.price)}</div>
-              <div class="property-title">${esc(item.title)}</div>
-              <div class="property-location">
-                <span class="material-symbols-outlined" style="font-size: 14px;">location_on</span>
-                <span>${esc(item.location)}</span>
-              </div>
-              <div class="property-specs-row">
-                <span class="spec-item">
-                  <span class="material-symbols-outlined" style="font-size: 16px;">bed</span>
-                  ${esc(item.specs)}
-                </span>
-              </div>
-              <div class="badges-row">
-                <span class="badge-title-verified">
-                  <span class="material-symbols-outlined" style="font-size: 12px;">verified</span>
-                  ${esc(item.titleVerified ? item.titleDoc : `${item.titleDoc} (audit pending)`)}
-                </span>
-                ${item.agentVerified ? '<span class="badge-agent-verified"><span class="material-symbols-outlined" style="font-size: 12px;">badge</span>Verified Agent</span>' : ''}
-              </div>
-              <div class="card-footer-actions">
-                <button class="btn-card-primary" onclick="openDetailModal(${item.id})">Inspect & View</button>
-                <button class="btn-card-secondary" onclick="openScheduleModal()">Book Viewing</button>
-              </div>
-            </div>
-          `);
-          grid.appendChild(card);
-        });
+  items.forEach(item => {
+    const card = document.createElement("div");
+    card.className = `property-card ${item.featured ? 'featured' : ''}`;
+    const pillLabel = item.images.length > 1 ? `${item.images.length} Photos` : "View Gallery";
 
-      }
+    setHtml(card, `
+      ${item.featured ? '<span class="featured-badge">FEATURED</span>' : ''}
+      <button class="btn-card-bookmark ${item.bookmarked ? 'bookmarked' : ''}" onclick="event.stopPropagation(); toggleBookmark(${item.id})">
+        <span class="material-symbols-outlined" style="font-size: 18px;">bookmark</span>
+      </button>
+      <div class="property-img-wrapper" onclick="openDetailModal(${item.id})">
+        ${item.videoUrl
+          ? `<video src="${esc(item.videoUrl)}" class="property-img" controls playsinline preload="metadata" onclick="event.stopPropagation()" aria-label="${esc(item.title)} video"></video>`
+          : `<img src="${esc(item.img)}" class="property-img" alt="${esc(item.title)}">`}
+        <div class="virtual-tour-pill">
+          <span class="material-symbols-outlined" style="font-size: 14px;">photo_library</span>
+          <span>${esc(pillLabel)}</span>
+        </div>
+      </div>
+      <div class="property-info-body">
+        <div class="property-price">${esc(item.price)}</div>
+        <div class="property-title">${esc(item.title)}</div>
+        <div class="property-location">
+          <span class="material-symbols-outlined" style="font-size: 14px;">location_on</span>
+          <span>${esc(item.location)}</span>
+        </div>
+        <div class="property-specs-row">
+          <span class="spec-item">
+            <span class="material-symbols-outlined" style="font-size: 16px;">bed</span>
+            ${esc(item.specs)}
+          </span>
+        </div>
+        <div class="badges-row">
+          <span class="badge-title-verified">
+            <span class="material-symbols-outlined" style="font-size: 12px;">verified</span>
+            ${esc(item.titleVerified ? item.titleDoc : `${item.titleDoc} (audit pending)`)}
+          </span>
+          ${item.agentVerified ? '<span class="badge-agent-verified"><span class="material-symbols-outlined" style="font-size: 12px;">badge</span>Verified Agent</span>' : ''}
+        </div>
+        <div class="card-footer-actions">
+          <button class="btn-card-primary" onclick="openDetailModal(${item.id})">Inspect & View</button>
+          <button class="btn-card-secondary" onclick="openScheduleModal()">Book Viewing</button>
+        </div>
+      </div>
+    `);
+    grid.appendChild(card);
+  });
+}
 
-      function filterProperties() {
-        const query = document.getElementById("propertySearchInput").value.toLowerCase();
-        const maxBudget = Number(document.getElementById("budgetSearchInput").value);
+function filterProperties() {
+  const query = document.getElementById("propertySearchInput").value.toLowerCase();
+  const maxBudget = Number(document.getElementById("budgetSearchInput").value);
 
-        let filtered = propertiesDataset.filter(p => {
-          const matchesIntent = (activeIntent === "all") || (p.intent === activeIntent);
-          const matchesSearch = p.title.toLowerCase().includes(query) ||
-                                p.location.toLowerCase().includes(query) ||
-                                p.titleDoc.toLowerCase().includes(query);
-          const matchesBudget = !maxBudget || p.numericPrice <= maxBudget;
-          const matchesBookmark = !showingOnlyBookmarks || p.bookmarked;
+  const filtered = propertiesDataset.filter(p => {
+    const matchesIntent = (activeIntent === "all") || (p.intent === activeIntent);
+    const matchesSearch = p.title.toLowerCase().includes(query) ||
+                          p.location.toLowerCase().includes(query) ||
+                          p.titleDoc.toLowerCase().includes(query);
+    const matchesBudget = !maxBudget || p.numericPrice <= maxBudget;
+    const matchesBookmark = !showingOnlyBookmarks || p.bookmarked;
 
-          let matchesPill = true;
-          if (activePillFilter) {
-            matchesPill = p.titleDoc.toLowerCase().includes(activePillFilter.toLowerCase()) ||
-                          p.title.toLowerCase().includes(activePillFilter.toLowerCase()) ||
-                          p.intent.toLowerCase().includes(activePillFilter.toLowerCase());
-          }
+    let matchesPill = true;
+    if (activePillFilter) {
+      matchesPill = p.titleDoc.toLowerCase().includes(activePillFilter.toLowerCase()) ||
+                    p.title.toLowerCase().includes(activePillFilter.toLowerCase()) ||
+                    p.intent.toLowerCase().includes(activePillFilter.toLowerCase());
+    }
 
-          return matchesIntent && matchesSearch && matchesBudget && matchesBookmark && matchesPill;
-        });
+    return matchesIntent && matchesSearch && matchesBudget && matchesBookmark && matchesPill;
+  });
 
-        renderProperties(filtered);
-      }
+  renderProperties(filtered);
+}
 
-      function setIntent(intent, btn) {
-        activeIntent = intent;
-        document.querySelectorAll(".intent-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        filterProperties();
-      }
+function setIntent(intent, btn) {
+  activeIntent = intent;
+  document.querySelectorAll(".intent-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  filterProperties();
+}
 
-      function togglePillFilter(btn, keyword) {
-        if (activePillFilter === keyword) {
-          activePillFilter = null;
-          btn.classList.remove("active");
-        } else {
-          document.querySelectorAll(".pill-btn").forEach(b => b.classList.remove("active"));
-          activePillFilter = keyword;
-          btn.classList.add("active");
-        }
-        filterProperties();
-      }
+function togglePillFilter(btn, keyword) {
+  if (activePillFilter === keyword) {
+    activePillFilter = null;
+    btn.classList.remove("active");
+  } else {
+    document.querySelectorAll(".pill-btn").forEach(b => b.classList.remove("active"));
+    activePillFilter = keyword;
+    btn.classList.add("active");
+  }
+  filterProperties();
+}
 
-      async function toggleBookmark(id) {
-        const item = propertiesDataset.find(p => p.id === id);
-        if (!item || !requireSignIn()) return;
-        const next = !item.bookmarked;
-        item.bookmarked = next; // optimistic; rolled back below if the server refuses
-        updateBookmarkCount();
-        filterProperties();
-        try {
-          await authorizedRequest(ENDPOINTS.haven.bookmark(id), { method: next ? "POST" : "DELETE" });
-        } catch (err) {
-          item.bookmarked = !next;
-          updateBookmarkCount();
-          filterProperties();
-          alert(errorMessage(err, "Could not update your saved properties."));
-        }
-      }
+async function toggleBookmark(id) {
+  const item = propertiesDataset.find(p => p.id === id);
+  if (!item || !requireSignIn()) return;
+  const next = !item.bookmarked;
+  item.bookmarked = next;
+  updateBookmarkCount();
+  filterProperties();
+  try {
+    await authorizedRequest(ENDPOINTS.haven.bookmark(id), { method: next ? "POST" : "DELETE" });
+  } catch (err) {
+    item.bookmarked = !next;
+    updateBookmarkCount();
+    filterProperties();
+    alert(errorMessage(err, "Could not update your saved properties."));
+  }
+}
 
-      function updateBookmarkCount() {
-        const count = propertiesDataset.filter(p => p.bookmarked).length;
-        document.getElementById("bookmarkCount").textContent = count;
-      }
+function updateBookmarkCount() {
+  const count = propertiesDataset.filter(p => p.bookmarked).length;
+  document.getElementById("bookmarkCount").textContent = count;
+}
 
-      function showAllProperties() {
-        showingOnlyBookmarks = false;
-        document.getElementById("navAllBtn").classList.add("active");
-        document.getElementById("navBookmarksBtn").classList.remove("active");
-        filterProperties();
-      }
+function showAllProperties() {
+  showingOnlyBookmarks = false;
+  document.getElementById("navAllBtn").classList.add("active");
+  document.getElementById("navBookmarksBtn").classList.remove("active");
+  filterProperties();
+}
 
-      function showBookmarkedProperties() {
-        showingOnlyBookmarks = true;
-        document.getElementById("navBookmarksBtn").classList.add("active");
-        document.getElementById("navAllBtn").classList.remove("active");
-        filterProperties();
-      }
+function showBookmarkedProperties() {
+  showingOnlyBookmarks = true;
+  document.getElementById("navBookmarksBtn").classList.add("active");
+  document.getElementById("navAllBtn").classList.remove("active");
+  filterProperties();
+}
 
-      // AI Search Console
-      function executeAISearch() {
-        const query = document.getElementById("propertySearchInput").value.toLowerCase();
-        const banner = document.getElementById("aiParsedBanner");
-        const text = document.getElementById("aiParsedText");
+// AI Search Console
+function executeAISearch() {
+  const query = document.getElementById("propertySearchInput").value.toLowerCase();
+  const banner = document.getElementById("aiParsedBanner");
+  const text = document.getElementById("aiParsedText");
 
-        if (!query.trim()) {
-          banner.classList.remove("active");
-          filterProperties();
-          return;
-        }
+  if (!query.trim()) {
+    banner.classList.remove("active");
+    filterProperties();
+    return;
+  }
 
-        banner.classList.add("active");
-        text.textContent = `AI Intent Parsed: Matching property listings by budget, commute & legal verification for "${query}"`;
-        filterProperties();
-      }
+  banner.classList.add("active");
+  text.textContent = `AI Intent Parsed: Matching property listings by budget, commute & legal verification for "${query}"`;
+  filterProperties();
+}
 
-      function handleSearchKeyup(e) {
-        if (e.key === "Enter") executeAISearch();
-        else filterProperties();
-      }
+function handleSearchKeyup(e) {
+  if (e.key === "Enter") executeAISearch();
+  else filterProperties();
+}
 
-      // Detail Modal & 360 Walkthrough Controls
-      function openDetailModal(id) {
-        const item = propertiesDataset.find(p => p.id === id);
-        if (!item) return;
+// Hybrid Viewer: Multi-Image Slider when >1 image, 360 Pan when 1 image
+function hasMultipleImages() {
+  return galleryImages.length > 1;
+}
 
-        document.getElementById("modalPropTitle").textContent = item.title;
-        document.getElementById("modalPropLocation").textContent = item.location;
-        document.getElementById("modalPropPrice").textContent = item.price;
-        document.getElementById("modalPropImg").src = item.img;
-        const video = document.getElementById("modalPropVideo");
-        video.pause();
-        if (item.videoUrl) {
-          video.src = item.videoUrl;
-          video.hidden = false;
-        } else {
-          video.removeAttribute("src");
-          video.hidden = true;
-        }
-        document.getElementById("modalPropDescription").textContent = item.desc;
-        document.getElementById("modalPropTitleBadge").textContent = item.titleDoc;
+function syncViewerMode() {
+  const container = document.getElementById("virtual360Container");
+  const imgEl = document.getElementById("modalPropImg");
+  const statusEl = document.getElementById("panStatusText");
+  const modeIconEl = document.getElementById("viewerModeIcon");
+  const autoBtn = document.getElementById("autoRotateBtn");
+  const prevBtn = document.getElementById("viewerPrevBtn");
+  const nextBtn = document.getElementById("viewerNextBtn");
+  const stripEl = document.getElementById("galleryThumbStrip");
 
-        currentPanX = -30;
-        currentZoom = 1;
-        apply360Transform();
+  const multi = hasMultipleImages();
+  stopAutoRotate();
 
-        openModal("detailModal");
-      }
+  if (container) {
+    container.classList.toggle("multi-image-mode", multi);
+  }
 
-      function pan360(offset) {
-        currentPanX += offset;
-        if (currentPanX > 0) currentPanX = 0;
-        if (currentPanX < -60) currentPanX = -60;
-        apply360Transform();
-      }
+  if (multi) {
+    galleryIndex = Math.max(0, Math.min(galleryIndex, galleryImages.length - 1));
+    imgEl.src = galleryImages[galleryIndex];
+    imgEl.style.left = "0%";
+    imgEl.style.transform = `scale(${currentZoom})`;
 
-      function zoom360(factor) {
-        currentZoom += factor;
-        if (currentZoom < 0.8) currentZoom = 0.8;
-        if (currentZoom > 1.6) currentZoom = 1.6;
-        apply360Transform();
-      }
+    if (modeIconEl) modeIconEl.textContent = "photo_library";
+    if (statusEl) statusEl.textContent = `Photo ${galleryIndex + 1} of ${galleryImages.length}`;
+    if (autoBtn) autoBtn.disabled = true;
+    if (prevBtn) prevBtn.disabled = galleryIndex === 0;
+    if (nextBtn) nextBtn.disabled = galleryIndex === galleryImages.length - 1;
 
-      function apply360Transform() {
-        const img = document.getElementById("modalPropImg");
-        if (img) {
-          img.style.left = `${currentPanX}%`;
-          img.style.transform = `scale(${currentZoom})`;
-        }
-      }
+    if (stripEl) {
+      setHtml(stripEl, galleryImages.map((src, idx) => `
+        <button type="button" class="gallery-thumb-btn ${idx === galleryIndex ? 'active' : ''}" onclick="selectPropertyImage(${idx})" aria-label="View image ${idx + 1}">
+          <img src="${esc(src)}" alt="Thumbnail ${idx + 1}">
+        </button>
+      `).join(""));
+    }
+  } else {
+    imgEl.src = galleryImages[0] || FALLBACK_IMG;
+    if (modeIconEl) modeIconEl.textContent = "360";
+    if (statusEl) statusEl.textContent = "Pan View (Arrows, Zoom, or Auto-Rotate)";
+    if (autoBtn) autoBtn.disabled = false;
+    if (prevBtn) prevBtn.disabled = false;
+    if (nextBtn) nextBtn.disabled = false;
+    if (stripEl) setHtml(stripEl, "");
+    apply360Transform();
+  }
+}
 
-      function toggleAutoRotate() {
-        if (autoRotateInterval) {
-          stopAutoRotate();
-        } else {
-          document.getElementById("autoRotateIcon").style.color = "var(--emerald)";
-          autoRotateInterval = setInterval(() => {
-            currentPanX -= 1;
-            if (currentPanX < -60) currentPanX = 0;
-            apply360Transform();
-          }, 80);
-        }
-      }
+function handleViewerPrev() {
+  if (hasMultipleImages()) {
+    if (galleryIndex > 0) {
+      galleryIndex -= 1;
+      syncViewerMode();
+    }
+  } else {
+    pan360(25);
+  }
+}
 
-      function stopAutoRotate() {
-        if (autoRotateInterval) {
-          clearInterval(autoRotateInterval);
-          autoRotateInterval = null;
-          const icon = document.getElementById("autoRotateIcon");
-          if (icon) icon.style.color = "var(--white)";
-        }
-      }
+function handleViewerNext() {
+  if (hasMultipleImages()) {
+    if (galleryIndex < galleryImages.length - 1) {
+      galleryIndex += 1;
+      syncViewerMode();
+    }
+  } else {
+    pan360(-25);
+  }
+}
 
-      function openScheduleModal() {
-        closeModal("detailModal");
-        openModal("scheduleModal");
-      }
+function selectPropertyImage(idx) {
+  if (!hasMultipleImages()) return;
+  if (idx >= 0 && idx < galleryImages.length) {
+    galleryIndex = idx;
+    syncViewerMode();
+  }
+}
 
-      function handleScheduleSubmit(e) {
-        e.preventDefault();
-        const date = document.getElementById("inspectionDate").value;
-        alert(`Inspection appointment confirmed for ${date}! Assigned agent has been notified.`);
-        closeModal("scheduleModal");
-      }
+function openDetailModal(id) {
+  const item = propertiesDataset.find(p => p.id === id);
+  if (!item) return;
 
-      function handleValuationCalculate(e) {
-        e.preventDefault();
-        document.getElementById("valuationResultBox").style.display = "block";
-      }
+  document.getElementById("modalPropTitle").textContent = item.title;
+  document.getElementById("modalPropLocation").textContent = item.location;
+  document.getElementById("modalPropPrice").textContent = item.price;
 
-      function handleLegalCheckSubmit(e) {
-        e.preventDefault();
-        const fileNo = document.getElementById("titleFileNo").value;
-        alert(`Legal search dispatched for Title File '${fileNo}'. Search results will be emailed in 24 hours.`);
-        closeModal("legalCheckModal");
-      }
+  const video = document.getElementById("modalPropVideo");
+  video.pause();
+  if (item.videoUrl) {
+    video.src = item.videoUrl;
+    video.hidden = false;
+  } else {
+    video.removeAttribute("src");
+    video.hidden = true;
+  }
 
-      function triggerEscrowFlow() {
-        alert("Redirecting to Escrow-backed secure payment contract generator...");
-      }
+  galleryImages = item.images && item.images.length ? item.images : [item.img || FALLBACK_IMG];
+  galleryIndex = 0;
+  currentPanX = -30;
+  currentZoom = 1;
 
-      // Notification Helpers
-      function toggleNotifDropdown() {
-        document.getElementById("notifDropdown").classList.toggle("active");
-      }
+  syncViewerMode();
+  document.getElementById("modalPropDescription").textContent = item.desc;
+  document.getElementById("modalPropTitleBadge").textContent = item.titleDoc;
 
-      function markNotificationRead(id) {
-        document.getElementById(id).classList.add("read");
-        updateNotifBadge();
-      }
+  openModal("detailModal");
+}
 
-      function markAllNotificationsRead() {
-        document.querySelectorAll(".notif-item").forEach(el => el.classList.add("read"));
-        updateNotifBadge();
-      }
+function pan360(offset) {
+  currentPanX += offset;
+  if (currentPanX > 0) currentPanX = 0;
+  if (currentPanX < -60) currentPanX = -60;
+  apply360Transform();
+}
 
-      function updateNotifBadge() {
-        const unread = document.querySelectorAll(".notif-item:not(.read)").length;
-        const badge = document.getElementById("notifBadge");
-        badge.textContent = unread;
-        if (unread === 0) badge.style.display = "none";
-      }
+function zoom360(factor) {
+  currentZoom += factor;
+  if (currentZoom < 0.8) currentZoom = 0.8;
+  if (currentZoom > 1.6) currentZoom = 1.6;
+  if (hasMultipleImages()) {
+    syncViewerMode();
+  } else {
+    apply360Transform();
+  }
+}
 
-// The page's inline onclick/onsubmit handlers look these up on window (this file is now an ES module).
+function apply360Transform() {
+  const img = document.getElementById("modalPropImg");
+  if (img && !hasMultipleImages()) {
+    img.style.left = `${currentPanX}%`;
+    img.style.transform = `scale(${currentZoom})`;
+  }
+}
+
+function toggleAutoRotate() {
+  if (hasMultipleImages()) return;
+  if (autoRotateInterval) {
+    stopAutoRotate();
+  } else {
+    const icon = document.getElementById("autoRotateIcon");
+    if (icon) icon.style.color = "var(--emerald)";
+    autoRotateInterval = setInterval(() => {
+      currentPanX -= 1;
+      if (currentPanX < -60) currentPanX = 0;
+      apply360Transform();
+    }, 80);
+  }
+}
+
+function stopAutoRotate() {
+  if (autoRotateInterval) {
+    clearInterval(autoRotateInterval);
+    autoRotateInterval = null;
+    const icon = document.getElementById("autoRotateIcon");
+    if (icon) icon.style.color = "#ffffff";
+  }
+}
+
+function openScheduleModal() {
+  closeModal("detailModal");
+  openModal("scheduleModal");
+}
+
+function handleScheduleSubmit(e) {
+  e.preventDefault();
+  const date = document.getElementById("inspectionDate").value;
+  alert(`Inspection appointment confirmed for ${date}! Assigned agent has been notified.`);
+  closeModal("scheduleModal");
+}
+
+function handleValuationCalculate(e) {
+  e.preventDefault();
+  document.getElementById("valuationResultBox").style.display = "block";
+}
+
+function handleLegalCheckSubmit(e) {
+  e.preventDefault();
+  const fileNo = document.getElementById("titleFileNo").value;
+  alert(`Legal search dispatched for Title File '${fileNo}'. Search results will be emailed in 24 hours.`);
+  closeModal("legalCheckModal");
+}
+
+function triggerEscrowFlow() {
+  alert("Redirecting to Escrow-backed secure payment contract generator...");
+}
+
+// Notification Helpers
+function toggleNotifDropdown() {
+  document.getElementById("notifDropdown").classList.toggle("active");
+}
+
+function markNotificationRead(id) {
+  document.getElementById(id).classList.add("read");
+  updateNotifBadge();
+}
+
+function markAllNotificationsRead() {
+  document.querySelectorAll(".notif-item").forEach(el => el.classList.add("read"));
+  updateNotifBadge();
+}
+
+function updateNotifBadge() {
+  const unread = document.querySelectorAll(".notif-item:not(.read)").length;
+  const badge = document.getElementById("notifBadge");
+  badge.textContent = unread;
+  if (unread === 0) badge.style.display = "none";
+}
+
 Object.assign(window, {
   closeModal, executeAISearch, handleAddProperty, handleArchiveProperty, handleEditProperty,
   handleLegalCheckSubmit, handleScheduleSubmit, handleSearchKeyup, handleValuationCalculate,
-  loadProperties, markAllNotificationsRead, markNotificationRead, openDetailModal, openEditPropertyModal,
-  openModal, openScheduleModal, pan360, setIntent, showAllProperties, showBookmarkedProperties,
+  handleViewerNext, handleViewerPrev, loadProperties, markAllNotificationsRead,
+  markNotificationRead, openDetailModal, openEditPropertyModal, openModal, openScheduleModal,
+  pan360, selectPropertyImage, setIntent, showAllProperties, showBookmarkedProperties,
   switchDashTab, toggleAutoRotate, toggleBookmark, toggleNotifDropdown, togglePillFilter,
   triggerEscrowFlow, zoom360,
 });
