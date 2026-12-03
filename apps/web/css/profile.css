@@ -1265,3 +1265,21 @@
         border-radius: 6px;
         margin-left: 6px;
       }
+
+      /* BACK ARROW DESIGN */
+      .back-to-home {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--surface-gray);
+        color: var(--black);
+        text-decoration: none;
+        transition: background 0.2s ease;
+      }
+      
+      .back-to-home:hover {
+        background: #e2e8f0;
+      }
