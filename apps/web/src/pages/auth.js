@@ -5,7 +5,7 @@ import { ApiError } from '../api/client.js';
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 // Where to go after signing in: ?next=driver.html returns people to the page that sent them here.
-// Only a bare file name like "driver.html" is accepted, so this can't be turned into an open redirect.
+// Only a local HTML file with a restricted optional query is accepted, preventing open redirects.
 function afterAuthUrl() {
   const next = new URLSearchParams(window.location.search).get('next') || '';
   return /^[a-z0-9-]+\.html(\?[\w=&.-]*)?$/i.test(next) ? next : 'index.html';

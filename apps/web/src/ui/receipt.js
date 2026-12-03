@@ -44,6 +44,8 @@ export function showTransferReceipt(receipt) {
     ['Date', when(receipt.created_at)],
     ['Reference', receipt.reference],
     ['Status', 'Successful'],
+    Number(receipt.fee) > 0 ? ['Transfer fee', money(receipt.fee)] : null,
+    receipt.total !== undefined ? ['Total debited', money(receipt.total)] : null,
     receipt.balance !== undefined ? ['Wallet balance', money(receipt.balance)] : null,
   ].filter(Boolean);
 

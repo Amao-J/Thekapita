@@ -41,9 +41,12 @@ function injectStyle() {
   document.head.append(style);
 }
 
-function markRead(id) {
-  authorizedRequest(ENDPOINTS.notifications.read, { method: 'POST', body: { ids: [id] } })
-    .catch((error) => console.warn('Could not mark split notification as read.', error));
+async function markRead(id) {
+  try {
+    await authorizedRequest(ENDPOINTS.notifications.read, { method: 'POST', body: { ids: [id] } });
+  } catch (error) {
+    console.warn('Could not mark split notification as read.', error);
+  }
 }
 
 function show(item) {
@@ -52,7 +55,11 @@ function show(item) {
   document.getElementById(ID)?.remove();
   const dismiss = () => card.remove();
   const pay = h('a', { href: safeHref(item.data?.path) }, item.data?.cta || 'Pay your share');
-  pay.addEventListener('click', () => markRead(item.id));
+  pay.addEventListener('click', async (event) => {
+    event.preventDefault();
+    await markRead(item.id);
+    window.location.href = pay.href;
+  });
   const card = h('div', { id: ID, role: 'alert' },
     h('strong', {}, item.title), h('p', {}, item.body),
     h('div', { class: 'sa-actions' }, pay, h('button', { type: 'button', onclick: dismiss }, 'Later')));
