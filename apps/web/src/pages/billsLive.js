@@ -138,9 +138,13 @@ function h(tag, attrs = {}, ...children) {
 
 const field = (labelText, input, id) => h('div', { class: 'form-group' }, h('label', { for: id }, labelText), input);
 
-function billKindForCategory(category) {
+export function billKindForCategory(category) {
   const code = String(category || '').trim().toUpperCase();
   return PAYMENT_KINDS[code] || (/internet|^INT/i.test(code) ? { kind: 'internet', service: '' } : null);
+}
+
+export function fetchSavedBillBeneficiaries() {
+  return authorizedRequest(ENDPOINTS.bills.beneficiaries);
 }
 
 function renderFrequentBillBeneficiaries(rows, onOpenBill) {
@@ -167,7 +171,7 @@ export async function renderSavedBillBeneficiaries(onOpenBill) {
   const rail = document.getElementById('savedBillRail');
   if (!rail) return;
   try {
-    const beneficiaries = await authorizedRequest(ENDPOINTS.bills.beneficiaries);
+    const beneficiaries = await fetchSavedBillBeneficiaries();
     rail.replaceChildren(...(beneficiaries.length
       ? beneficiaries.map((beneficiary) => {
         const destination = billKindForCategory(beneficiary.category);

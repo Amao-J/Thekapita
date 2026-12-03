@@ -4,9 +4,11 @@
 
 import { refreshBalance } from '../state/ledger.js';
 import { isAuthenticated } from '../state/session.js';
+import { ApiError } from '../api/client.js';
 import { showBillReceipt } from '../ui/receipt.js';
 import {
-  LIVE_KINDS, openLiveBillModal, renderBillHistory, renderSavedBillBeneficiaries, watchPayment,
+  billKindForCategory, fetchSavedBillBeneficiaries, LIVE_KINDS, openLiveBillModal,
+  renderBillHistory, renderSavedBillBeneficiaries, watchPayment,
 } from './billsLive.js';
 import { openSplitHub } from './splitBills.js';
 
@@ -28,7 +30,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // Arrive from the wallet's Quick Utilities with ?pay=airtime|utilities|cable|internet.
   const params = new URLSearchParams(window.location.search);
   const pay = params.get('pay');
-  if (pay && LIVE_KINDS.has(pay)) openBillModal(pay);
+  const billBeneficiaryId = params.get('billBeneficiary');
+  if (billBeneficiaryId) {
+    void openSavedBillAccount(billBeneficiaryId);
+  } else if (pay && LIVE_KINDS.has(pay)) {
+    openBillModal(pay);
+  }
   const splitRef = params.get('split');
   if (splitRef && /^[\w-]{3,40}$/.test(splitRef)) {
     if (!isAuthenticated()) {
@@ -39,6 +46,32 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 });
+
+async function openSavedBillAccount(beneficiaryId) {
+  if (!/^\d+$/.test(beneficiaryId)) {
+    showErrorNotice('This saved bill account link is invalid.');
+    return;
+  }
+  try {
+    const beneficiaries = await fetchSavedBillBeneficiaries();
+    const beneficiary = beneficiaries.find((item) => String(item.id) === beneficiaryId);
+    if (!beneficiary) {
+      showErrorNotice('Saved bill account not found. It may have been removed.');
+      return;
+    }
+    const destination = billKindForCategory(beneficiary.category);
+    if (!destination) {
+      showErrorNotice('This saved account’s bill category is not available.');
+      return;
+    }
+    openBillModal(
+      destination.kind, beneficiary.customer_id, beneficiary.biller_name, destination.service,
+      beneficiary.item_name, beneficiary.item_code, beneficiary.biller_code,
+    );
+  } catch (err) {
+    showErrorNotice(err instanceof ApiError ? err.message : 'Could not load this saved bill account.');
+  }
+}
 
 /* 1. Network & Offline Listeners */
 function initNetworkListeners() {

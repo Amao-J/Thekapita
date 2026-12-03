@@ -12,6 +12,7 @@ import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { showToast } from './app.js';
 import { renderWithdrawFlow } from './withdraw.js';
 import { startTopup, validateTopupAmount, topupLimitsHint, TOPUP_MIN, TOPUP_MAX } from '../ui/topup.js';
+import { billKindForCategory, fetchSavedBillBeneficiaries } from './billsLive.js';
 
 // Gate the page: if no token, redirect to auth
 if (!isAuthenticated()) {
@@ -751,6 +752,59 @@ async function hydrateBeneficiaries() {
   renderRecipients();
 }
 
+async function hydrateBillBeneficiaries() {
+  const container = document.getElementById('walletBillBeneficiaries');
+  if (!container) return;
+  try {
+    const beneficiaries = await fetchSavedBillBeneficiaries();
+    renderWalletBillBeneficiaries(container, beneficiaries);
+  } catch (err) {
+    container.replaceChildren(document.createTextNode(
+      err instanceof ApiError ? err.message : 'Could not load saved bill accounts.',
+    ));
+  }
+}
+
+function renderWalletBillBeneficiaries(container, beneficiaries) {
+  if (!beneficiaries.length) {
+    const empty = document.createElement('p');
+    empty.className = 'wallet-bill-beneficiaries-empty';
+    empty.textContent = 'No saved bill accounts yet. Save an account while paying a bill.';
+    container.replaceChildren(empty);
+    return;
+  }
+
+  const cards = beneficiaries.map((beneficiary) => {
+    const card = document.createElement('article');
+    card.className = 'wallet-bill-beneficiary-card';
+    const details = document.createElement('div');
+    const name = document.createElement('h4');
+    name.textContent = beneficiary.name;
+    const provider = document.createElement('p');
+    provider.textContent = [beneficiary.biller_name, beneficiary.item_name].filter(Boolean).join(' · ');
+    const account = document.createElement('span');
+    account.textContent = `Account: ${beneficiary.customer_id}`;
+    details.append(name, provider, account);
+
+    const payButton = document.createElement('button');
+    payButton.type = 'button';
+    payButton.className = 'btn-primary wallet-bill-pay-button';
+    payButton.textContent = 'Pay';
+    payButton.addEventListener('click', () => openSavedBillPay(beneficiary));
+    card.append(details, payButton);
+    return card;
+  });
+  container.replaceChildren(...cards);
+}
+
+function openSavedBillPay(beneficiary) {
+  if (!billKindForCategory(beneficiary.category)) {
+    showToast('This saved bill category is not available right now.', 'error');
+    return;
+  }
+  window.location.assign(`bills.html?billBeneficiary=${encodeURIComponent(beneficiary.id)}`);
+}
+
 function copyMyKapitaId() {
   const id = getCurrentUser()?.kapita_id;
   if (!id) return;
@@ -947,6 +1001,7 @@ document.addEventListener('DOMContentLoaded', () => {
   hydrateWalletAnalytics();
   hydrateBalance();
   hydrateTransactions();
+  hydrateBillBeneficiaries();
   initRecipientsEngine();
   updateCardholderName();
 });

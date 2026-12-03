@@ -604,6 +604,79 @@
   width: 100%;
 }
 
+.wallet-saved-bills {
+  margin-top: 28px;
+  border-top: 1px solid var(--border-color, #e2e8f0);
+  padding-top: 20px;
+}
+
+.wallet-saved-bills-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.wallet-saved-bills-heading h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.wallet-saved-bills-heading p,
+.wallet-bill-beneficiaries-empty {
+  margin: 5px 0 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.wallet-saved-bills-heading a {
+  color: #047857;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wallet-bill-beneficiary-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.wallet-bill-beneficiary-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.wallet-bill-beneficiary-card h4 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.wallet-bill-beneficiary-card p {
+  margin: 4px 0;
+  color: #475569;
+  font-size: 12px;
+}
+
+.wallet-bill-beneficiary-card span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.wallet-bill-pay-button {
+  flex: 0 0 auto;
+  min-width: 64px;
+  padding: 8px 14px;
+}
+
 .bill-tile-item {
   display: flex;
   align-items: center;
