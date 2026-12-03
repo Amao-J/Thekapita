@@ -322,7 +322,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   loadNotifications();
   document.querySelector('.mark-read')?.addEventListener('click', markNotificationsRead);
-  document.querySelector('.notif-list')?.addEventListener('click', (event) => {
+  document.querySelector('.notif-list')?.addEventListener('click', async (event) => {
     const item = event.target.closest('.notif-item[data-notification-id]');
     if (!item) return;
     const ids = getReadNotificationIds(NOTIFICATION_READ_KEY);
@@ -330,10 +330,17 @@ document.addEventListener('DOMContentLoaded', () => {
     saveReadNotificationIds(NOTIFICATION_READ_KEY, ids);
     item.classList.remove('unread');
     if (item.dataset.serverId) {
-      authorizedRequest(ENDPOINTS.notifications.read, {
-        method: 'POST',
-        body: { ids: [Number(item.dataset.serverId)] },
-      }).catch((error) => console.warn('Could not mark notification as read on the server.', error));
+      event.preventDefault();
+      try {
+        await authorizedRequest(ENDPOINTS.notifications.read, {
+          method: 'POST',
+          body: { ids: [Number(item.dataset.serverId)] },
+        });
+      } catch (error) {
+        console.warn('Could not mark notification as read on the server.', error);
+      }
+      window.location.href = item.href;
+      return;
     }
     const notifications = Array.from(document.querySelectorAll('.notif-list .notif-item[data-notification-id]'), (node) => ({
       id: node.dataset.notificationId,

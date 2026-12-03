@@ -81,11 +81,9 @@ export async function verifyFunding(txRef, transactionId) {
 }
 
 export async function sendMoney(recipientKapitaId, amount) {
-  const result = await authorizedRequest(ENDPOINTS.wallet.send, {
+  return authorizedRequest(ENDPOINTS.wallet.send, {
     method: 'POST',
     body: { recipient_kapita_id: recipientKapitaId, amount },
     headers: { 'Idempotency-Key': newIdempotencyKey() },
   });
-  await refreshBalance();
-  return result;
 }

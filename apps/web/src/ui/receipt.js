@@ -1,4 +1,4 @@
-/** Transfer receipt shown to the sender right after a successful transfer. Self-styled; safe on any page. */
+/** Payment receipt shown after a successful transfer or bill payment. Self-styled; safe on any page. */
 import { h, money } from './dom.js';
 
 const ID = 'kapitaReceipt';
@@ -33,21 +33,12 @@ function when(iso) {
     : new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** @param {{amount:string, recipient_name:string, reference:string, created_at:string, balance?:string}} receipt /wallet/send response */
-export function showTransferReceipt(receipt) {
+function showReceipt(title, amount, rows) {
   if (typeof document === 'undefined') return;
   document.getElementById(ID)?.remove();
   injectStyle();
 
-  const rows = [
-    ['To', receipt.recipient_name || 'Recipient'],
-    ['Date', when(receipt.created_at)],
-    ['Reference', receipt.reference],
-    ['Status', 'Successful'],
-    receipt.balance !== undefined ? ['Wallet balance', money(receipt.balance)] : null,
-  ].filter(Boolean);
-
-  const text = [`theKapita transfer receipt`, `Amount: ${money(receipt.amount)}`, ...rows.map(([key, value]) => `${key}: ${value}`)].join('\n');
+  const text = [`theKapita ${title.toLowerCase()} receipt`, `Amount: ${money(amount)}`, ...rows.map(([key, value]) => `${key}: ${value}`)].join('\n');
   const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (event) => { if (event.key === 'Escape') close(); };
   const share = h('button', { type: 'button', class: 'rc-share' }, navigator.share ? 'Share' : 'Copy');
@@ -61,12 +52,49 @@ export function showTransferReceipt(receipt) {
   const overlay = h('div', { id: ID, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': `${ID}Title` },
     h('div', { class: 'rc-card' },
       h('div', { class: 'rc-tick', 'aria-hidden': 'true' }, '✓'),
-      h('h2', { id: `${ID}Title` }, 'Transfer successful'),
-      h('div', { class: 'rc-amount' }, money(receipt.amount)),
+      h('h2', { id: `${ID}Title` }, title),
+      h('div', { class: 'rc-amount' }, money(amount)),
       h('dl', {}, rows.map(([key, value]) => h('div', { class: 'rc-row' }, h('dt', {}, key), h('dd', {}, value)))),
       h('div', { class: 'rc-actions' }, share, h('button', { type: 'button', class: 'rc-done', onclick: close }, 'Done'))));
   overlay.addEventListener('click', (event) => { if (event.target === overlay) close(); });
   document.addEventListener('keydown', onKey);
   document.body.append(overlay);
   overlay.querySelector('.rc-done').focus();
+}
+
+/** @param {{amount:string, recipient_name:string, reference:string, created_at:string, balance?:string}} receipt /wallet/send response */
+export function showTransferReceipt(receipt) {
+  const rows = [
+    ['To', receipt.recipient_name || 'Recipient'],
+    ['Date', when(receipt.created_at)],
+    ['Reference', receipt.reference],
+    ['Status', 'Successful'],
+    Number(receipt.fee) > 0 ? ['Transfer fee', money(receipt.fee)] : null,
+    receipt.total !== undefined ? ['Total debited', money(receipt.total)] : null,
+    receipt.balance !== undefined ? ['Wallet balance', money(receipt.balance)] : null,
+  ].filter(Boolean);
+  showReceipt('Transfer successful', receipt.amount, rows);
+}
+
+/** @param {object} payment /bills/pay or /bills/<reference> response */
+export function showBillReceipt(payment) {
+  const status = payment.status === 'successful'
+    ? 'Successful'
+    : payment.status === 'failed' ? 'Failed and refunded' : payment.status_label || 'Processing';
+  const title = payment.status === 'successful'
+    ? 'Bill payment successful'
+    : payment.status === 'failed' ? 'Bill payment failed' : 'Bill payment processing';
+  const rows = [
+    ['Biller', payment.biller_name || 'Bill payment'],
+    payment.item_name ? ['Plan / item', payment.item_name] : null,
+    ['Customer', payment.customer_name ? `${payment.customer_name} (${payment.customer_id})` : payment.customer_id],
+    ['Date', when(payment.created_at)],
+    ['Reference', payment.reference],
+    ['Status', status],
+    Number(payment.fee) > 0 ? ['Fee', money(payment.fee)] : null,
+    payment.total !== undefined ? ['Total', money(payment.total)] : null,
+    payment.token ? ['Token', payment.token] : null,
+    payment.message ? ['Message', payment.message] : null,
+  ].filter(Boolean);
+  showReceipt(title, payment.amount, rows);
 }
