@@ -5,6 +5,7 @@ import { refreshBalance, getBalance, getBalanceDisplay, verifyFunding, sendMoney
 import { isAuthenticated, getCurrentUser, hydrateProfile, authorizedRequest } from '../state/session.js';
 import { formatCurrency } from '@thekapita/shared/currency';
 import { renderKapitaQr } from '../ui/kapitaQr.js';
+import { showTransferReceipt } from '../ui/receipt.js';
 import { BrowserQRCodeReader } from '@zxing/browser';
 import { ApiError } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
@@ -579,16 +580,8 @@ async function executeSend(event) {
 
   try {
     const result = await sendMoney(recipient, amount);
-
-    const fee = Number(result.fee || 0);
-    const total = Number(result.total || amount);
-    if (window.showToast) {
-      const feeMessage = fee > 0 ? ` A ₦${fee.toLocaleString()} fee was added (₦${total.toLocaleString()} total).` : '';
-      window.showToast(`Transfer of ₦${amount.toLocaleString()}.00 complete.${feeMessage}`, 'success');
-    }
-    else alert('Transfer request submitted to ledger! Status: PENDING SETTLEMENT.');
-
     closeWalletModal();
+    showTransferReceipt(result);
     await hydrateBalance();
     await hydrateTransactions();
   } catch (err) {

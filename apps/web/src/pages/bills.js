@@ -3,12 +3,14 @@
    ========================================== */
 
 import { refreshBalance } from '../state/ledger.js';
+import { isAuthenticated } from '../state/session.js';
 import { LIVE_KINDS, openLiveBillModal, renderBillHistory, watchPayment } from './billsLive.js';
 import { openSplitHub } from './splitBills.js';
 
 // Global State
 let isOnline = navigator.onLine;
 let lastFailedOperation = null;
+let pendingSplitRef = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   initNetworkListeners();
@@ -19,8 +21,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (kind) openBillModal(kind, account || '', provider || '', service || '', itemName || '');
   });
   // Arrive from the wallet's Quick Utilities with ?pay=airtime|utilities|cable|internet.
-  const pay = new URLSearchParams(window.location.search).get('pay');
+  const params = new URLSearchParams(window.location.search);
+  const pay = params.get('pay');
   if (pay && LIVE_KINDS.has(pay)) openBillModal(pay);
+  const splitRef = params.get('split');
+  if (splitRef && /^[\w-]{3,40}$/.test(splitRef)) {
+    if (!isAuthenticated()) {
+      window.location.href = `auth.html?next=${encodeURIComponent(`bills.html?split=${splitRef}`)}`;
+    } else {
+      pendingSplitRef = splitRef;
+      openBillModal('split');
+    }
+  }
 });
 
 /* 1. Network & Offline Listeners */
@@ -134,7 +146,8 @@ function openBillModal(serviceType, defaultAccount = '', defaultProvider = '', d
   hideErrorNotice();
 
   if (serviceType === 'split') {
-    openSplitHub({ modal, title, subtitle, content }, { onChange: fetchLiveWalletBalance });
+    openSplitHub({ modal, title, subtitle, content }, { onChange: fetchLiveWalletBalance, reference: pendingSplitRef });
+    pendingSplitRef = null;
     return;
   }
 

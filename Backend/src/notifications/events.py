@@ -9,7 +9,7 @@ def naira(amount) -> str:
     return f"₦{Decimal(amount):,.2f}"
 
 
-def _name(user):
+def display_name(user):
     profile = getattr(user, "profile", None)
     return user.get_full_name() or (f"@{profile.handle}" if getattr(profile, "handle", None) else "someone")
 
@@ -18,7 +18,7 @@ def _name(user):
 
 def transfer_received(recipient, sender, amount, reference):
     notify(recipient, "transfer_received", "You received money",
-           f"{_name(sender)} sent you {naira(amount)}.",
+           f"{display_name(sender)} sent you {naira(amount)}.",
            data={"screen": "wallet", "reference": reference, "path": "/wallet.html", "cta": "View wallet"},
            dedupe_key=f"transfer-{reference}")
 
@@ -66,19 +66,21 @@ def bill_failed(p):
 
 # ---- split bills -------------------------------------------------------------------------
 
-def _split_path(split):
-    return {"screen": "split", "reference": split.reference, "path": "/bills.html?split=" + split.reference,
-            "cta": "Open split"}
+def _split_path(split, cta="Open split", amount=None):
+    data = {"screen": "split", "reference": split.reference, "path": "/bills.html?split=" + split.reference, "cta": cta}
+    if amount is not None:
+        data["share_amount"] = str(amount)
+    return data
 
 
 def split_invited(split, user, amount):
     notify(user, "split_invited", "You've been added to a split bill",
-           f"{_name(split.organizer)} added you to \"{split.title or split.biller_name or 'a bill'}\". Your share is {naira(amount)}.",
-           data=_split_path(split), dedupe_key=f"split-invite-{split.reference}-{user.pk}")
+           f"{display_name(split.organizer)} added you to \"{split.title or split.biller_name or 'a bill'}\". Your share is {naira(amount)}.",
+           data=_split_path(split, "Pay your share", amount), dedupe_key=f"split-invite-{split.reference}-{user.pk}")
 
 
 def split_share_paid(split, payer, organizer, amount, left):
-    body = f"{_name(payer)} paid {naira(amount)}."
+    body = f"{display_name(payer)} paid {naira(amount)}."
     body += f" {left} more to go." if left else " Everyone has paid."
     notify(organizer, "split_share_paid", "A share was paid", body, email=False, data=_split_path(split),
            dedupe_key=f"split-paid-{split.reference}-{payer.pk}-{amount}")
@@ -103,4 +105,4 @@ def split_closed(split, user, reason, refunded):
 def split_reminder(split, user, amount):
     notify(user, "split_reminder", "Your share is still due",
            f"\"{split.title or split.biller_name or 'A split bill'}\" closes soon. Your share is {naira(amount)}.",
-           data=_split_path(split), dedupe_key=f"split-remind-{split.reference}-{user.pk}")
+           data=_split_path(split, "Pay your share", amount), dedupe_key=f"split-remind-{split.reference}-{user.pk}")

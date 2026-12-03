@@ -8,7 +8,7 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 // Only a bare file name like "driver.html" is accepted, so this can't be turned into an open redirect.
 function afterAuthUrl() {
   const next = new URLSearchParams(window.location.search).get('next') || '';
-  return /^[a-z0-9-]+\.html$/i.test(next) ? next : 'index.html';
+  return /^[a-z0-9-]+\.html(\?[\w=&.-]*)?$/i.test(next) ? next : 'index.html';
 }
 
 if (isAuthenticated()) {

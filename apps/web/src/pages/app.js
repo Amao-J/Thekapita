@@ -6,6 +6,7 @@ import {
   subscribe as subscribeSession,
 } from '../state/session.js';
 import { getReadNotificationIds, saveReadNotificationIds } from '../state/notificationRead.js';
+import { ENDPOINTS } from '@thekapita/shared/endpoints';
 
 const NOTIFICATION_READ_KEY = 'kapita.notifications.read.v1';
 
@@ -31,7 +32,7 @@ function relativeTime(value) {
 
 function updateNotificationBadge(notifications) {
   const readIds = getReadNotificationIds(NOTIFICATION_READ_KEY);
-  const unreadCount = notifications.filter((item) => !readIds.has(item.id)).length;
+  const unreadCount = notifications.filter((item) => !(item.serverId ? item.serverRead : readIds.has(item.id))).length;
   const badge = document.querySelector('.notif-badge');
   const button = document.getElementById('notifBtn');
   const markRead = document.querySelector('.mark-read');
@@ -48,8 +49,8 @@ function renderNotifications(notifications, error = '') {
   if (!list) return;
   const readIds = getReadNotificationIds(NOTIFICATION_READ_KEY);
   setHtml(list, notifications.length ? notifications.map((item) => `
-    <a class="notif-item ${readIds.has(item.id) ? '' : 'unread'}" data-notification-id="${escapeHtml(item.id)}" href="${item.href}">
-      <div class="notif-icon-circle ${item.kind === 'order' ? 'eats-icon' : 'pay-icon'}" aria-hidden="true">${item.kind === 'order' ? '🛍️' : '💳'}</div>
+    <a class="notif-item ${item.serverId ? (item.serverRead ? '' : 'unread') : (readIds.has(item.id) ? '' : 'unread')}" data-notification-id="${escapeHtml(item.id)}" ${item.serverId ? `data-server-id="${escapeHtml(item.serverId)}"` : ''} href="${item.href}">
+      <div class="notif-icon-circle ${item.kind === 'order' ? 'eats-icon' : 'pay-icon'}" aria-hidden="true">${item.kind === 'order' ? '🛍️' : String(item.kind).startsWith('split') ? '🧾' : '💳'}</div>
       <div class="notif-content">
         <p class="notif-title"><strong>${escapeHtml(item.title)}</strong></p>
         <p class="notif-body">${escapeHtml(item.message)}</p>
@@ -68,11 +69,25 @@ async function loadNotifications() {
     return;
   }
 
-  const [transactionsResult, ordersResult] = await Promise.allSettled([
+  const [transactionsResult, ordersResult, inboxResult] = await Promise.allSettled([
     authorizedRequest('/wallet/transactions?limit=10'),
     authorizedRequest('/marketplace/orders?limit=10'),
+    authorizedRequest(`${ENDPOINTS.notifications.inbox}?limit=15`),
   ]);
   const notifications = [];
+  if (inboxResult.status === 'fulfilled') {
+    inboxResult.value.items.forEach((notification) => notifications.push({
+      id: `server:${notification.id}`,
+      serverId: notification.id,
+      serverRead: notification.read,
+      kind: notification.kind,
+      title: notification.title,
+      message: notification.body,
+      createdAt: notification.created_at,
+      href: /^\/?[a-z0-9-]+\.html(\?[\w=&.-]*)?$/i.test(notification.data?.path || '')
+        ? notification.data.path.replace(/^\//, '') : 'wallet.html',
+    }));
+  }
   if (transactionsResult.status === 'fulfilled') {
     transactionsResult.value.forEach((transaction) => notifications.push({
       id: `transaction:${transaction.id}`,
@@ -94,8 +109,9 @@ async function loadNotifications() {
     }));
   }
   notifications.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  const hasError = transactionsResult.status === 'rejected' || ordersResult.status === 'rejected';
-  renderNotifications(notifications.slice(0, 10), hasError ? 'Could not load recent activity.' : '');
+  const hasError = transactionsResult.status === 'rejected' || ordersResult.status === 'rejected'
+    || inboxResult.status === 'rejected';
+  renderNotifications(notifications.slice(0, 15), hasError ? 'Could not load recent activity.' : '');
 }
 
 function markNotificationsRead() {
@@ -107,6 +123,10 @@ function markNotificationsRead() {
   saveReadNotificationIds(NOTIFICATION_READ_KEY, ids);
   items.forEach((item) => item.classList.remove('unread'));
   updateNotificationBadge(items.map((item) => ({ id: item.dataset.notificationId })));
+  if (isAuthenticated()) {
+    authorizedRequest(ENDPOINTS.notifications.read, { method: 'POST', body: {} })
+      .catch((error) => console.warn('Could not mark notifications as read on the server.', error));
+  }
 }
 
 function updateHomepageGreeting() {
@@ -309,6 +329,12 @@ document.addEventListener('DOMContentLoaded', () => {
     ids.add(item.dataset.notificationId);
     saveReadNotificationIds(NOTIFICATION_READ_KEY, ids);
     item.classList.remove('unread');
+    if (item.dataset.serverId) {
+      authorizedRequest(ENDPOINTS.notifications.read, {
+        method: 'POST',
+        body: { ids: [Number(item.dataset.serverId)] },
+      }).catch((error) => console.warn('Could not mark notification as read on the server.', error));
+    }
     const notifications = Array.from(document.querySelectorAll('.notif-list .notif-item[data-notification-id]'), (node) => ({
       id: node.dataset.notificationId,
     }));

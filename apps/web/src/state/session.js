@@ -242,3 +242,9 @@ if (typeof document !== 'undefined' && state.accessToken && state.user) {
   if (!state.user.legal) hydrateProfile().catch(() => {});
   else promptLegalIfNeeded();
 }
+
+if (typeof document !== 'undefined' && state.accessToken && state.user?.legal?.accepted !== false
+    && !/\/auth\.html$/.test(window.location.pathname)) {
+  import('../ui/splitAlert.js').then((module) => module.startSplitAlerts())
+    .catch((error) => console.error('Could not start split-bill alerts.', error));
+}

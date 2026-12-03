@@ -240,3 +240,43 @@ class EventWiringTests(TestCase):
         self.assertNotIn("returned", closed.get(user=ada).body)
         splits.refund_held_shares(split, "cancelled")      # second call: nothing more
         self.assertEqual(Notification.objects.filter(kind="split_closed").count(), 2)
+
+
+@override_settings(NOTIFICATIONS_ASYNC=False, RESEND_API_KEY="re_t", EMAIL_FROM="k <n@m.example.com>",
+                   APP_BASE_URL="https://app.example.com")
+class ReceiptAndSplitAlertTests(TestCase):
+    def test_transfer_response_carries_the_receipt_on_idempotent_replay(self):
+        ada = make_user("ada", "1000", kapita_id="KPT-1")
+        make_user("bola", kapita_id="KPT-2")
+        headers = {"HTTP_AUTHORIZATION": f"Bearer {issue_token_pair(ada)['access_token']}"}
+        body = {"recipient_kapita_id": "KPT-2", "amount": 120}
+        with mock.patch("urllib.request.urlopen", return_value=FakeResponse({"id": "e"})):
+            first = self.client.post("/api/wallet/send", body, content_type="application/json",
+                                     HTTP_IDEMPOTENCY_KEY="receipt-1", **headers).json()
+            replay = self.client.post("/api/wallet/send", body, content_type="application/json",
+                                      HTTP_IDEMPOTENCY_KEY="receipt-1", **headers).json()
+        for key in ("reference", "balance", "amount", "recipient_name", "created_at"):
+            self.assertIn(key, first)
+        self.assertEqual(first, replay)
+        self.assertEqual(first["amount"], "120.00")
+
+    def test_split_invite_has_pay_share_link_in_inbox_and_email(self):
+        from bills.models import BillSplit
+
+        ada = make_user("ada", "0", kapita_id="KPT-1")
+        bola = make_user("bola", "0", kapita_id="KPT-2")
+        split = BillSplit.objects.create(
+            organizer=ada, reference="KS-LINK", idempotency_key="i", title="Power",
+            biller_code="B", item_code="I", customer_id="1", amount=1000,
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        with mock.patch("urllib.request.urlopen", return_value=FakeResponse({"id": "e"})) as send_email, \
+                self.captureOnCommitCallbacks(execute=True):
+            events.split_invited(split, bola, 500)
+        notification = Notification.objects.get(user=bola)
+        self.assertEqual(notification.data["path"], "/bills.html?split=KS-LINK")
+        self.assertEqual(notification.data["cta"], "Pay your share")
+        self.assertEqual(notification.data["share_amount"], "500")
+        html = json.loads(send_email.call_args[0][0].data)["html"]
+        self.assertIn("https://app.example.com/bills.html?split=KS-LINK", html)
+        self.assertIn("Pay your share", html)

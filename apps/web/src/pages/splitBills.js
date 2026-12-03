@@ -56,7 +56,7 @@ function confirmButton(label, confirmLabel, onConfirm, cls = 'btn-secondary') {
 
 /**
  * @param {{modal: HTMLElement, title: HTMLElement, subtitle: HTMLElement, content: HTMLElement}} els
- * @param {{onChange?: () => void}} hooks  called whenever money may have moved (refresh the balance)
+ * @param {{onChange?: () => void, reference?: string}} hooks called whenever money may have moved or a split is requested
  */
 export function openSplitHub(els, hooks = {}) {
   const onChange = hooks.onChange || (() => {});
@@ -261,5 +261,6 @@ export function openSplitHub(els, hooks = {}) {
     }
   }
 
-  viewList();
+  if (hooks.reference) viewDetail(hooks.reference);
+  else viewList();
 }

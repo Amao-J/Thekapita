@@ -541,7 +541,8 @@ def send_money(request, payload: SendMoneyIn):
         events.transfer_received(recipient, request.auth, payload.amount, ref)
         return 200, {"status": "success", "message": "Transfer complete.",
                      "reference": ref, "balance": str(balance), "fee": str(fee),
-                     "total": str(payload.amount + fee)}
+                     "total": str(payload.amount + fee), "amount": f"{payload.amount:.2f}",
+                     "recipient_name": events.display_name(recipient), "created_at": timezone.now().isoformat()}
 
     try:
         # One transaction: if two requests race on the same key, the loser's
