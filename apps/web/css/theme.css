@@ -5319,3 +5319,56 @@ body.dark-theme #viewProductDetail .pdp-fav-btn.active {
   color: #f87171;
   border-color: #f87171;
 }
+
+/* ==========================================================================
+   BILLS SPLIT STRIP DARK THEME OVERRIDES
+   ========================================================================== */
+[data-theme="dark"] .bill-split-strip,
+.dark .bill-split-strip,
+body.dark-theme .bill-split-strip {
+  background: #18181b;
+  border-color: rgba(0, 208, 132, 0.55);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="dark"] .bill-split-strip-icon,
+.dark .bill-split-strip-icon,
+body.dark-theme .bill-split-strip-icon {
+  background: rgba(0, 208, 132, 0.14);
+  border: 1px solid rgba(0, 208, 132, 0.35);
+  color: #00d084;
+}
+
+[data-theme="dark"] .bill-split-strip-copy strong,
+.dark .bill-split-strip-copy strong,
+body.dark-theme .bill-split-strip-copy strong {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .bill-split-strip-copy > span:last-child,
+.dark .bill-split-strip-copy > span:last-child,
+body.dark-theme .bill-split-strip-copy > span:last-child {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .bill-split-new-badge,
+.dark .bill-split-new-badge,
+body.dark-theme .bill-split-new-badge {
+  background: rgba(0, 208, 132, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(0, 208, 132, 0.35);
+}
+
+[data-theme="dark"] .bill-split-strip-btn,
+.dark .bill-split-strip-btn,
+body.dark-theme .bill-split-strip-btn {
+  background: #00d084;
+  color: #0f172a;
+}
+
+[data-theme="dark"] .bill-split-strip-btn:hover,
+.dark .bill-split-strip-btn:hover,
+body.dark-theme .bill-split-strip-btn:hover {
+  background: #34d399;
+  color: #0f172a;
+}

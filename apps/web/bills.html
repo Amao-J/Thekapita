@@ -32,12 +32,17 @@
   </div>
 
   <!-- Desktop Header -->
+  <!-- Desktop Header -->
   <header class="desktop-header profile-back-header" role="banner">
-    <div class="header-back-action" onclick="window.location.href='index.html'" tabindex="0" role="button" aria-label="Back to Homepage" onkeydown="if(event.key==='Enter'||event.key===' ') window.location.href='index.html'">
-      <div class="back-btn-circle">
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
-      </div>
-      <span class="bills-header-title"><span class="bills-header-accent">Bills &amp; Pay</span></span>
+    <div class="logo-container">
+      <a href="index.html" class="back-to-home" aria-label="Back to Homepage">
+        <span class="material-symbols-outlined" style="font-size: 20px;" aria-hidden="true">arrow_back</span>
+      </a>
+
+      <a href="index.html" class="brand-title" style="text-decoration: none;">
+        <span class="prefix">the</span>Kapita<span class="dot">.</span>
+        <span class="module-badge">BILLS &amp; PAY</span>
+      </a>
     </div>
 
     <div class="wallet-header-tag">
@@ -120,6 +125,8 @@
       <!-- SERVICES TAB VIEW -->
       <section id="viewServices" class="bills-view-pane active" aria-labelledby="servicesHeading">
 
+        <!-- Featured Bill-Splitting Hub -->
+        
         <!-- Categories Header -->
         <div class="bills-section-title">
           <h2 id="servicesHeading">Utility &amp; Payment Services</h2>
@@ -130,6 +137,24 @@
         <div class="bills-search-container">
           <input type="text" id="billSearchInput" class="form-control" placeholder="Search for a service or biller..." onkeyup="filterBillServices()" aria-label="Search bills and services">
         </div>
+
+        <div class="bill-split-strip" role="region" aria-label="Bill Splitting">
+  <div class="bill-split-strip-info">
+    <div class="bill-split-strip-icon" aria-hidden="true">
+      <span class="material-symbols-outlined">call_split</span>
+    </div>
+    <div class="bill-split-strip-copy">
+      <div class="bill-split-strip-title-row">
+        <strong>Split a Bill</strong>
+        <span class="bill-split-new-badge">NEW</span>
+      </div>
+      <span>Share costs with friends &amp; roommates</span>
+    </div>
+  </div>
+  <button type="button" class="bill-split-strip-btn" onclick="openBillModal('split')">
+    Start Split <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+  </button>
+</div>
 
         <!-- Services Grid -->
         <div class="bills-category-grid" role="list" id="billsCategoryGrid">
