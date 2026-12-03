@@ -4,6 +4,7 @@
 
 import { refreshBalance } from '../state/ledger.js';
 import { isAuthenticated } from '../state/session.js';
+import { showBillReceipt } from '../ui/receipt.js';
 import { LIVE_KINDS, openLiveBillModal, renderBillHistory, watchPayment } from './billsLive.js';
 import { openSplitHub } from './splitBills.js';
 
@@ -447,11 +448,14 @@ function handlePaid(payment) {
   const label = payment.title || 'Payment';
   if (payment.status === 'successful') {
     announceAccessibilityMessage(`${label} payment confirmed.`);
-    showSuccessAlert(`Payment successful!\n${label} for ${payment.customer_id} was paid from your wallet.${payment.token ? `\n\nToken: ${payment.token}` : ''}`);
+    showBillReceipt(payment);
   } else {
     announceAccessibilityMessage(`${label} is processing.`);
-    showSuccessAlert(`${label} is processing.\nYou have been charged \u20A6${Number(payment.total).toLocaleString()}. If it can't be completed you'll be refunded automatically. We'll update your history shortly.`);
-    watchPayment(payment.reference, document.getElementById('billHistoryContainer'), fetchLiveWalletBalance);
+    showBillReceipt(payment);
+    watchPayment(payment.reference, document.getElementById('billHistoryContainer'), (settledPayment) => {
+      fetchLiveWalletBalance();
+      if (settledPayment.status === 'successful') showBillReceipt(settledPayment);
+    });
   }
 }
 
