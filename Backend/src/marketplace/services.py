@@ -7,6 +7,7 @@ from django.db import transaction
 
 from app import ledger
 
+from . import attributes as attrs
 from .models import Order, OrderItem, Product
 
 
@@ -16,39 +17,58 @@ class MarketError(Exception):
 
 @transaction.atomic
 def place_orders(user, items, delivery):
-    """items: [(product_id, qty)]. One Order per seller; each is paid from the buyer's
-    wallet into escrow. All-or-nothing: any failure rolls back every order and hold."""
-    wanted = defaultdict(int)
-    for pid, qty in items:
-        wanted[pid] += qty
+    """items: [(product_id, qty)] or [(product_id, qty, options)], options being the buyer's choice for each of the
+    product's attributes, e.g. {"Size": "M"}. One Order per seller; each is paid from the buyer's wallet into escrow.
+    All-or-nothing: any failure rolls back every order and hold."""
+    requested = []
+    for item in items:
+        pid, qty = item[0], item[1]
+        requested.append((pid, qty, item[2] if len(item) > 2 else {}))
 
     products = {
         p.id: p
         for p in Product.objects.select_for_update(of=("self",))
         .select_related("seller")
-        .filter(id__in=wanted, is_active=True, seller__is_active=True)
+        .prefetch_related("attributes")
+        .filter(id__in={r[0] for r in requested}, is_active=True, seller__is_active=True)
         .order_by("id")
     }
-    by_seller = defaultdict(list)
-    for pid, qty in wanted.items():
+
+    # The same product in two sizes is two order lines, but both draw on the product's single stock.
+    lines = {}  # (product id, chosen options) -> [qty, options]
+    for pid, qty, options in requested:
         p = products.get(pid)
         if p is None:
             raise MarketError("An item in your cart is no longer available.")
+        try:
+            chosen = attrs.normalize_selection([(a.name, a.options) for a in p.attributes.all()], options)
+        except ValueError as exc:
+            raise MarketError(f"{p.name}: {exc}")
+        line = lines.setdefault((pid, tuple(chosen.items())), [0, chosen])
+        line[0] += qty
+
+    wanted = defaultdict(int)
+    by_seller = defaultdict(list)
+    for (pid, _), (qty, chosen) in lines.items():
+        p = products[pid]
         if p.seller.user_id == user.id:
             raise MarketError("You can't buy your own product.")
+        wanted[pid] += qty
+        by_seller[p.seller_id].append((p, qty, chosen))
+    for pid, qty in wanted.items():
+        p = products[pid]
         if p.stock < qty:
             raise MarketError(f"{p.name} is out of stock." if p.stock <= 0 else f"Only {p.stock} of {p.name} left.")
-        by_seller[p.seller_id].append((p, qty))
 
     orders = []
-    for lines in by_seller.values():
-        total = sum((p.price * qty for p, qty in lines), Decimal("0"))
+    for seller_lines in by_seller.values():
+        total = sum((p.price * qty for p, qty, _ in seller_lines), Decimal("0"))
         order = Order.objects.create(
             reference=f"ORD-{uuid.uuid4().hex[:10].upper()}",
-            buyer=user, seller=lines[0][0].seller, total=total, **delivery,
+            buyer=user, seller=seller_lines[0][0].seller, total=total, **delivery,
         )
-        for p, qty in lines:
-            OrderItem.objects.create(order=order, product=p, name=p.name, unit_price=p.price, qty=qty)
+        for p, qty, chosen in seller_lines:
+            OrderItem.objects.create(order=order, product=p, name=p.name, unit_price=p.price, qty=qty, options=chosen)
             p.stock -= qty
             p.save()  # Product.save() flips in_stock off at zero
         try:

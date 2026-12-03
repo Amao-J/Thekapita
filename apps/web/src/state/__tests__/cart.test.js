@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { addItem, removeItem, setQty, clearCart, getItems, getItemsBySeller, getTotal, subscribe } from '../cart.js';
+import { addItem, removeItem, setQty, clearCart, getItems, getItemsBySeller, getTotal, subscribe, lineKey, qtyOfProduct } from '../cart.js';
 
 // cart.js holds module-level state, so every test needs a clean slate —
 // this is exactly the "one owner" property being tested: if two tests
@@ -73,5 +73,31 @@ describe('cart state (single owner)', () => {
 
     addItem({ id: 'p3', title: 'Bag', price: 20000, sellerId: 's3' });
     expect(seen).toEqual([1, 2, 1]); // no new entry after unsubscribe
+  });
+
+  it('keeps different sizes of one product on separate lines and the same size on one line', () => {
+    const shirt = (size) => ({ id: 7, title: 'Shirt', price: 5000, sellerId: 's1', options: { Size: size } });
+    addItem(shirt('M'));
+    addItem(shirt('L'));
+    addItem(shirt('M'));
+    expect(getItems().map((i) => [i.key, i.qty])).toEqual([['7|Size=M', 2], ['7|Size=L', 1]]);
+    expect(qtyOfProduct(7)).toBe(3);
+    expect(getTotal()).toBe(15000);
+  });
+
+  it('setQty and removeItem act on one line only', () => {
+    const shirt = (size) => ({ id: 7, title: 'Shirt', price: 5000, sellerId: 's1', options: { Size: size } });
+    addItem(shirt('M'));
+    addItem(shirt('L'));
+    setQty(lineKey(7, { Size: 'L' }), 4);
+    expect(getItems().map((i) => i.qty)).toEqual([1, 4]);
+    removeItem(lineKey(7, { Size: 'M' }));
+    expect(getItems().map((i) => i.key)).toEqual(['7|Size=L']);
+  });
+
+  it('a product with no options keeps its plain id as the key', () => {
+    expect(lineKey(7, {})).toBe('7');
+    addItem({ id: 7, title: 'Mug', price: 1, sellerId: 's' });
+    expect(getItems()[0].key).toBe('7');
   });
 });

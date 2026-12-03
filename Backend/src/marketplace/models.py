@@ -2,10 +2,12 @@
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.utils.text import slugify
 
+from . import attributes as attrs
 from .media import signed_url
 
 
@@ -63,6 +65,32 @@ class Category(TimeStampedModel):
         return signed_url(self.image_key)
 
 
+class SizeChart(TimeStampedModel):
+    """A measurement table (e.g. "Men's shirts (cm)") that can be shared by many products."""
+    name = models.CharField(max_length=120, unique=True)
+    note = models.CharField(max_length=300, blank=True, help_text="Shown under the table, e.g. 'Measurements in cm. Size up if between sizes.'")
+    table = models.TextField(help_text=(
+        "One row per line, cells separated by | . The first line is the column headings. Example:\n"
+        "Size | Chest (cm) | Waist (cm)\nS | 88 | 74\nM | 96 | 82"
+    ))
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        try:
+            attrs.parse_size_table(self.table)
+        except ValueError as exc:
+            raise ValidationError({"table": str(exc)})
+
+    @property
+    def columns_and_rows(self):
+        return attrs.parse_size_table(self.table)
+
+
 class Product(TimeStampedModel):
     BADGE_CHOICES = [("", "None"), ("new", "New"), ("bestseller", "Bestseller"), ("limited", "Limited"), ("sale", "Sale")]
 
@@ -84,6 +112,10 @@ class Product(TimeStampedModel):
     featured = models.BooleanField(default=False)
     badge = models.CharField(max_length=20, choices=BADGE_CHOICES, blank=True, default="")
     sort_order = models.PositiveIntegerField(default=0, help_text="Lower = shown first.")
+    size_chart = models.ForeignKey(
+        SizeChart, null=True, blank=True, on_delete=models.SET_NULL, related_name="products",
+        help_text="For clothing, shoes and anything sold by size. Shown on the product page.",
+    )
 
     class Meta:
         ordering = ["sort_order", "name"]
@@ -103,6 +135,32 @@ class Product(TimeStampedModel):
     @property
     def image_url(self):
         return signed_url(self.image_key)
+
+
+class ProductAttribute(models.Model):
+    """An option the buyer must choose before buying, e.g. Size: S, M, L or Colour: Red, Blue."""
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="attributes")
+    name = models.CharField(max_length=40, help_text="For example: Size, Colour, Storage.")
+    values = models.CharField(max_length=600, help_text="The choices, separated by commas. For example: S, M, L, XL.")
+    order = models.PositiveSmallIntegerField(default=0, help_text="Lower = shown first.")
+
+    class Meta:
+        ordering = ["order", "id"]
+        constraints = [models.UniqueConstraint(fields=["product", "name"], name="uniq_product_attribute_name")]
+
+    def __str__(self):
+        return f"{self.name}: {self.values}"
+
+    def clean(self):
+        self.name = (self.name or "").strip()
+        try:
+            attrs.validate_values(self.values)
+        except ValueError as exc:
+            raise ValidationError({"values": str(exc)})
+
+    @property
+    def options(self):
+        return attrs.parse_values(self.values)
 
 
 class ProductImage(TimeStampedModel):
@@ -153,10 +211,15 @@ class OrderItem(models.Model):
     name = models.CharField(max_length=255, help_text="Product name at time of purchase.")
     unit_price = models.DecimalField(max_digits=12, decimal_places=2)
     qty = models.PositiveIntegerField()
+    options = models.JSONField(default=dict, blank=True, help_text="What the buyer chose, e.g. {'Size': 'M'}.")
 
     @property
     def line_total(self):
         return self.unit_price * self.qty
 
     def __str__(self):
-        return f"{self.name} × {self.qty}"
+        return f"{self.name}{self.options_label and ' (' + self.options_label + ')'} × {self.qty}"
+
+    @property
+    def options_label(self):
+        return ", ".join(f"{k}: {v}" for k, v in (self.options or {}).items())

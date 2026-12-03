@@ -6,7 +6,7 @@
  * could read the cart without re-parsing the DOM. Now there's one array,
  * and the DOM is a *view* of it, not the storage for it.
  */
-let items = []; // { id, title, price, sellerId, qty }
+let items = []; // { key, id, title, price, sellerId, qty, options }  (key = id + the buyer's choices: M and L of one shirt are two lines)
 const listeners = new Set();
 
 function notify() {
@@ -22,24 +22,37 @@ export function getItems() {
   return items;
 }
 
+/** Identity of a cart line. A product without options keeps the plain id, so old callers keep working. */
+export function lineKey(id, options) {
+  const chosen = Object.entries(options || {});
+  return chosen.length ? `${id}|${chosen.map(([name, value]) => `${name}=${value}`).join('|')}` : String(id);
+}
+
 export function addItem(product) {
-  const existing = items.find((i) => i.id === product.id);
+  const key = product.key ?? lineKey(product.id, product.options);
+  const existing = items.find((i) => i.key === key);
   if (existing) {
     existing.qty += 1;
   } else {
-    items = [...items, { ...product, qty: 1 }];
+    items = [...items, { ...product, key, options: product.options || {}, qty: 1 }];
   }
   notify();
 }
 
-export function removeItem(productId) {
-  items = items.filter((i) => i.id !== productId);
+/** Both take a line key (or, for a product with no options, its id). */
+export function removeItem(key) {
+  items = items.filter((i) => String(i.key) !== String(key));
   notify();
 }
 
-export function setQty(productId, qty) {
-  items = items.map((i) => (i.id === productId ? { ...i, qty: Math.max(1, qty) } : i));
+export function setQty(key, qty) {
+  items = items.map((i) => (String(i.key) === String(key) ? { ...i, qty: Math.max(1, qty) } : i));
   notify();
+}
+
+/** How many of one product are in the cart across all its sizes/colours (they share one stock). */
+export function qtyOfProduct(productId) {
+  return items.filter((i) => String(i.id) === String(productId)).reduce((sum, i) => sum + i.qty, 0);
 }
 
 export function clearCart() {

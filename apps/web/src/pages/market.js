@@ -1,7 +1,7 @@
 /* ==========================================================================
    THEKAPITA MARKETPLACE ENGINE (WITH REAL NETWORK FEEDBACK & API INTEGRATION)
    ========================================================================== */
-import { addItem, subscribe as cartSubscribe, clearCart as clearCartState, getItems, getTotal, removeItem as removeCartItem, setQty } from '../state/cart.js';
+import { addItem, lineKey, qtyOfProduct, subscribe as cartSubscribe, clearCart as clearCartState, getItems, getTotal, removeItem as removeCartItem, setQty } from '../state/cart.js';
 import { request, ApiError } from '../api/client.js';
 import { authorizedRequest, isAuthenticated } from '../state/session.js';
 import { showToast } from './app.js';
@@ -14,6 +14,10 @@ let products = [];
 let wishlist = new Set();
 let selectedProduct = null;
 let dropdownCategoryKeys = new Set();
+let selectedOptions = {}; // the buyer's choices on the open product page, e.g. { Size: 'M' }
+let currentView = 'browse';
+let historyIndex = 0; // how many views we have pushed on the browser history in this visit (0 = none)
+const VIEW_HASHES = new Set(['cart', 'orders', 'wishlist']);
 
 try {
   wishlist = new Set(JSON.parse(localStorage.getItem('kapita.market.wishlist') || '[]').map(String));
@@ -28,6 +32,20 @@ let onlyVerified = false;
 function setHtml(element, markup) {
   // eslint-disable-next-line no-restricted-properties -- Marketplace data is escaped before dynamic templates are rendered.
   element.innerHTML = markup;
+}
+
+/** "Size: M · Color: Red" for a cart line / order line; '' when nothing was chosen. */
+const optionsLabel = (options) => Object.entries(options || {}).map(([name, value]) => `${name}: ${value}`).join(' · ');
+const hasOptions = (product) => Array.isArray(product?.attributes) && product.attributes.length > 0;
+const maxQtyFor = (product) => (product ? Math.min(Number(product.stock) || 50, 50) : 50);
+
+function sizeChartTable(chart) {
+  return `
+    <div class="sizechart-scroll"><table class="sizechart-table">
+      <thead><tr>${chart.columns.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead>
+      <tbody>${chart.rows.map((row) => `<tr>${row.map((cell, i) => (i === 0 ? `<th scope="row">${esc(cell)}</th>` : `<td>${esc(cell)}</td>`)).join('')}</tr>`).join('')}</tbody>
+    </table></div>
+    ${chart.note ? `<p class="sizechart-note">${esc(chart.note)}</p>` : ''}`;
 }
 
 function getProductImages(product) {
@@ -206,7 +224,7 @@ function renderProductCards(list) {
             <div class="product-price-block">
               <span class="product-price">₦${Number(p.price).toLocaleString()}</span>
             </div>
-            <button type="button" class="add-cart-btn" data-add-to-cart data-id="${Number(p.id)}" data-title="${esc(p.title)}" data-price="${Number(p.price)}" data-seller="${esc(p.seller_name)}" data-category="${esc(p.category_label || p.category)}" data-image="${esc(primaryImg)}" ${isInStock ? '' : 'disabled title="Out of stock"'} aria-label="Add ${esc(p.title)} to cart">
+            <button type="button" class="add-cart-btn" data-add-to-cart data-id="${Number(p.id)}" data-title="${esc(p.title)}" data-price="${Number(p.price)}" data-seller="${esc(p.seller_name)}" data-category="${esc(p.category_label || p.category)}" data-image="${esc(primaryImg)}" ${isInStock ? '' : 'disabled title="Out of stock"'} aria-label="${hasOptions(p) ? `Choose options for ${esc(p.title)}` : `Add ${esc(p.title)} to cart`}" ${hasOptions(p) ? 'title="Choose options"' : ''}>
               <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">add_shopping_cart</span>
             </button>
           </div>
@@ -279,14 +297,19 @@ function filterMarketProducts() {
   if (countEl) countEl.textContent = String(count);
 }
 
-function addToCart(id, name, price, seller, imageOverride = '') {
+function addToCart(id, name, price, seller, imageOverride = '', options = null) {
   const product = products.find((item) => String(item.id) === String(id));
-  const existing = getItems().find((item) => String(item.id) === String(id));
-  const maxQty = product ? Math.min(Number(product.stock) || 50, 50) : 50;
+  if (hasOptions(product) && !options) {
+    // A shirt needs a size before it can go in the cart: open its page so the buyer can choose.
+    showToast(`Choose your ${product.attributes.map((a) => a.name.toLowerCase()).join(' and ')} for ${name}.`, 'info');
+    showProductDetails(id);
+    return false;
+  }
+  const maxQty = maxQtyFor(product);
   const isInStock = product ? (product.in_stock ?? Number(product.stock) > 0) : true;
-  if (!isInStock || (existing && existing.qty >= maxQty)) {
+  if (!isInStock || qtyOfProduct(id) >= maxQty) {
     showToast(!isInStock ? `${name} is out of stock.` : `Only ${maxQty} of ${name} are in stock.`, 'info');
-    return;
+    return false;
   }
   const resolvedImage = imageOverride || getProductImages(product)[0] || '';
   addItem({
@@ -296,8 +319,10 @@ function addToCart(id, name, price, seller, imageOverride = '') {
     sellerId: seller,
     category: product?.category_label || product?.category || '',
     image: resolvedImage,
+    options: options || {},
   });
   showToast(`${name} added to cart!`, 'success');
+  return true;
 }
 
 cartSubscribe((items) => {
@@ -354,7 +379,51 @@ function toggleHeaderNavMenu(e) {
   wrapper.classList.toggle('active', !isShown);
 }
 
-function switchMarketView(viewKey, btn) {
+/* Browser history: every view change is a history entry, so the phone/browser Back button and the page's own back arrow
+   return to the page the buyer came from (product page -> product list) instead of leaving the marketplace. */
+function viewUrl(viewKey) {
+  const hash = viewKey === 'productDetail' && selectedProduct ? `#product/${selectedProduct.id}` : viewKey === 'browse' ? '' : `#${viewKey}`;
+  return `${window.location.pathname}${window.location.search}${hash}`;
+}
+
+function recordView(viewKey) {
+  if (viewKey === currentView && viewKey !== 'productDetail') return; // same view again: nothing to go back to
+  try {
+    historyIndex += 1;
+    window.history.pushState({ marketView: viewKey, productId: viewKey === 'productDetail' ? selectedProduct?.id : null, index: historyIndex }, '', viewUrl(viewKey));
+  } catch {
+    historyIndex -= 1; // history unavailable (sandboxed frame): the page still works, back just falls back to the list
+  }
+}
+
+/** The page's back arrow: one step back inside the marketplace; the home page only from the product list itself. */
+function marketBack() {
+  if (currentView === 'browse') {
+    window.location.href = 'index.html';
+  } else if (historyIndex > 0) {
+    window.history.back();
+  } else {
+    switchMarketView('browse', null, { fromHistory: true }); // opened straight on a product/cart link: go to the list
+    try { window.history.replaceState({ marketView: 'browse', index: 0 }, '', viewUrl('browse')); } catch { /* ignore */ }
+  }
+}
+
+function handlePopState(e) {
+  const hash = window.location.hash;
+  const state = e.state;
+  const view = state?.marketView
+    || (hash.startsWith('#product/') ? 'productDetail' : VIEW_HASHES.has(hash.slice(1)) ? hash.slice(1) : (hash === '' ? 'browse' : null));
+  if (!view) return; // an in-page anchor such as the skip link: not one of our views
+  historyIndex = state?.index || 0;
+  if (view === 'productDetail') {
+    const id = state?.productId ?? hash.split('/')[1];
+    if (id) showProductDetails(id, { fromHistory: true });
+  } else {
+    switchMarketView(view, null, { fromHistory: true });
+  }
+}
+
+function switchMarketView(viewKey, btn, { fromHistory = false } = {}) {
   if (viewKey === 'checkout' && getItems().length === 0) {
     showToast('Add at least one product before checkout.', 'info');
     return;
@@ -384,6 +453,8 @@ function switchMarketView(viewKey, btn) {
   if (viewKey === 'orders') loadOrders();
   if (viewKey === 'wishlist') renderWishlist();
 
+  if (!fromHistory) recordView(viewKey);
+  currentView = viewKey;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -471,21 +542,21 @@ document.addEventListener('click', () => {
   }
 });
 
-function updateCartQty(itemId, delta) {
-  const item = getItems().find((entry) => String(entry.id) === String(itemId));
+function updateCartQty(key, delta) {
+  const item = getItems().find((entry) => String(entry.key) === String(key));
   if (!item) return;
-  const product = products.find((entry) => String(entry.id) === String(itemId));
-  const maxQty = product ? Math.min(Number(product.stock) || 50, 50) : 50;
-  if (item.qty + delta > maxQty) {
+  const product = products.find((entry) => String(entry.id) === String(item.id));
+  const maxQty = maxQtyFor(product);
+  if (delta > 0 && qtyOfProduct(item.id) + delta > maxQty) {
     showToast(`Only ${maxQty} of ${item.title} can be ordered at once.`, 'info');
     return;
   }
-  if (item.qty + delta < 1) removeCartItem(item.id);
-  else setQty(item.id, item.qty + delta);
+  if (item.qty + delta < 1) removeCartItem(item.key);
+  else setQty(item.key, item.qty + delta);
 }
 
-function removeItem(itemId) {
-  removeCartItem(Number(itemId));
+function removeItem(key) {
+  removeCartItem(key);
 }
 
 function formatMoney(amount) {
@@ -500,7 +571,7 @@ function renderCart() {
   const proceed = document.getElementById('proceedCheckout');
   if (empty) empty.hidden = items.length > 0;
   if (proceed) proceed.disabled = items.length === 0;
-  setHtml(container, items.length ? items.map((item) => `
+  setHtml(container, items.length ? items.map((item, index) => `
     <article class="seller-cart-card">
       <div class="seller-card-header">
         <div class="seller-info">
@@ -508,21 +579,22 @@ function renderCart() {
           <span class="seller-name">${esc(item.sellerId)}</span>
         </div>
       </div>
-      <div class="cart-item-row" id="cart-item-${Number(item.id)}">
+      <div class="cart-item-row" id="cart-item-${index}" data-line-key="${esc(item.key)}">
         ${item.image ? `<button type="button" class="product-card-media-btn" style="width:72px;height:72px;border-radius:12px;overflow:hidden;flex-shrink:0;" onclick="showProductDetails('${Number(item.id)}')" aria-label="View ${esc(item.title)}"><img src="${esc(item.image)}" class="cart-item-img" alt="${esc(item.title)}"></button>` : ''}
         <div class="cart-item-details">
           <span class="cart-item-category">${esc(item.category)}</span>
           <h3 class="cart-item-title">${esc(item.title)}</h3>
+          ${optionsLabel(item.options) ? `<p class="cart-item-options">${esc(optionsLabel(item.options))}</p>` : ''}
           <div class="cart-item-price-mobile">${formatMoney(item.price)}</div>
         </div>
         <div class="cart-item-price-desktop">${formatMoney(item.price)}</div>
         <div class="cart-qty-control">
-          <button type="button" class="cart-qty-btn" onclick="updateCartQty(${Number(item.id)}, -1)" aria-label="Decrease quantity">-</button>
-          <label class="sr-only" for="qtyInput${Number(item.id)}">Quantity for ${esc(item.title)}</label>
-          <input type="number" id="qtyInput${Number(item.id)}" value="${Number(item.qty)}" class="cart-qty-input" min="1" readonly>
-          <button type="button" class="cart-qty-btn" onclick="updateCartQty(${Number(item.id)}, 1)" aria-label="Increase quantity">+</button>
+          <button type="button" class="cart-qty-btn" data-cart-action="dec" aria-label="Decrease quantity">-</button>
+          <label class="sr-only" for="qtyInput${index}">Quantity for ${esc(item.title)} ${esc(optionsLabel(item.options))}</label>
+          <input type="number" id="qtyInput${index}" value="${Number(item.qty)}" class="cart-qty-input" min="1" readonly>
+          <button type="button" class="cart-qty-btn" data-cart-action="inc" aria-label="Increase quantity">+</button>
         </div>
-        <button type="button" class="cart-remove-btn" onclick="removeItem(${Number(item.id)})" aria-label="Remove ${esc(item.title)}">
+        <button type="button" class="cart-remove-btn" data-cart-action="remove" aria-label="Remove ${esc(item.title)} ${esc(optionsLabel(item.options))}">
           <span class="material-symbols-outlined" aria-hidden="true">delete</span>
         </button>
       </div>
@@ -546,6 +618,7 @@ function renderCheckoutSummary() {
       ${item.image ? `<img src="${esc(item.image)}" alt="${esc(item.title)}">` : ''}
       <div class="mini-item-info">
         <h4>${esc(item.title)}</h4>
+        ${optionsLabel(item.options) ? `<span>${esc(optionsLabel(item.options))}</span>` : ''}
         <span>Qty: ${Number(item.qty)} · ${formatMoney(item.price * item.qty)}</span>
       </div>
     </div>
@@ -589,7 +662,7 @@ function updatePdpQty(delta) {
   input.value = String(current);
 }
 
-async function showProductDetails(productId) {
+async function showProductDetails(productId, { fromHistory = false } = {}) {
   try {
     selectedProduct = await request(`/marketplace/products/${encodeURIComponent(productId)}`);
   } catch (err) {
@@ -601,8 +674,9 @@ async function showProductDetails(productId) {
       return;
     }
   }
+  selectedOptions = {};
   renderProductDetail();
-  switchMarketView('productDetail');
+  switchMarketView('productDetail', null, { fromHistory });
 }
 
 function renderProductDetail() {
@@ -614,6 +688,9 @@ function renderProductDetail() {
   const primaryImage = images[0] || '';
   const isInStock = product.in_stock ?? (Number(product.stock) > 0);
   const maxQty = Math.min(Number(product.stock) || 50, 50);
+  const attributes = Array.isArray(product.attributes) ? product.attributes : [];
+  const chart = product.size_chart || null;
+  const sizeAttribute = attributes.find((attr) => /size/i.test(attr.name)) || null;
 
   setHtml(container, `
     <div class="pdp-breadcrumbs" aria-label="Breadcrumb">
@@ -658,6 +735,20 @@ function renderProductDetail() {
         <p class="pdp-description">${esc(product.short_description || product.description || '')}</p>
         <div class="pdp-price-box"><div class="pdp-current-price">${formatMoney(product.price)}</div></div>
         <p class="stock-badge ${isInStock ? 'in-stock' : 'out-of-stock'}">${isInStock ? `${Number(product.stock ?? maxQty)} in stock` : 'Out of stock'}</p>
+        ${attributes.length ? `
+          <div class="pdp-options" id="pdpOptions">
+            ${attributes.map((attr) => `
+              <fieldset class="pdp-option-group" data-attr="${esc(attr.name)}">
+                <legend>${esc(attr.name)}<span class="pdp-option-chosen" aria-live="polite"></span></legend>
+                ${chart && attr === sizeAttribute ? '<button type="button" class="pdp-sizechart-link" data-open-sizechart><span class="material-symbols-outlined" aria-hidden="true">straighten</span> Size chart</button>' : ''}
+                <div class="pdp-option-values">
+                  ${attr.values.map((value) => `<button type="button" class="pdp-option-btn" data-attr="${esc(attr.name)}" data-value="${esc(value)}" aria-pressed="false">${esc(value)}</button>`).join('')}
+                </div>
+              </fieldset>
+            `).join('')}
+          </div>
+        ` : ''}
+        ${chart && !sizeAttribute ? '<button type="button" class="pdp-sizechart-link standalone" data-open-sizechart><span class="material-symbols-outlined" aria-hidden="true">straighten</span> Size chart</button>' : ''}
         <div class="pdp-action-row">
           <div class="cart-qty-control pdp-qty">
             <button type="button" class="cart-qty-btn" onclick="updatePdpQty(-1)" aria-label="Decrease quantity">-</button>
@@ -675,10 +766,12 @@ function renderProductDetail() {
       <div class="pdp-tabs-header" role="tablist" aria-label="Product details tabs">
         <button type="button" role="tab" aria-selected="true" class="pdp-tab-btn active" onclick="switchPdpTab('overview', this)">Overview</button>
         <button type="button" role="tab" aria-selected="false" class="pdp-tab-btn" onclick="switchPdpTab('specs', this)">Details</button>
+        ${chart ? `<button type="button" role="tab" aria-selected="false" class="pdp-tab-btn" onclick="switchPdpTab('sizechart', this)">Size chart</button>` : ''}
       </div>
       <div id="pdpTabOverview" class="pdp-tab-content pdp-tab-panel">
         <p style="margin:0;">${esc(product.description || product.short_description || 'Verified listing on theKapita Marketplace.')}</p>
       </div>
+      ${chart ? `<div id="pdpTabSizechart" class="pdp-tab-content pdp-tab-panel" style="display:none;"><h3 class="sizechart-title">${esc(chart.name)}</h3>${sizeChartTable(chart)}</div>` : ''}
       <div id="pdpTabSpecs" class="pdp-tab-content pdp-tab-panel" style="display:none;">
         <div class="specs-grid">
           <div class="spec-row"><span>Seller</span><strong>${esc(product.seller_name || '—')}</strong></div>
@@ -693,18 +786,85 @@ function renderProductDetail() {
 
 function buyNowPdp(goToCheckout = false) {
   if (!selectedProduct) return;
-  const stock = Math.min(Number(selectedProduct.stock) || 50, 50);
+  const missing = (selectedProduct.attributes || []).filter((attr) => !selectedOptions[attr.name]);
+  document.querySelectorAll('.pdp-option-group').forEach((group) => {
+    group.classList.toggle('needs-choice', missing.some((attr) => attr.name === group.dataset.attr));
+  });
+  if (missing.length) {
+    showToast(`Choose your ${missing.map((attr) => attr.name.toLowerCase()).join(' and ')} first.`, 'info');
+    document.querySelector('.pdp-option-group.needs-choice .pdp-option-btn')?.focus();
+    return;
+  }
+  const options = { ...selectedOptions };
+  const stock = maxQtyFor(selectedProduct);
   const quantity = Math.min(stock, Math.max(1, Number(document.getElementById('pdpQtyInput')?.value) || 1));
-  const existing = getItems().find((item) => String(item.id) === String(selectedProduct.id));
-  const quantityToAdd = Math.min(quantity, Math.max(0, stock - (existing?.qty || 0)));
+  const key = lineKey(selectedProduct.id, options);
+  const existing = getItems().find((item) => item.key === key);
+  const quantityToAdd = Math.min(quantity, Math.max(0, stock - qtyOfProduct(selectedProduct.id))); // sizes share one stock
   if (!quantityToAdd) {
     showToast(`Only ${stock} of ${selectedProduct.title} are in stock.`, 'info');
     return;
   }
   const primaryImage = getProductImages(selectedProduct)[0] || '';
-  addToCart(selectedProduct.id, selectedProduct.title, selectedProduct.price, selectedProduct.seller_name, primaryImage);
-  if (quantityToAdd > 1) setQty(Number(selectedProduct.id), (existing?.qty || 0) + quantityToAdd);
+  if (!addToCart(selectedProduct.id, selectedProduct.title, selectedProduct.price, selectedProduct.seller_name, primaryImage, options)) return;
+  if (quantityToAdd > 1) setQty(key, (existing?.qty || 0) + quantityToAdd);
   if (goToCheckout) switchMarketView('checkout');
+}
+
+/** Choose a value of one attribute on the product page. Choosing the chosen one again clears it. */
+function chooseOption(btn) {
+  const { attr, value } = btn.dataset;
+  if (selectedOptions[attr] === value) delete selectedOptions[attr];
+  else selectedOptions[attr] = value;
+  const group = btn.closest('.pdp-option-group');
+  group.classList.remove('needs-choice');
+  group.querySelectorAll('.pdp-option-btn').forEach((b) => {
+    const on = selectedOptions[attr] === b.dataset.value;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  const label = group.querySelector('.pdp-option-chosen');
+  if (label) label.textContent = selectedOptions[attr] ? `: ${selectedOptions[attr]}` : '';
+}
+
+let sizeChartReturnFocus = null;
+
+function closeSizeChart() {
+  document.getElementById('sizeChartModal')?.remove();
+  document.removeEventListener('keydown', onSizeChartKey);
+  sizeChartReturnFocus?.focus?.();
+}
+
+function onSizeChartKey(e) {
+  if (e.key === 'Escape') closeSizeChart();
+}
+
+function openSizeChart() {
+  const chart = selectedProduct?.size_chart;
+  if (!chart) return;
+  closeSizeChart();
+  sizeChartReturnFocus = document.activeElement;
+  const modal = document.createElement('div');
+  modal.id = 'sizeChartModal';
+  modal.className = 'sizechart-backdrop';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-labelledby', 'sizeChartTitle');
+  setHtml(modal, `
+    <div class="sizechart-dialog">
+      <div class="sizechart-head">
+        <h2 id="sizeChartTitle" class="sizechart-title">Size chart: ${esc(chart.name)}</h2>
+        <button type="button" class="sizechart-close" aria-label="Close size chart"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+      </div>
+      ${sizeChartTable(chart)}
+    </div>
+  `);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal || e.target.closest('.sizechart-close')) closeSizeChart();
+  });
+  document.body.appendChild(modal);
+  document.addEventListener('keydown', onSizeChartKey);
+  modal.querySelector('.sizechart-close').focus();
 }
 
 function switchPdpTab(tabKey, btnEl) {
@@ -798,6 +958,7 @@ async function loadOrders() {
               <div class="order-item-row">
                 <div class="order-item-info">
                   <h3>${esc(item.name)}</h3>
+                  ${optionsLabel(item.options) ? `<p>${esc(optionsLabel(item.options))}</p>` : ''}
                   <p>Qty: ${Number(item.qty)}</p>
                   <div class="order-item-price">${formatMoney(item.unit_price)}</div>
                 </div>
@@ -875,7 +1036,7 @@ async function placeOrder() {
     const delivery = Object.fromEntries(new FormData(deliveryForm).entries());
     await authorizedRequest('/marketplace/orders', {
       method: 'POST',
-      body: { items: items.map((i) => ({ id: Number(i.id), qty: i.qty })), delivery },
+      body: { items: items.map((i) => ({ id: Number(i.id), qty: i.qty, options: i.options || {} })), delivery },
       headers: { 'Idempotency-Key': checkoutKey },
     });
     checkoutKey = null;
@@ -911,10 +1072,34 @@ document.addEventListener('DOMContentLoaded', () => {
     detailContainer.id = 'productDetailContent';
     detailContainer.replaceChildren();
   }
+  detailContainer?.addEventListener('click', (e) => {
+    const option = e.target.closest('.pdp-option-btn');
+    if (option) chooseOption(option);
+    else if (e.target.closest('[data-open-sizechart]')) openSizeChart();
+  });
+  document.getElementById('cartItems')?.addEventListener('click', (e) => {
+    const action = e.target.closest('[data-cart-action]');
+    const key = action?.closest('[data-line-key]')?.dataset.lineKey;
+    if (!action || key === undefined) return;
+    if (action.dataset.cartAction === 'remove') removeItem(key);
+    else updateCartQty(key, action.dataset.cartAction === 'inc' ? 1 : -1);
+  });
+  window.addEventListener('popstate', handlePopState);
+  document.querySelector('.header-back-action[role="button"]')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      marketBack();
+    }
+  });
+  window.history.replaceState({ marketView: 'browse', index: 0 }, '', window.location.href);
   renderCart();
   renderWishlist();
   if (isAuthenticated()) hydrateMarketplaceBalance();
   fetchAndRenderProducts();
+  // A link straight to a product (#product/12) or to the cart/orders/wishlist opens that view.
+  const hash = window.location.hash;
+  if (hash.startsWith('#product/')) showProductDetails(hash.split('/')[1], { fromHistory: true });
+  else if (VIEW_HASHES.has(hash.slice(1))) switchMarketView(hash.slice(1), null, { fromHistory: true });
 });
 
 // Window Bridge Bindings
@@ -935,6 +1120,8 @@ window.changeMainImage = changeMainImage;
 window.updatePdpQty = updatePdpQty;
 window.showProductDetails = showProductDetails;
 window.buyNowPdp = buyNowPdp;
+window.marketBack = marketBack;
+window.openSizeChart = openSizeChart;
 window.switchPdpTab = switchPdpTab;
 window.removeFromWishlist = removeFromWishlist;
 window.clearWishlist = clearWishlist;

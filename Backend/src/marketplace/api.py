@@ -8,7 +8,7 @@ from app.auth import JWTAuth
 from app.idempotency import IdempotencyConflict, get_or_create_idempotent_response
 from directory.storage import stored_file_url
 
-from . import services
+from . import attributes, services
 from .media import PUBLIC_PREFIXES, generate_presigned_url, signed_url
 from .models import Category, Order, Product
 
@@ -16,6 +16,18 @@ router = Router()
 
 
 # ---- schemas ---------------------------------------------------------------
+
+class AttributeOut(Schema):
+    name: str
+    values: list[str]
+
+
+class SizeChartOut(Schema):
+    name: str
+    note: str = ""
+    columns: list[str]
+    rows: list[list[str]]
+
 
 class ProductOut(Schema):
     id: int
@@ -35,6 +47,8 @@ class ProductOut(Schema):
     in_stock: bool
     stock: int
     badge: str = ""
+    attributes: list[AttributeOut] = []   # options the buyer must choose (Size, Colour...); empty = nothing to choose
+    size_chart: SizeChartOut | None = None
     rating: float | None = None        # no reviews model yet
     review_count: int | None = None
 
@@ -49,6 +63,7 @@ class CategoryOut(Schema):
 class OrderItemIn(Schema):
     id: int
     qty: int = Field(1, ge=1, le=50)
+    options: dict[str, str] = Field(default_factory=dict, max_length=attributes.MAX_ATTRIBUTES)  # {"Size": "M"}
 
 
 class DeliveryIn(Schema):
@@ -69,6 +84,7 @@ class OrderItemOut(Schema):
     name: str
     unit_price: float
     qty: int
+    options: dict[str, str] = {}
 
 
 class OrderOut(Schema):
@@ -79,6 +95,16 @@ class OrderOut(Schema):
     total: float
     created_at: str
     items: list[OrderItemOut]
+
+
+def _size_chart(chart):
+    if chart is None:
+        return None
+    try:
+        columns, rows = chart.columns_and_rows
+    except ValueError:  # a chart saved before validation existed: show nothing rather than a broken table
+        return None
+    return {"name": chart.name, "note": chart.note, "columns": columns, "rows": rows}
 
 
 def _product(p, request, with_gallery=False):
@@ -95,6 +121,8 @@ def _product(p, request, with_gallery=False):
         ] if with_gallery else [],
         "seller_name": p.seller.store_name, "is_verified": p.seller.is_verified,
         "in_stock": p.stock > 0, "stock": p.stock, "badge": p.badge,
+        "attributes": [{"name": a.name, "values": a.options} for a in p.attributes.all()],
+        "size_chart": _size_chart(p.size_chart),
     }
 
 
@@ -102,13 +130,14 @@ def _order(o):
     return {
         "reference": o.reference, "status": o.status, "status_label": o.get_status_display(),
         "seller_name": o.seller.store_name, "total": float(o.total), "created_at": o.created_at.isoformat(),
-        "items": [{"product_id": i.product_id, "name": i.name, "unit_price": float(i.unit_price), "qty": i.qty}
+        "items": [{"product_id": i.product_id, "name": i.name, "unit_price": float(i.unit_price), "qty": i.qty,
+                   "options": i.options or {}}
                   for i in o.items.all()],
     }
 
 
 def _catalog():
-    return Product.objects.filter(is_active=True, seller__is_active=True).select_related("category", "seller")
+    return Product.objects.filter(is_active=True, seller__is_active=True).select_related("category", "seller", "size_chart").prefetch_related("attributes")
 
 
 # ---- catalog (public) ------------------------------------------------------
@@ -179,7 +208,7 @@ def create_orders(request, payload: OrderCreateIn):
             "city": d.get("city", ""), "state": d.get("state", ""),
         }
         try:
-            orders = services.place_orders(user, [(i.id, i.qty) for i in payload.items], delivery)
+            orders = services.place_orders(user, [(i.id, i.qty, i.options) for i in payload.items], delivery)
         except services.MarketError as exc:
             return 422, {"detail": str(exc)}
         return 201, {"orders": [_order(o) for o in orders], "balance": str(user.wallet.balance)}

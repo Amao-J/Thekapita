@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.core.exceptions import ValidationError
+from django.forms.models import BaseInlineFormSet
 from django.utils.html import format_html
 
 from directory.admin_upload import (
@@ -6,7 +8,7 @@ from directory.admin_upload import (
 )
 
 from . import services
-from .models import Category, Order, OrderItem, Product, ProductImage, Seller
+from .models import Category, Order, OrderItem, Product, ProductAttribute, ProductImage, Seller, SizeChart
 
 
 def _thumb(fieldfile):
@@ -37,6 +39,37 @@ class ProductImageInline(admin.TabularInline):
     def video_preview(self, obj):
         return video_preview(obj)
 
+class ProductAttributeFormSet(BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        seen = set()
+        for form in self.forms:
+            if not getattr(form, "cleaned_data", None) or form.cleaned_data.get("DELETE"):
+                continue
+            name = (form.cleaned_data.get("name") or "").strip().casefold()
+            if name in seen:
+                raise ValidationError(f"The option '{form.cleaned_data['name']}' is listed twice.")
+            seen.add(name)
+
+
+class ProductAttributeInline(admin.TabularInline):
+    model = ProductAttribute
+    formset = ProductAttributeFormSet
+    extra = 0
+    verbose_name = "Option the buyer must choose"
+    verbose_name_plural = "Options the buyer must choose (Size, Colour...). Leave empty for products with nothing to choose."
+
+
+@admin.register(SizeChart)
+class SizeChartAdmin(admin.ModelAdmin):
+    list_display = ("name", "product_count")
+    search_fields = ("name",)
+
+    @admin.display(description="Products")
+    def product_count(self, obj):
+        return obj.products.count()
+
+
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
     list_display = ("name", "slug")
@@ -62,7 +95,7 @@ class ProductAdmin(admin.ModelAdmin):
     list_editable = ("price", "stock", "is_active", "featured")
     form = MediaUploadForm
     readonly_fields = ("slug", "sku", "thumb", "video_preview")
-    inlines = [ProductImageInline]
+    inlines = [ProductAttributeInline, ProductImageInline]
 
     @admin.display(description="Image")
     def thumb(self, obj):
@@ -94,7 +127,7 @@ class OrderItemInline(admin.TabularInline):
     model = OrderItem
     extra = 0
     can_delete = False
-    readonly_fields = ("product", "name", "unit_price", "qty")
+    readonly_fields = ("product", "name", "options", "unit_price", "qty")
 
     def has_add_permission(self, request, obj=None):
         return False
