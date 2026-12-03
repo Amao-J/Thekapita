@@ -13,7 +13,7 @@ from app.auth import issue_token_pair
 from app.models import LedgerEntry, Wallet, WalletFundingRequest
 
 from . import flutterwave as flw
-from .models import BillPayment, Withdrawal
+from .models import BillBeneficiary, BillPayment, Withdrawal
 
 User = get_user_model()
 FLW_ON = dict(FLW_SECRET_KEY="FLWSECK_TEST-x", FLW_SECRET_HASH="s3cret", FLW_BASE_URL="https://flw.test/v3")
@@ -161,7 +161,9 @@ class PayBillTests(BillsTestBase):
         self.pay()
         other = User.objects.create_user("o", "o@example.com", "pw-12345")
         Wallet.objects.create(user=other)
-        self.assertEqual(len(self.client.get("/api/bills/history", **self.h).json()), 1)
+        history = self.client.get("/api/bills/history", **self.h).json()
+        self.assertEqual(len(history), 1)
+        self.assertEqual((history[0]["biller_code"], history[0]["item_code"]), ("BIL099", "AT099"))
         self.assertEqual(self.client.get("/api/bills/history", **bearer(other)).json(), [])
         ref = BillPayment.objects.get().reference
         self.assertEqual(self.client.get(f"/api/bills/{ref}", **bearer(other)).status_code, 404)
@@ -185,6 +187,57 @@ class CatalogueTests(BillsTestBase):
         r = self.client.post("/api/bills/validate", {"biller_code": "BIL112", "item_code": "UB1", "customer_id": "123"},
                              content_type="application/json", **self.h)
         self.assertEqual(r.json(), {"valid": True, "name": "JOHN DOE", "address": "1 Rd"})
+
+
+class BillBeneficiaryTests(BillsTestBase):
+    def beneficiary_payload(self, **overrides):
+        body = {
+            "name": "Home phone",
+            "category": "AIRTIME",
+            "biller_code": "BIL099",
+            "biller_name": "MTN Nigeria",
+            "item_code": "AT099",
+            "item_name": "MTN Airtime",
+            "customer_id": "08031234567",
+            "customer_name": "",
+        }
+        body.update(overrides)
+        return body
+
+    def save_beneficiary(self, **overrides):
+        return self.client.post(
+            "/api/bills/beneficiaries",
+            self.beneficiary_payload(**overrides),
+            content_type="application/json",
+            **self.h,
+        )
+
+    def test_bill_beneficiaries_are_private_and_can_be_updated_and_removed(self):
+        created = self.save_beneficiary()
+        self.assertEqual(created.status_code, 200, created.content)
+        beneficiary_id = created.json()["id"]
+        self.assertEqual(created.json()["customer_id"], "08031234567")
+
+        updated = self.save_beneficiary(name="Personal phone")
+        self.assertEqual(updated.json()["id"], beneficiary_id)
+        self.assertEqual(BillBeneficiary.objects.count(), 1)
+
+        other = User.objects.create_user("other", "other@example.com", "pw-12345")
+        self.assertEqual(self.client.get("/api/bills/beneficiaries", **bearer(other)).json(), [])
+        self.assertEqual(
+            self.client.delete(f"/api/bills/beneficiaries/{beneficiary_id}", **bearer(other)).status_code,
+            404,
+        )
+        self.assertEqual(len(self.client.get("/api/bills/beneficiaries", **self.h).json()), 1)
+        self.assertEqual(
+            self.client.delete(f"/api/bills/beneficiaries/{beneficiary_id}", **self.h).status_code,
+            200,
+        )
+        self.assertFalse(BillBeneficiary.objects.exists())
+
+    def test_bill_beneficiary_rejects_empty_and_overlong_values(self):
+        self.assertEqual(self.save_beneficiary(name="  ").status_code, 422)
+        self.assertEqual(self.save_beneficiary(customer_id="1" * 61).status_code, 422)
 
 
 @override_settings(**FLW_ON)

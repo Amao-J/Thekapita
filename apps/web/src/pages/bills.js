@@ -5,7 +5,9 @@
 import { refreshBalance } from '../state/ledger.js';
 import { isAuthenticated } from '../state/session.js';
 import { showBillReceipt } from '../ui/receipt.js';
-import { LIVE_KINDS, openLiveBillModal, renderBillHistory, watchPayment } from './billsLive.js';
+import {
+  LIVE_KINDS, openLiveBillModal, renderBillHistory, renderSavedBillBeneficiaries, watchPayment,
+} from './billsLive.js';
 import { openSplitHub } from './splitBills.js';
 
 // Global State
@@ -18,8 +20,10 @@ document.addEventListener('DOMContentLoaded', () => {
   fetchLiveWalletBalance();
   fetchLivePaymentHistory();
   document.getElementById('repeatFrequentBill')?.addEventListener('click', (event) => {
-    const { kind, account, provider, service, itemName } = event.currentTarget.dataset;
-    if (kind) openBillModal(kind, account || '', provider || '', service || '', itemName || '');
+    const { kind, account, provider, service, itemName, itemCode, billerCode } = event.currentTarget.dataset;
+    if (kind) openBillModal(
+      kind, account || '', provider || '', service || '', itemName || '', itemCode || '', billerCode || '',
+    );
   });
   // Arrive from the wallet's Quick Utilities with ?pay=airtime|utilities|cable|internet.
   const params = new URLSearchParams(window.location.search);
@@ -89,7 +93,7 @@ function updateWalletBalanceDisplay(val) {
 
 async function fetchLivePaymentHistory() {
   const container = document.getElementById('billHistoryContainer');
-  if (container) await renderBillHistory(container);
+  if (container) await renderBillHistory(container, { onOpenBill: openBillModal });
 }
 
 /* 3. Navigation Controls */
@@ -137,7 +141,7 @@ function switchBillsTab(tabKey, btnElement) {
 
 /* 4. Dynamic Form & Accessibility Pass */
 /* 4. Dynamic Form & Accessibility Pass */
-function openBillModal(serviceType, defaultAccount = '', defaultProvider = '', defaultService = '', defaultItem = '') {
+function openBillModal(serviceType, defaultAccount = '', defaultProvider = '', defaultService = '', defaultItem = '', defaultItemCode = '', defaultBillerCode = '') {
   const modal = document.getElementById('billActionModal');
   const title = document.getElementById('billModalTitle');
   const subtitle = document.getElementById('billModalSubtitle');
@@ -155,8 +159,12 @@ function openBillModal(serviceType, defaultAccount = '', defaultProvider = '', d
   if (LIVE_KINDS.has(serviceType)) {
     openLiveBillModal(serviceType, {
       account: defaultAccount, provider: defaultProvider, service: defaultService, item: defaultItem,
+      itemCode: defaultItemCode, billerCode: defaultBillerCode,
     },
-      { modal, title, subtitle, content }, { onPaid: handlePaid });
+      { modal, title, subtitle, content }, {
+        onPaid: handlePaid,
+        onBeneficiarySaved: () => renderSavedBillBeneficiaries(openBillModal),
+      });
     return;
   }
 

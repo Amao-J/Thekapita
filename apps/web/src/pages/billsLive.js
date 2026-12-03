@@ -19,6 +19,7 @@ const KINDS = {
   internet: { title: 'Internet Subscription', subtitle: 'Keep your broadband active', submit: 'Pay Internet Bill' },
 };
 export const LIVE_KINDS = new Set(Object.keys(KINDS));
+let billOpenHandler = null;
 
 const CATEGORY_MATCH = {
   airtime: (c) => c.code === 'AIRTIME',
@@ -62,6 +63,35 @@ export function findMostFrequentBillPayment(rows = []) {
   return mostFrequent;
 }
 
+const PAYMENT_KINDS = {
+  AIRTIME: { kind: 'airtime', service: 'airtime' },
+  MOBILEDATA: { kind: 'airtime', service: 'data' },
+  UTILITYBILLS: { kind: 'utilities', service: '' },
+  CABLEBILLS: { kind: 'cable', service: '' },
+};
+
+export function findFrequentBillPayments(rows = [], limit = 5) {
+  const grouped = new Map();
+  for (const payment of rows || []) {
+    if (payment.status !== 'successful') continue;
+    const category = String(payment.category || '').trim().toUpperCase();
+    const destination = PAYMENT_KINDS[category]
+      || (/internet|^INT/i.test(category) ? { kind: 'internet', service: '' } : null);
+    const biller = String(payment.biller_name || '').trim();
+    const account = String(payment.customer_id || '').trim();
+    if (!destination || !biller || !account) continue;
+
+    const key = JSON.stringify([
+      category, payment.biller_code || biller.toLowerCase(),
+      payment.item_code || payment.item_name || '', account,
+    ]);
+    const existing = grouped.get(key);
+    if (existing) existing.count += 1;
+    else grouped.set(key, { payment, count: 1, ...destination });
+  }
+  return [...grouped.values()].sort((a, b) => b.count - a.count).slice(0, limit);
+}
+
 function renderFrequentBillSuggestion(rows) {
   const banner = document.getElementById('frequentBillSuggestion');
   const text = document.getElementById('frequentBillSuggestionText');
@@ -83,6 +113,8 @@ function renderFrequentBillSuggestion(rows) {
   button.dataset.provider = payment.biller_name;
   button.dataset.service = service;
   button.dataset.itemName = payment.item_name || '';
+  button.dataset.itemCode = payment.item_code || '';
+  button.dataset.billerCode = payment.biller_code || '';
   banner.style.display = 'flex';
 }
 
@@ -106,6 +138,77 @@ function h(tag, attrs = {}, ...children) {
 
 const field = (labelText, input, id) => h('div', { class: 'form-group' }, h('label', { for: id }, labelText), input);
 
+function billKindForCategory(category) {
+  const code = String(category || '').trim().toUpperCase();
+  return PAYMENT_KINDS[code] || (/internet|^INT/i.test(code) ? { kind: 'internet', service: '' } : null);
+}
+
+function renderFrequentBillBeneficiaries(rows, onOpenBill) {
+  const rail = document.getElementById('frequentBillRail');
+  if (!rail) return;
+  const accounts = findFrequentBillPayments(rows);
+  rail.replaceChildren(...(accounts.length
+    ? accounts.map(({ payment, count, kind, service }) => h('button', {
+      type: 'button',
+      class: 'quick-bill-chip',
+      onclick: () => onOpenBill?.(
+        kind, payment.customer_id, payment.biller_name, service, payment.item_name || '',
+        payment.item_code || '', payment.biller_code || '',
+      ),
+    },
+    h('span', { class: 'chip-avatar' }, String(payment.biller_name).slice(0, 4).toUpperCase()),
+    h('span', { class: 'chip-details' },
+      h('strong', {}, payment.customer_id),
+      h('span', {}, `${payment.biller_name}${payment.item_name ? ` · ${payment.item_name}` : ''} · ${count} payment${count === 1 ? '' : 's'}`))))
+    : [h('p', { class: 'bill-beneficiary-message' }, 'Frequent accounts will appear after successful bill payments.')]));
+}
+
+export async function renderSavedBillBeneficiaries(onOpenBill) {
+  const rail = document.getElementById('savedBillRail');
+  if (!rail) return;
+  try {
+    const beneficiaries = await authorizedRequest(ENDPOINTS.bills.beneficiaries);
+    rail.replaceChildren(...(beneficiaries.length
+      ? beneficiaries.map((beneficiary) => {
+        const destination = billKindForCategory(beneficiary.category);
+        const item = h('div', { class: 'quick-bill-saved-item' },
+          h('button', {
+            type: 'button',
+            class: 'quick-bill-chip',
+            onclick: () => destination && onOpenBill?.(
+              destination.kind, beneficiary.customer_id, beneficiary.biller_name, destination.service,
+              beneficiary.item_name, beneficiary.item_code, beneficiary.biller_code,
+            ),
+          },
+          h('span', { class: 'chip-avatar bg-blue' }, String(beneficiary.biller_name || 'Bill').slice(0, 4).toUpperCase()),
+          h('span', { class: 'chip-details' },
+            h('strong', {}, beneficiary.name),
+            h('span', {}, `${beneficiary.customer_id} · ${beneficiary.biller_name}${beneficiary.item_name ? ` · ${beneficiary.item_name}` : ''}`))),
+          h('button', {
+            type: 'button',
+            class: 'quick-bill-remove',
+            'aria-label': `Remove ${beneficiary.name}`,
+            onclick: async () => {
+              try {
+                await authorizedRequest(ENDPOINTS.bills.beneficiary(beneficiary.id), { method: 'DELETE' });
+                await renderSavedBillBeneficiaries(onOpenBill);
+              } catch (err) {
+                const message = err instanceof ApiError ? err.message : 'Could not remove this saved bill account.';
+                if (window.showToast) window.showToast(message, 'error');
+                else window.alert(message);
+              }
+            },
+          }, 'Remove'));
+        if (!destination) item.firstChild.disabled = true;
+        return item;
+      })
+      : [h('p', { class: 'bill-beneficiary-message' }, 'No saved bill accounts yet. Save an account while paying a bill.')]));
+  } catch (err) {
+    rail.replaceChildren(h('p', { class: 'bill-beneficiary-message' },
+      err instanceof ApiError ? err.message : 'Could not load saved bill accounts.'));
+  }
+}
+
 let categoriesPromise = null;
 function loadCategories() {
   categoriesPromise ??= authorizedRequest(ENDPOINTS.bills.categories).catch((err) => {
@@ -125,7 +228,7 @@ function setOptions(select, options, placeholder) {
 /**
  * Opens the modal for one of LIVE_KINDS.
  * @param {string} kind
- * @param {{account?: string, provider?: string, service?: string, item?: string}} defaults
+ * @param {{account?: string, provider?: string, service?: string, item?: string, itemCode?: string, billerCode?: string}} defaults
  * @param {{modal: HTMLElement, title: HTMLElement, subtitle: HTMLElement, content: HTMLElement}} els
  * @param {{onPaid?: (payment: object) => void, onSelect?: (selection: object) => void, onBack?: () => void}} hooks
  *   With `onSelect` the form only chooses a bill (used by split bills): nothing is charged, and the choice is
@@ -137,6 +240,7 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
   els.subtitle.textContent = cfg.subtitle;
 
   const ctx = { kind, key: newIdempotencyKey(), items: [], item: null, validated: false };
+  const selecting = typeof hooks.onSelect === 'function';
 
   const serviceSel = kind === 'airtime'
     ? h('select', { class: 'form-control', id: 'liveService' },
@@ -156,10 +260,19 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     style: 'font-size:20px;font-weight:700;', placeholder: '0.00',
   });
   const amountGroup = h('div', { class: 'form-group' }, h('label', { for: 'liveAmount' }, 'Amount (₦)'), amountInput);
+  const saveBeneficiary = h('input', { id: 'saveBillBeneficiary', type: 'checkbox' });
+  const beneficiaryName = h('input', {
+    class: 'form-control', id: 'billBeneficiaryName', type: 'text', maxlength: '80',
+    placeholder: 'e.g. Home meter', autocomplete: 'off', disabled: true,
+  });
+  const beneficiaryNameGroup = field('Name this bill account', beneficiaryName, 'billBeneficiaryName');
+  const saveBeneficiaryLabel = h('label', { for: 'saveBillBeneficiary', style: 'display:flex;align-items:center;gap:8px;margin:8px 0;' },
+    saveBeneficiary, 'Save this account for next time');
+  saveBeneficiaryLabel.style.display = selecting ? 'none' : '';
+  beneficiaryNameGroup.style.display = 'none';
   const fixedPrice = h('div', { style: 'font-size:20px;font-weight:700;margin:4px 0 12px;display:none' });
   const summary = h('div', { 'aria-live': 'polite', style: 'font-size:13px;color:#64748b;margin:8px 0' });
   const errorBox = h('div', { role: 'alert', style: 'color:#dc2626;font-size:13px;margin:8px 0;display:none' });
-  const selecting = typeof hooks.onSelect === 'function';
   const submitBtn = h('button', { type: 'submit', class: 'btn-primary w-full', id: 'btnSubmitBill', disabled: true }, selecting ? 'Continue' : cfg.submit);
 
   const form = h('form', { novalidate: false },
@@ -167,7 +280,7 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     field('Provider', providerSel, 'liveProvider'),
     h('div', { class: 'form-group', id: 'livePlanGroup' }, h('label', { for: 'livePlan' }, 'Plan / Package'), planSel),
     h('div', { class: 'form-group' }, customerLabel, customerInput, verifyLine),
-    amountGroup, fixedPrice, summary, errorBox, submitBtn,
+    amountGroup, fixedPrice, saveBeneficiaryLabel, beneficiaryNameGroup, summary, errorBox, submitBtn,
     hooks.onBack && h('button', { type: 'button', class: 'btn-secondary w-full', style: 'margin-top:8px;', onclick: hooks.onBack }, 'Back'),
   );
   els.content.replaceChildren(form);
@@ -199,6 +312,7 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     customerLabel.textContent = ctx.item?.label_name || 'Customer ID';
     verifyLine.textContent = '';
     ctx.validated = false;
+    showError('');
     refreshSummary();
     if (ctx.item && customerInput.value.trim()) verifyCustomer();
   }
@@ -215,15 +329,18 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     }
     showError('');
     const single = ctx.items.length === 1;
-    setOptions(planSel, ctx.items.map((i) => ({ value: i.item_code, label: i.amount > 0 ? `${i.name} — ${naira(i.amount)}` : i.name })), single ? null : 'Select…');
-    document.getElementById('livePlanGroup').style.display = single ? 'none' : '';
-    const wantedItem = String(defaults.item || '').trim().toLowerCase();
-    const matchingItem = wantedItem && ctx.items.find((item) => item.name.trim().toLowerCase() === wantedItem);
+    const autoSelectSingle = single && !defaults.itemCode;
+    setOptions(planSel, ctx.items.map((i) => ({ value: i.item_code, label: i.amount > 0 ? `${i.name} — ${naira(i.amount)}` : i.name })), autoSelectSingle ? null : 'Select…');
+    document.getElementById('livePlanGroup').style.display = autoSelectSingle ? 'none' : '';
+    const matchingItem = (defaults.itemCode && ctx.items.find((item) => item.item_code === defaults.itemCode))
+      || (!defaults.itemCode && defaults.item && ctx.items.find((item) => item.name.trim().toLowerCase() === String(defaults.item).trim().toLowerCase()));
     if (matchingItem) {
       planSel.value = matchingItem.item_code;
       selectItem(matchingItem.item_code);
-    } else if (single) {
+    } else if (single && !defaults.itemCode) {
       selectItem(ctx.items[0].item_code);
+    } else if (defaults.itemCode) {
+      showError('The saved plan is no longer available. Select a current plan before paying.');
     }
   }
 
@@ -240,7 +357,8 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
       const billers = await authorizedRequest(ENDPOINTS.bills.billers(code));
       setOptions(providerSel, billers.map((b) => ({ value: b.biller_code, label: b.name })), 'Select provider…');
       const wanted = (defaults.provider || '').toLowerCase().split(' ')[0];
-      const match = wanted && billers.find((b) => b.name.toLowerCase().includes(wanted));
+      const match = (defaults.billerCode && billers.find((b) => b.biller_code === defaults.billerCode))
+        || (wanted && billers.find((b) => b.name.toLowerCase().includes(wanted)));
       if (match) providerSel.value = match.biller_code;
       showError('');
       await loadItems();
@@ -261,6 +379,7 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
         method: 'POST', body: { biller_code: providerSel.value, item_code: ctx.item.item_code, customer_id: id },
       });
       ctx.validated = true;
+      ctx.customerName = res.name || '';
       verifyLine.style.color = '#059669';
       verifyLine.textContent = `✓ ${res.name || 'Verified'}${res.address ? ` — ${res.address}` : ''}`;
     } catch (err) {
@@ -275,6 +394,15 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
   customerInput.addEventListener('input', () => { verifyLine.textContent = ''; refreshSummary(); });
   customerInput.addEventListener('blur', verifyCustomer);
   amountInput.addEventListener('input', refreshSummary);
+  saveBeneficiary.addEventListener('change', () => {
+    beneficiaryName.disabled = !saveBeneficiary.checked;
+    beneficiaryName.required = saveBeneficiary.checked;
+    beneficiaryNameGroup.style.display = saveBeneficiary.checked ? '' : 'none';
+    if (saveBeneficiary.checked && !beneficiaryName.value) {
+      const provider = providerSel.value ? providerSel.selectedOptions[0]?.textContent : '';
+      beneficiaryName.value = [provider, customerInput.value.trim()].filter(Boolean).join(' ').slice(0, 80);
+    }
+  });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -301,6 +429,28 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
           amount, category: categoryCode() || '',
         },
       });
+      if (saveBeneficiary.checked) {
+        try {
+          await authorizedRequest(ENDPOINTS.bills.beneficiaries, {
+            method: 'POST',
+            body: {
+              name: beneficiaryName.value.trim(),
+              category: categoryCode() || '',
+              biller_code: providerSel.value,
+              biller_name: providerSel.selectedOptions[0]?.textContent || '',
+              item_code: ctx.item.item_code,
+              item_name: ctx.item.name || '',
+              customer_id: customerInput.value.trim(),
+              customer_name: ctx.customerName || '',
+            },
+          });
+          hooks.onBeneficiarySaved?.();
+        } catch (saveError) {
+          const message = saveError instanceof ApiError ? saveError.message : 'Could not save this bill account.';
+          if (window.showToast) window.showToast(`Payment succeeded, but ${message}`, 'error');
+          else window.alert(`Payment succeeded, but ${message}`);
+        }
+      }
       els.modal.classList.remove('active');
       hooks.onPaid(payment);
     } catch (err) {
@@ -358,17 +508,23 @@ function historyRow(p) {
 }
 
 /** Replaces the container's (demo) content with the signed-in user's real payments. */
-export async function renderBillHistory(container, { settlePending = true } = {}) {
+export async function renderBillHistory(container, { settlePending = true, onOpenBill } = {}) {
+  if (onOpenBill) billOpenHandler = onOpenBill;
+  const openBill = onOpenBill || billOpenHandler;
   let rows;
   try {
     rows = await authorizedRequest(`${ENDPOINTS.bills.history}?limit=30`);
   } catch (err) {
     renderFrequentBillSuggestion([]);
+    renderFrequentBillBeneficiaries([], null);
+    void renderSavedBillBeneficiaries(openBill);
     container.replaceChildren(h('p', { style: 'padding:16px;color:#64748b' },
       err instanceof ApiError ? err.message : 'Could not load your payment history.'));
     return false;
   }
   renderFrequentBillSuggestion(rows);
+  renderFrequentBillBeneficiaries(rows, openBill);
+  void renderSavedBillBeneficiaries(openBill);
   container.replaceChildren(...(rows.length
     ? rows.map(historyRow)
     : [h('p', { style: 'padding:16px;color:#64748b' }, 'No bill payments yet. Your receipts and tokens will appear here.')]));

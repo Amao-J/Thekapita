@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../state/session.js', () => ({ authorizedRequest: vi.fn() }));
 
-import { findMostFrequentBillPayment } from '../billsLive.js';
+import { findFrequentBillPayments, findMostFrequentBillPayment } from '../billsLive.js';
 
 describe('findMostFrequentBillPayment', () => {
   it('selects the most repeated successful bill and preserves its prefill details', () => {
@@ -17,6 +17,23 @@ describe('findMostFrequentBillPayment', () => {
       kind: 'utilities',
       service: '',
       payment: history[0],
+    });
+
+    describe('findFrequentBillPayments', () => {
+      it('ranks distinct successful bill accounts and ignores unsupported or unsuccessful rows', () => {
+        const frequent = { status: 'successful', category: 'UTILITYBILLS', biller_name: 'Ikeja Electric', item_name: 'Prepaid', customer_id: 'meter-1' };
+        const other = { status: 'successful', category: 'AIRTIME', biller_name: 'MTN', item_name: 'Airtime', customer_id: '08000000000' };
+        expect(findFrequentBillPayments([
+          frequent,
+          other,
+          { ...frequent, status: 'failed' },
+          frequent,
+          { status: 'successful', category: 'UNKNOWN', biller_name: 'Example', customer_id: 'id-1' },
+        ])).toMatchObject([
+          { payment: frequent, count: 2, kind: 'utilities' },
+          { payment: other, count: 1, kind: 'airtime' },
+        ]);
+      });
     });
   });
 

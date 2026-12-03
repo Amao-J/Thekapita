@@ -90,6 +90,8 @@ export const ENDPOINTS = Object.freeze({
     validate: '/bills/validate', // POST {biller_code, item_code, customer_id}
     pay: '/bills/pay', // POST, Idempotency-Key required
     history: '/bills/history',
+    beneficiaries: '/bills/beneficiaries',
+    beneficiary: (id) => `/bills/beneficiaries/${id}`,
     payment: (reference) => `/bills/${reference}`, // polling settles pending payments
   },
   withdrawals: {

@@ -48,6 +48,31 @@ class BillPayment(models.Model):
         return f"{self.reference} {self.item_name or self.item_code} {self.status}"
 
 
+class BillBeneficiary(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bill_beneficiaries")
+    name = models.CharField(max_length=80)
+    category = models.CharField(max_length=30)
+    biller_code = models.CharField(max_length=30)
+    biller_name = models.CharField(max_length=120, blank=True)
+    item_code = models.CharField(max_length=40)
+    item_name = models.CharField(max_length=160, blank=True)
+    customer_id = models.CharField(max_length=60)
+    customer_name = models.CharField(max_length=160, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "biller_code", "item_code", "customer_id"],
+                name="bills_uniq_user_beneficiary_account",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.biller_name or self.biller_code})"
+
+
 class Withdrawal(models.Model):
     """A wallet -> bank account payout through a Flutterwave transfer.
 

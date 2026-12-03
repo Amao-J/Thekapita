@@ -14,7 +14,7 @@ from app.throttles import user_throttle
 from . import flutterwave as flw
 from . import funding, services, splits, withdrawals
 from .flutterwave import FlutterwaveError
-from .models import BillPayment, BillSplit, Withdrawal
+from .models import BillBeneficiary, BillPayment, BillSplit, Withdrawal
 from .services import BillError
 
 log = logging.getLogger(__name__)
@@ -69,7 +69,9 @@ class PaymentOut(Schema):
     reference: str
     title: str
     biller_name: str
+    biller_code: str
     item_name: str
+    item_code: str
     category: str
     customer_id: str
     customer_name: str
@@ -83,10 +85,48 @@ class PaymentOut(Schema):
     created_at: str
 
 
+class BillBeneficiaryIn(Schema):
+    name: str
+    category: str
+    biller_code: str
+    biller_name: str = ""
+    item_code: str
+    item_name: str = ""
+    customer_id: str
+    customer_name: str = ""
+
+
+class BillBeneficiaryOut(Schema):
+    id: int
+    name: str
+    category: str
+    biller_code: str
+    biller_name: str
+    item_code: str
+    item_name: str
+    customer_id: str
+    customer_name: str
+
+
+def _bill_beneficiary_out(beneficiary: BillBeneficiary):
+    return {
+        "id": beneficiary.pk,
+        "name": beneficiary.name,
+        "category": beneficiary.category,
+        "biller_code": beneficiary.biller_code,
+        "biller_name": beneficiary.biller_name,
+        "item_code": beneficiary.item_code,
+        "item_name": beneficiary.item_name,
+        "customer_id": beneficiary.customer_id,
+        "customer_name": beneficiary.customer_name,
+    }
+
+
 def _out(p: BillPayment):
     return {
         "reference": p.reference, "title": p.item_name or p.biller_name or "Bill payment",
-        "biller_name": p.biller_name, "item_name": p.item_name, "category": p.category,
+        "biller_name": p.biller_name, "biller_code": p.biller_code,
+        "item_name": p.item_name, "item_code": p.item_code, "category": p.category,
         "customer_id": p.customer_id, "customer_name": p.customer_name,
         "amount": float(p.amount), "fee": float(p.fee), "total": float(p.total),
         "status": p.status, "status_label": p.get_status_display(), "token": p.token,
@@ -166,6 +206,56 @@ def pay(request, payload: PayIn):
 def history(request, limit: int = 30, offset: int = 0):
     limit, offset = max(1, min(limit, 100)), max(offset, 0)
     return [_out(p) for p in BillPayment.objects.filter(user=request.auth)[offset: offset + limit]]
+
+
+@router.get("/beneficiaries", response=list[BillBeneficiaryOut], auth=JWTAuth())
+def list_bill_beneficiaries(request):
+    return [_bill_beneficiary_out(item) for item in BillBeneficiary.objects.filter(user=request.auth)]
+
+
+@router.post("/beneficiaries", response=BillBeneficiaryOut, auth=JWTAuth())
+def save_bill_beneficiary(request, payload: BillBeneficiaryIn):
+    values = {
+        "name": payload.name.strip(),
+        "category": payload.category.strip().upper(),
+        "biller_code": payload.biller_code.strip(),
+        "biller_name": payload.biller_name.strip(),
+        "item_code": payload.item_code.strip(),
+        "item_name": payload.item_name.strip(),
+        "customer_id": payload.customer_id.strip(),
+        "customer_name": payload.customer_name.strip(),
+    }
+    required = ("name", "category", "biller_code", "item_code", "customer_id")
+    if any(not values[field] for field in required):
+        raise HttpError(422, "Name, category, provider, plan and customer ID are required.")
+    limits = {
+        "name": 80,
+        "category": 30,
+        "biller_code": 30,
+        "biller_name": 120,
+        "item_code": 40,
+        "item_name": 160,
+        "customer_id": 60,
+        "customer_name": 160,
+    }
+    if any(len(values[field]) > limit for field, limit in limits.items()):
+        raise HttpError(422, "One or more bill beneficiary fields exceed the allowed length.")
+    beneficiary, _ = BillBeneficiary.objects.update_or_create(
+        user=request.auth,
+        biller_code=values["biller_code"],
+        item_code=values["item_code"],
+        customer_id=values["customer_id"],
+        defaults=values,
+    )
+    return _bill_beneficiary_out(beneficiary)
+
+
+@router.delete("/beneficiaries/{beneficiary_id}", auth=JWTAuth())
+def delete_bill_beneficiary(request, beneficiary_id: int):
+    deleted, _ = BillBeneficiary.objects.filter(user=request.auth, pk=beneficiary_id).delete()
+    if not deleted:
+        raise HttpError(404, "Bill beneficiary not found.")
+    return {"status": "deleted"}
 
 
 @router.get("/{reference}", response=PaymentOut, auth=JWTAuth())

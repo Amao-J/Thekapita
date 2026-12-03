@@ -340,35 +340,18 @@
 
         </div>
 
-        <!-- Quick Favorites Rail -->
         <div class="bills-section-title bills-beneficiaries-heading">
           <h2>Frequent &amp; Saved Beneficiaries</h2>
         </div>
-
-        <div class="quick-bills-rail" role="region" aria-label="Frequent Beneficiaries">
-          <button type="button" class="quick-bill-chip" onclick="openBillModal('airtime', '08123456789', 'MTN Nigeria')">
-            <span class="chip-avatar">MTN</span>
-            <span class="chip-details">
-              <strong>08123456789</strong>
-              <span>Airtel / Self</span>
-            </span>
-          </button>
-
-          <button type="button" class="quick-bill-chip" onclick="openBillModal('electricity', '4509-2819-0012', 'Ikeja Electric (IKEDC)')">
-            <span class="chip-avatar bg-blue">IKEDC</span>
-            <span class="chip-details">
-              <strong>4509-2819-0012</strong>
-              <span>Apartment Meter</span>
-            </span>
-          </button>
-
-          <button type="button" class="quick-bill-chip" onclick="openBillModal('cable', '702910293', 'DStv Premium')">
-            <span class="chip-avatar bg-purple">DStv</span>
-            <span class="chip-details">
-              <strong>702910293</strong>
-              <span>Living Room Decoder</span>
-            </span>
-          </button>
+        <div id="billBeneficiariesContainer" aria-live="polite">
+          <h3 class="bill-beneficiary-subheading">Frequent bill accounts</h3>
+          <div class="quick-bills-rail" id="frequentBillRail" role="region" aria-label="Frequent bill accounts">
+            <p class="bill-beneficiary-message">Loading recent bill accounts…</p>
+          </div>
+          <h3 class="bill-beneficiary-subheading">Saved bill accounts</h3>
+          <div class="quick-bills-rail" id="savedBillRail" role="region" aria-label="Saved bill accounts">
+            <p class="bill-beneficiary-message">Loading saved bill accounts…</p>
+          </div>
         </div>
 
       </section>
