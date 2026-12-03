@@ -1255,3 +1255,13 @@
   text-decoration: none;
   font-size: 12px;
 }
+
+.module-badge {
+        font-size: 10px;
+        background: rgba(0, 208, 132, 0.15);
+        color: var(--emerald-dark);
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 6px;
+        margin-left: 6px;
+      }
