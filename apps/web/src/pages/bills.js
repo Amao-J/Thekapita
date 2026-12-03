@@ -451,7 +451,7 @@ function handlePaid(payment) {
     showBillReceipt(payment);
   } else {
     announceAccessibilityMessage(`${label} is processing.`);
-    showBillReceipt(payment);
+    showSuccessAlert(`${label} is processing.\nYou have been charged \u20A6${Number(payment.total).toLocaleString()}. If it can't be completed you'll be refunded automatically. We'll update your history shortly.`);
     watchPayment(payment.reference, document.getElementById('billHistoryContainer'), (settledPayment) => {
       fetchLiveWalletBalance();
       if (settledPayment.status === 'successful') showBillReceipt(settledPayment);
