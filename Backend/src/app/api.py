@@ -19,7 +19,7 @@ from .auth import JWTAuth, decode_token, issue_token_pair
 from .throttles import anon_throttle
 from .idempotency import IdempotencyConflict, get_or_create_idempotent_response
 from . import ledger, legal, password_reset
-from .models import LedgerEntry, Profile, RideBooking, RideDriver, ServicePreference, SocialAccount, UsedRefreshToken, UserSettings, Wallet, WalletBeneficiary, WalletFundingRequest
+from .models import LedgerEntry, PasswordResetCode, Profile, RideBooking, RideDriver, ServicePreference, SocialAccount, UsedRefreshToken, UserSettings, Wallet, WalletBeneficiary, WalletFundingRequest
 from .ride_service import RideServiceError, cancel_ride as cancel_ride_request, dispatch_requested_ride
 from .schemas import (
     GoogleLoginIn,
@@ -309,6 +309,45 @@ def update_profile(request, payload: ProfileUpdateIn):
             setattr(profile, field, value.strip())
     profile.save()
     return _profile_out(user)
+
+
+@profile_router.delete("/me", response={204: None}, auth=JWTAuth())
+@transaction.atomic
+def delete_profile(request):
+    user = User.objects.select_for_update().get(pk=request.auth.pk)
+    wallet = Wallet.objects.select_for_update().filter(user=user).first()
+    if wallet and wallet.balance != Decimal("0.00"):
+        raise HttpError(409, "Withdraw or transfer your wallet balance before closing your account.")
+
+    from bills.models import BillPayment, Withdrawal
+
+    if (
+        (wallet and wallet.funding_requests.filter(status=WalletFundingRequest.Status.PENDING).exists())
+        or BillPayment.objects.filter(user=user, status=BillPayment.Status.PENDING).exists()
+        or Withdrawal.objects.filter(user=user, status=Withdrawal.Status.PENDING).exists()
+    ):
+        raise HttpError(409, "Resolve pending funding, bill, or withdrawal transactions before closing your account.")
+
+    Profile.objects.filter(user=user).delete()
+    ServicePreference.objects.filter(user=user).delete()
+    UserSettings.objects.filter(user=user).delete()
+    SocialAccount.objects.filter(user=user).delete()
+    WalletBeneficiary.objects.filter(Q(owner=user) | Q(beneficiary=user)).delete()
+    PasswordResetCode.objects.filter(user=user).delete()
+    user.notifications.all().delete()
+    user.push_devices.all().delete()
+
+    user.username = f"closed-account-{user.pk}"
+    user.email = ""
+    user.first_name = ""
+    user.last_name = ""
+    user.last_login = None
+    user.is_active = False
+    user.set_unusable_password()
+    user.save(update_fields=[
+        "username", "email", "first_name", "last_name", "last_login", "is_active", "password",
+    ])
+    return 204, None
 
 
 def _apply_partial(instance, payload):

@@ -12,6 +12,7 @@ export const ENDPOINTS = Object.freeze({
   },
   profile: {
     me: '/profile/me',
+    closeAccount: '/profile/me',
     preferences: '/profile/preferences',
     settings: '/profile/settings',
     legalAccept: '/profile/legal/accept', // POST {terms_version, privacy_version}

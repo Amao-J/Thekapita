@@ -125,6 +125,11 @@ export async function updateProfile(profile) {
   return user;
 }
 
+export async function closeAccount() {
+  await authorizedRequest(ENDPOINTS.profile.closeAccount, { method: 'DELETE' });
+  logout();
+}
+
 export async function updatePreferences(prefs) {
   const preferences = await authorizedRequest(ENDPOINTS.profile.preferences, { method: 'PATCH', body: prefs });
   state = { ...state, user: { ...state.user, preferences } };

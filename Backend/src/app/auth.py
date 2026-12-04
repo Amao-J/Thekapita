@@ -64,7 +64,9 @@ class JWTAuth(HttpBearer):
         if not settings.LEGAL_ENFORCE or request.method in ("GET", "HEAD", "OPTIONS"):
             return
         path = request.path
-        if path.startswith(("/api/auth/", "/api/profile/legal/")):
+        if path.startswith(("/api/auth/", "/api/profile/legal/")) or (
+            request.method == "DELETE" and path == "/api/profile/me"
+        ):
             return
         from . import legal   # local import: legal -> models -> auth would be circular at import time
         if not legal.is_accepted(user):

@@ -2,7 +2,7 @@
    PROFILE CONTROLLER & TAB SWITCHING
    ========================================== */
 import { refreshBalance, getBalanceDisplay } from '../state/ledger.js';
-import { isAuthenticated, hydrateProfile, updateProfile, getCurrentUser, logout } from '../state/session.js';
+import { isAuthenticated, hydrateProfile, updateProfile, closeAccount, getCurrentUser, logout } from '../state/session.js';
 
 if (!isAuthenticated()) {
   window.location.href = 'auth.html';
@@ -107,6 +107,24 @@ function copyKapitaId() {
 function signOut() {
   logout();
   window.location.href = 'auth.html';
+}
+
+async function deleteAccount() {
+  const confirmed = window.confirm(
+    'Close and erase your profile? Your wallet must be empty. Your append-only financial ledger and transaction records will be retained. This cannot be undone.',
+  );
+  if (!confirmed) return;
+
+  const button = document.querySelector('.danger-btn');
+  if (button) button.disabled = true;
+  try {
+    await closeAccount();
+    window.location.href = 'auth.html';
+  } catch (err) {
+    window.alert(err.message || 'Could not close your account. Please try again.');
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 /* ==========================================
@@ -289,3 +307,4 @@ window.openQrModal = openQrModal;
 window.closeQrModal = closeQrModal;
 window.copyKapitaId = copyKapitaId;
 window.signOut = signOut;
+window.deleteAccount = deleteAccount;
