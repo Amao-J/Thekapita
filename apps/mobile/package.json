@@ -2,7 +2,7 @@
   "name": "@thekapita/mobile",
   "version": "0.1.0",
   "private": true,
- "main": "expo-router/entry",
+  "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
@@ -22,6 +22,7 @@
     "expo-notifications": "*",
     "expo-router": "~57.0.29",
     "expo-secure-store": "~57.0.4",
+    "expo-splash-screen": "~57.0.12",
     "expo-status-bar": "~57.0.1",
     "react": "19.2.3",
     "react-native": "0.86.3",
