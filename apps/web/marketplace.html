@@ -251,6 +251,17 @@
                 <p class="step-subtitle">Enter where your items should be delivered</p>
               </div>
             </div>
+            <fieldset class="market-delivery-options">
+              <legend class="checkout-field">Delivery speed</legend>
+              <label class="market-delivery-option">
+                <input type="radio" name="delivery_option" value="standard" checked>
+                <span><strong>Standard</strong><small>Regular dispatch</small></span>
+              </label>
+              <label class="market-delivery-option">
+                <input type="radio" name="delivery_option" value="express">
+                <span><strong>Express</strong><small>Priority dispatch</small></span>
+              </label>
+            </fieldset>
             <label class="checkout-field" for="deliveryFullName">Full name</label>
             <input class="promo-input" id="deliveryFullName" name="full_name" maxlength="150" autocomplete="name" required>
             <label class="checkout-field" for="deliveryPhone">Phone</label>
@@ -261,6 +272,13 @@
             <input class="promo-input" id="deliveryCity" name="city" maxlength="100" autocomplete="address-level2" required>
             <label class="checkout-field" for="deliveryState">State</label>
             <input class="promo-input" id="deliveryState" name="state" maxlength="100" autocomplete="address-level1" required>
+            <button type="button" class="filter-pill-btn" id="estimateMarketplaceDelivery">Estimate route distance</button>
+            <p class="market-delivery-estimate">
+              Your delivery address and each seller's dispatch address are sent to the configured geocoder to calculate an OSRM route.
+              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>.
+              Delivery rates are not configured yet, so no delivery fee will be charged.
+            </p>
+            <p class="market-delivery-estimate" id="marketDeliveryEstimate" aria-live="polite"></p>
           </form>
 
           <div class="checkout-section-card">
@@ -281,6 +299,10 @@
               <div class="summary-row">
                 <span>Items Subtotal</span>
                 <strong id="checkoutSubtotal">₦0.00</strong>
+              </div>
+              <div class="summary-row">
+                <span>Delivery</span>
+                <strong id="checkoutDeliveryFee">Not configured · ₦0.00</strong>
               </div>
               <hr class="summary-divider">
               <div class="summary-total-row">

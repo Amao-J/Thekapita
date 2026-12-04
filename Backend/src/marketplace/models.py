@@ -31,6 +31,10 @@ def _unique_slug(model, text, instance_pk=None, max_length=300):
 class Seller(TimeStampedModel):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="seller")
     store_name = models.CharField(max_length=120)
+    dispatch_address = models.CharField(
+        max_length=255, blank=True,
+        help_text="Dedicated pickup address used for marketplace delivery estimates; not shown publicly.",
+    )
     is_verified = models.BooleanField(default=False, help_text="Shows the verified badge on listings.")
     is_active = models.BooleanField(default=True)
 
@@ -180,6 +184,8 @@ class ProductImage(TimeStampedModel):
 
 class Order(TimeStampedModel):
     IN_ESCROW, SHIPPED, COMPLETED, CANCELLED = "in_escrow", "shipped", "completed", "cancelled"
+    STANDARD, EXPRESS = "standard", "express"
+    DELIVERY_CHOICES = [(STANDARD, "Standard"), (EXPRESS, "Express")]
     STATUS_CHOICES = [
         (IN_ESCROW, "Paid - held in escrow"),
         (SHIPPED, "Shipped"),
@@ -190,6 +196,7 @@ class Order(TimeStampedModel):
     reference = models.CharField(max_length=40, unique=True)
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="marketplace_orders")
     seller = models.ForeignKey(Seller, on_delete=models.PROTECT, related_name="orders")
+    delivery_option = models.CharField(max_length=10, choices=DELIVERY_CHOICES, default=STANDARD)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=IN_ESCROW, db_index=True)
     total = models.DecimalField(max_digits=12, decimal_places=2)
     full_name = models.CharField(max_length=150, blank=True)

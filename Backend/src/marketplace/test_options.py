@@ -34,8 +34,9 @@ class ProductOptions(TestCase):
         self.mug = Product.objects.create(seller=self.seller, name="Mug", category=cat, price=1000, stock=5)
         self.delivery = {"full_name": "B", "phone": "1", "address": "a", "city": "c", "state": "s"}
 
-    def post(self, items, key="k1"):
-        return self.client.post("/api/marketplace/orders", data=json.dumps({"items": items, "delivery": self.delivery}),
+    def post(self, items, key="k1", delivery_option="standard"):
+        delivery = {**self.delivery, "delivery_option": delivery_option}
+        return self.client.post("/api/marketplace/orders", data=json.dumps({"items": items, "delivery": delivery}),
                                 content_type="application/json", HTTP_IDEMPOTENCY_KEY=key,
                                 HTTP_AUTHORIZATION=f"Bearer {issue_token_pair(self.buyer)['access_token']}")
 
@@ -66,6 +67,17 @@ class ProductOptions(TestCase):
         self.assertEqual(self.shirt.stock, 2)
         shirt_line = next(i for i in res.json()["orders"][0]["items"] if i["product_id"] == self.shirt.id and i["qty"] == 1)
         self.assertEqual(shirt_line["options"], {"Size": "M", "Color": "Red"})
+
+    def test_delivery_option_is_saved_and_returned(self):
+        response = self.post([{"id": self.mug.id, "qty": 1}], delivery_option="express")
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["orders"][0]["delivery_option"], "express")
+        self.assertEqual(response.json()["orders"][0]["delivery_option_label"], "Express")
+
+    def test_unknown_delivery_option_is_rejected(self):
+        response = self.post([{"id": self.mug.id, "qty": 1}], delivery_option="overnight")
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(OrderItem.objects.count(), 0)
 
     def test_missing_or_invalid_choice_is_refused_and_nothing_is_charged(self):
         for options in ({}, {"Size": "M"}, {"Size": "XL", "Color": "Red"}, {"Size": "M", "Color": "Red", "Fit": "slim"}):

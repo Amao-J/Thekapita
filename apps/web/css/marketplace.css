@@ -1244,6 +1244,49 @@ html body .wallet-container {
   font-weight: 700;
 }
 
+.market-delivery-options {
+  display: flex;
+  gap: 12px;
+  padding: 0;
+  margin: 0 0 12px;
+  border: 0;
+}
+
+.market-delivery-options legend {
+  padding: 0;
+}
+
+.market-delivery-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.market-delivery-option input {
+  margin-top: 3px;
+  accent-color: #008a57;
+}
+
+.market-delivery-option span {
+  display: grid;
+  gap: 3px;
+}
+
+.market-delivery-option small,
+.market-delivery-estimate {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.market-delivery-estimate {
+  line-height: 1.5;
+}
+
 #checkoutDelivery .promo-input {
   box-sizing: border-box;
   width: 100%;

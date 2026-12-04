@@ -181,6 +181,9 @@ RIDE_PLATFORM_FEE_PERCENT = os.environ.get("RIDE_PLATFORM_FEE_PERCENT", "12.5")
 TOMTOM_API_KEY = os.environ.get("TOMTOM_API_KEY", "")
 ROUTING_PROVIDER = os.environ.get("ROUTING_PROVIDER", "tomtom" if TOMTOM_API_KEY else "osrm")
 OSRM_BASE_URL = os.environ.get("OSRM_BASE_URL", "https://router.project-osrm.org")
+MARKETPLACE_GEOCODER_URL = os.environ.get(
+    "MARKETPLACE_GEOCODER_URL", "https://nominatim.openstreetmap.org/search",
+)
 
 # Google Places photos for directory listings that have no photo of their own (manage.py fetch_google_photos).
 # Create a key in Google Cloud with ONLY "Places API (New)" enabled and restrict it to your server's IP.

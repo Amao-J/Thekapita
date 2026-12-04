@@ -19,7 +19,7 @@ def _thumb(fieldfile):
 
 @admin.register(Seller)
 class SellerAdmin(admin.ModelAdmin):
-    list_display = ("store_name", "user", "is_verified", "is_active")
+    list_display = ("store_name", "user", "dispatch_address", "is_verified", "is_active")
     list_filter = ("is_verified", "is_active")
     search_fields = ("store_name", "user__email")
     autocomplete_fields = ()

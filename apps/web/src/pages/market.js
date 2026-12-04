@@ -633,6 +633,36 @@ function renderCheckoutSummary() {
   }
 }
 
+async function estimateMarketplaceDelivery() {
+  const form = document.getElementById('checkoutDelivery');
+  const button = document.getElementById('estimateMarketplaceDelivery');
+  const output = document.getElementById('marketDeliveryEstimate');
+  if (!form || !button || !output) return;
+  const addressFields = ['deliveryAddress', 'deliveryCity', 'deliveryState'].map((id) => document.getElementById(id));
+  if (addressFields.some((field) => !field?.reportValidity())) return;
+
+  button.disabled = true;
+  output.textContent = 'Calculating road distance with OSRM…';
+  try {
+    const result = await authorizedRequest('/marketplace/delivery-estimate', {
+      method: 'POST',
+      body: {
+        product_ids: [...new Set(getItems().map((item) => Number(item.id)))],
+        address: addressFields[0].value,
+        city: addressFields[1].value,
+        state: addressFields[2].value,
+      },
+    });
+    const routeLines = result.estimates.map((estimate) =>
+      `${estimate.seller_name}: ${Number(estimate.distance_km).toFixed(1)} km, about ${Number(estimate.drive_minutes)} min driving`);
+    output.textContent = `${routeLines.join(' · ')}. ${result.message} Driving time is a route estimate, not a delivery-time guarantee.`;
+  } catch (err) {
+    output.textContent = err instanceof ApiError ? err.message : 'Could not estimate the delivery route.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function hydrateMarketplaceBalance() {
   const balance = document.getElementById('checkoutWalletBalance');
   const headerBalance = document.getElementById('marketWalletBalance');
@@ -967,7 +997,10 @@ async function loadOrders() {
           </div>
           <div class="order-card-footer">
             <div class="escrow-status-pill">${esc(order.status_label)}</div>
-            <div class="order-total-block"><span>Total:</span><strong>${formatMoney(order.total)}</strong></div>
+            <div class="order-total-block">
+              <span>${esc(order.delivery_option_label)} delivery · Total:</span>
+              <strong>${formatMoney(order.total)}</strong>
+            </div>
           </div>
           ${['in_escrow', 'shipped'].includes(order.status) ? `
             <div style="padding: 0 20px 16px; display: flex; gap: 8px; flex-wrap: wrap;">
@@ -1066,6 +1099,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
   document.getElementById('marketProductsGrid')?.addEventListener('click', handleAddToCart);
+  document.getElementById('estimateMarketplaceDelivery')?.addEventListener('click', estimateMarketplaceDelivery);
+  ['deliveryAddress', 'deliveryCity', 'deliveryState'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', () => {
+      const output = document.getElementById('marketDeliveryEstimate');
+      if (output) output.textContent = 'Address changed. Recalculate the route estimate if needed.';
+    });
+  });
   document.getElementById('viewWishlist')?.addEventListener('click', handleAddToCart);
   const detailContainer = document.querySelector('#viewProductDetail .product-detail-container');
   if (detailContainer) {

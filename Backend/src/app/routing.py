@@ -148,3 +148,19 @@ def get_route(origin, destination) -> Route:
         cache.set(cache_key, asdict(route), 60 if route.traffic else 600)
         return route
     raise RoutingError(str(last_error or "no routing provider available"))
+
+
+def get_osrm_route(origin, destination) -> Route:
+    """Get a distance and typical drive-time estimate from OSRM, regardless of the primary ride provider."""
+    o = (round(origin[0], 5), round(origin[1], 5))
+    d = (round(destination[0], 5), round(destination[1], 5))
+    if haversine_km(*o, *d) < 0.02:
+        return Route(0.0, 0.0, 0.0, 0.0, False, "osrm", [])
+
+    cache_key = f"route:osrm:{o[0]:.4f},{o[1]:.4f}:{d[0]:.4f},{d[1]:.4f}"
+    cached = cache.get(cache_key)
+    if cached:
+        return Route(**cached)
+    route = _osrm(o, d)
+    cache.set(cache_key, asdict(route), 600)
+    return route

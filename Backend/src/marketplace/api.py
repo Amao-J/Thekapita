@@ -6,9 +6,12 @@ from ninja.throttling import AnonRateThrottle
 
 from app.auth import JWTAuth
 from app.idempotency import IdempotencyConflict, get_or_create_idempotent_response
+from app import routing
+from app.throttles import user_throttle
 from directory.storage import stored_file_url
 
 from . import attributes, services
+from .delivery import geocode_address
 from .media import PUBLIC_PREFIXES, generate_presigned_url, signed_url
 from .models import Category, Order, Product
 
@@ -72,11 +75,19 @@ class DeliveryIn(Schema):
     address: str = Field("", max_length=255)
     city: str = Field("", max_length=100)
     state: str = Field("", max_length=100)
+    delivery_option: str = Field(Order.STANDARD, pattern="^(standard|express)$")
 
 
 class OrderCreateIn(Schema):
     items: list[OrderItemIn] = Field(..., min_length=1, max_length=50)
     delivery: DeliveryIn | None = None
+
+
+class DeliveryEstimateIn(Schema):
+    product_ids: list[int] = Field(..., min_length=1, max_length=50)
+    address: str = Field(..., min_length=1, max_length=255)
+    city: str = Field(..., min_length=1, max_length=100)
+    state: str = Field(..., min_length=1, max_length=100)
 
 
 class OrderItemOut(Schema):
@@ -91,6 +102,8 @@ class OrderOut(Schema):
     reference: str
     status: str
     status_label: str
+    delivery_option: str
+    delivery_option_label: str
     seller_name: str
     total: float
     created_at: str
@@ -129,6 +142,7 @@ def _product(p, request, with_gallery=False):
 def _order(o):
     return {
         "reference": o.reference, "status": o.status, "status_label": o.get_status_display(),
+        "delivery_option": o.delivery_option, "delivery_option_label": o.get_delivery_option_display(),
         "seller_name": o.seller.store_name, "total": float(o.total), "created_at": o.created_at.isoformat(),
         "items": [{"product_id": i.product_id, "name": i.name, "unit_price": float(i.unit_price), "qty": i.qty,
                    "options": i.options or {}}
@@ -191,6 +205,52 @@ def presign(request, key: str = ""):
 
 # ---- orders (auth) ---------------------------------------------------------
 
+@router.post("/delivery-estimate", auth=JWTAuth(), throttle=[user_throttle("marketplace_delivery_estimate", "30/m")])
+def delivery_estimate(request, payload: DeliveryEstimateIn):
+    products = list(
+        Product.objects.filter(
+            id__in=set(payload.product_ids), is_active=True, seller__is_active=True,
+        ).select_related("seller").order_by("seller_id")
+    )
+    if len({product.id for product in products}) != len(set(payload.product_ids)):
+        raise HttpError(422, "One or more products are no longer available.")
+
+    seller_groups = {}
+    for product in products:
+        seller_groups[product.seller_id] = product.seller
+
+    if any(not seller.dispatch_address.strip() for seller in seller_groups.values()):
+        missing_seller = next(seller for seller in seller_groups.values() if not seller.dispatch_address.strip())
+        raise HttpError(422, f"{missing_seller.store_name} has not set a dispatch address yet.")
+
+    destination_address = ", ".join(part for part in (payload.address, payload.city, payload.state, "Nigeria") if part)
+    destination = geocode_address(destination_address)
+    if destination is None:
+        raise HttpError(422, "Could not locate that delivery address for a route estimate.")
+
+    estimates = []
+    for seller in seller_groups.values():
+        origin = geocode_address(f"{seller.dispatch_address}, Nigeria")
+        if origin is None:
+            raise HttpError(422, f"Could not locate {seller.store_name}'s dispatch address.")
+        if routing.haversine_km(*origin, *destination) > routing.MAX_STRAIGHT_KM:
+            raise HttpError(422, "This delivery address is too far away for a road estimate.")
+        try:
+            route = routing.get_osrm_route(origin, destination)
+        except routing.RoutingError:
+            raise HttpError(502, "Road distance estimates are unavailable right now.")
+        estimates.append({
+            "seller_name": seller.store_name,
+            "distance_km": route.distance_km,
+            "drive_minutes": max(1, round(route.duration_min)) if route.distance_km else 0,
+        })
+    return {
+        "estimates": estimates,
+        "delivery_fee": 0,
+        "message": "Delivery rates are not configured yet; no delivery fee will be charged.",
+    }
+
+
 @router.post("/orders", auth=JWTAuth())
 def create_orders(request, payload: OrderCreateIn):
     key = request.headers.get("Idempotency-Key")
@@ -206,6 +266,7 @@ def create_orders(request, payload: OrderCreateIn):
             "phone": d.get("phone") or (profile.phone if profile else ""),
             "address": d.get("address") or (profile.address if profile else ""),
             "city": d.get("city", ""), "state": d.get("state", ""),
+            "delivery_option": d.get("delivery_option", Order.STANDARD),
         }
         try:
             orders = services.place_orders(user, [(i.id, i.qty, i.options) for i in payload.items], delivery)
