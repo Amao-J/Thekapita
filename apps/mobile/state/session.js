@@ -86,6 +86,24 @@ export async function register({ fullName, email, phone, password, acceptTerms =
   registerForPush(authorizedRequest);
 }
 
+/** Forgot-password flow (no session involved, so plain request(), not authorizedRequest()).
+ *  1) requestPasswordReset emails a code  2) verifyResetCode trades it for a short-lived reset token
+ *  3) resetPassword sets the new password. The user then signs in normally. */
+export function requestPasswordReset(identifier) {
+  return request(ENDPOINTS.auth.forgotPassword, { method: 'POST', body: { identifier } });
+}
+
+export function verifyResetCode(identifier, code) {
+  return request(ENDPOINTS.auth.verifyResetCode, { method: 'POST', body: { identifier, code } });
+}
+
+export function resetPassword(resetToken, newPassword) {
+  return request(ENDPOINTS.auth.resetPassword, {
+    method: 'POST',
+    body: { reset_token: resetToken, new_password: newPassword },
+  });
+}
+
 export async function hydrateProfile() {
   const user = await authorizedRequest(ENDPOINTS.profile.me);
   state = { ...state, user };

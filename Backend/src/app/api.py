@@ -18,7 +18,7 @@ from ninja.errors import HttpError
 from .auth import JWTAuth, decode_token, issue_token_pair
 from .throttles import anon_throttle
 from .idempotency import IdempotencyConflict, get_or_create_idempotent_response
-from . import ledger, legal
+from . import ledger, legal, password_reset
 from .models import LedgerEntry, Profile, RideBooking, RideDriver, ServicePreference, SocialAccount, UsedRefreshToken, UserSettings, Wallet, WalletBeneficiary, WalletFundingRequest
 from .ride_service import RideServiceError, cancel_ride as cancel_ride_request, dispatch_requested_ride
 from .schemas import (
@@ -32,7 +32,7 @@ from .schemas import (
     SettingsIn,
     SettingsOut,
     TransactionOut,
-    FundWalletIn, LoginIn, ProfileOut, ProfileUpdateIn, RefreshIn,
+    FundWalletIn, ForgotPasswordIn, LoginIn, MessageOut, ProfileOut, ResetPasswordIn, ResetTokenOut, VerifyResetCodeIn, ProfileUpdateIn, RefreshIn,
     RegisterIn, SendMoneyIn, TokenOut, WalletAnalyticsOut, WalletBalanceOut,
     WalletBeneficiaryIn, WalletBeneficiaryOut,
 )
@@ -44,6 +44,9 @@ api = NinjaAPI(title="theKapita API", version="1.0.0")
 # Brute-force / spam-signup protection (per client IP).
 login_throttle = anon_throttle("login", "10/m")
 register_throttle = anon_throttle("register", "5/m")
+forgot_throttle = anon_throttle("pw_forgot", "5/m")
+verify_code_throttle = anon_throttle("pw_verify", "10/m")
+reset_throttle = anon_throttle("pw_reset", "10/m")
 
 auth_router = Router()
 profile_router = Router()
@@ -132,6 +135,32 @@ def login(request, payload: LoginIn):
     return issue_token_pair(user)
 
 
+FORGOT_REPLY = "If an account matches, we've emailed it a 6-digit code. It expires in 10 minutes."
+
+
+@auth_router.post("/password/forgot", response=MessageOut, throttle=[forgot_throttle])
+def forgot_password(request, payload: ForgotPasswordIn):
+    """Step 1: email a reset code. Same reply whether or not the account exists."""
+    user = _find_user(payload.identifier)
+    if user is not None and user.is_active and user.email:
+        password_reset.request_code(user)
+    return {"detail": FORGOT_REPLY}
+
+
+@auth_router.post("/password/verify", response=ResetTokenOut, throttle=[verify_code_throttle])
+def verify_reset_code(request, payload: VerifyResetCodeIn):
+    """Step 2: trade the emailed code for a short-lived, single-use reset token."""
+    user = _find_user(payload.identifier)
+    return password_reset.verify_code(user if user and user.is_active else None, payload.code)
+
+
+@auth_router.post("/password/reset", response=MessageOut, throttle=[reset_throttle])
+def reset_password(request, payload: ResetPasswordIn):
+    """Step 3: set the new password. The user then signs in normally; refresh tokens from before the reset stop working."""
+    password_reset.reset_password(payload.reset_token, payload.new_password)
+    return {"detail": "Password updated. Sign in with your new password."}
+
+
 @auth_router.post("/refresh", response=TokenOut)
 def refresh(request, payload: RefreshIn):
     try:
@@ -139,7 +168,7 @@ def refresh(request, payload: RefreshIn):
     except Exception:
         raise HttpError(401, "Refresh token is invalid or expired.")
     user = User.objects.filter(pk=int(data["sub"]), is_active=True).first()
-    if user is None:
+    if user is None or password_reset.revoked_since(user, data["iat"]):
         raise HttpError(401, "Refresh token is invalid or expired.")
     # Single-use: the unique jti means a second redemption fails.
     try:

@@ -40,6 +40,36 @@ class RefreshIn(Schema):
     refresh_token: str
 
 
+class ForgotPasswordIn(Schema):
+    identifier: str = Field(min_length=1, max_length=254)  # email or theKapita ID, same as login
+
+
+class VerifyResetCodeIn(Schema):
+    identifier: str = Field(min_length=1, max_length=254)
+    code: str = Field(min_length=1, max_length=12)
+
+
+class ResetTokenOut(Schema):
+    reset_token: str
+    expires_in: int
+
+
+class ResetPasswordIn(Schema):
+    reset_token: str
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def password_min_length(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("Password must be at least 8 characters.")
+        return v
+
+
+class MessageOut(Schema):
+    detail: str
+
+
 class GoogleLoginIn(Schema):
     credential: str  # Google ID token JWT from the browser
 

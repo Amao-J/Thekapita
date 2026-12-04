@@ -14,9 +14,10 @@ ACCESS_TOKEN_TTL_SECONDS = 15 * 60          # short-lived: 15 minutes
 REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days, rotated on use
 
 
-def _issue_token(user_id: int, token_type: str, ttl: int) -> str:
+def _issue_token(user_id: int, token_type: str, ttl: int, **claims) -> str:
     now = int(time.time())
     payload = {
+        **claims,
         "sub": str(user_id),
         "type": token_type,
         "iat": now,

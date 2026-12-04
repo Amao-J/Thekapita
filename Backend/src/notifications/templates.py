@@ -26,3 +26,22 @@ def render(title: str, body: str, cta_label: str = "", cta_path: str = "") -> tu
     )
     text = f"{title}\n\n{body}\n" + (f"\n{cta_label}: {url}\n" if url and cta_label else "") + "\n-- theKapita"
     return html, text
+
+
+def render_code(title: str, intro: str, code: str, footnote: str) -> tuple[str, str]:
+    """Email for a one-time code. Returns (html, text). Deliberately not sent through notify(): the code must not be
+    stored in the notification inbox or pushed to devices."""
+    html = (
+        '<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif">'
+        '<div style="max-width:520px;margin:0 auto;padding:24px">'
+        '<div style="font-size:20px;font-weight:700;color:#0b6b3a;margin-bottom:16px">theKapita</div>'
+        '<div style="background:#fff;border-radius:12px;padding:24px;color:#1a1a1a">'
+        f'<h2 style="margin:0 0 12px;font-size:18px">{escape(title)}</h2>'
+        f'<p style="margin:0;line-height:1.5;font-size:15px">{escape(intro)}</p>'
+        f'<p style="margin:24px 0;font-size:32px;font-weight:700;letter-spacing:8px;text-align:center">{escape(code)}</p>'
+        f'<p style="margin:0;line-height:1.5;font-size:13px;color:#555">{escape(footnote)}</p></div>'
+        '<p style="color:#888;font-size:12px;margin-top:16px">theKapita will never ask for your PIN or password by email.</p>'
+        '</div></body></html>'
+    )
+    text = f"{title}\n\n{intro}\n\n    {code}\n\n{footnote}\n\n-- theKapita"
+    return html, text

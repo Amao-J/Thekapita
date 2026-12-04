@@ -14,6 +14,15 @@ def display_name(user):
     return user.get_full_name() or (f"@{profile.handle}" if getattr(profile, "handle", None) else "someone")
 
 
+# ---- account -----------------------------------------------------------------------------
+
+def password_changed(user, reset_id):
+    notify(user, "password_changed", "Your password was changed",
+           "You just reset your theKapita password and were signed out of other devices. "
+           "If this wasn't you, contact support right away.",
+           data={"screen": "profile"}, dedupe_key=f"password-reset-{reset_id}")
+
+
 # ---- wallet ------------------------------------------------------------------------------
 
 def transfer_received(recipient, sender, amount, reference):

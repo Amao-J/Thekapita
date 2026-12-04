@@ -6,6 +6,9 @@ export const ENDPOINTS = Object.freeze({
     google: '/auth/google',
     refresh: '/auth/refresh',
     logout: '/auth/logout',
+    forgotPassword: '/auth/password/forgot', // POST {identifier} -> {detail}; always 200 (never reveals if the account exists)
+    verifyResetCode: '/auth/password/verify', // POST {identifier, code} -> {reset_token, expires_in}
+    resetPassword: '/auth/password/reset', // POST {reset_token, new_password} -> {detail}
   },
   profile: {
     me: '/profile/me',

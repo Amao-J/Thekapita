@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { validateRegisterForm } from '@thekapita/shared/validators';
 import { ApiError } from '../../api/client.js';
 import { login, register } from '../../state/session.js';
@@ -26,8 +27,10 @@ import Animated, {
 } from 'react-native-reanimated';
 
 export default function SignInScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams();   // ForgotPasswordScreen hands back the identifier after a reset
   const [authMode, setAuthMode] = useState('signin');
-  const [identifier, setIdentifier] = useState('');
+  const [identifier, setIdentifier] = useState(typeof params.identifier === 'string' ? params.identifier : '');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -255,6 +258,23 @@ const indicatorStyle = useAnimatedStyle(() => ({
               accessibilityLabel="Password"
             />
 
+            {authMode === 'signin' ? (
+              <Pressable
+                style={styles.forgotLink}
+                onPress={() =>
+                  router.push({
+                    pathname: '/(auth)/ForgotPasswordScreen',
+                    params: { identifier: identifier.trim() },
+                  })
+                }
+                accessibilityRole="link"
+                accessibilityLabel="Forgot password"
+                hitSlop={8}
+              >
+                <Text style={styles.forgotLinkText}>Forgot password?</Text>
+              </Pressable>
+            ) : null}
+
             <Pressable
               style={[styles.button, busy && styles.buttonDisabled]}
               onPress={handleSubmit}
@@ -412,6 +432,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 2,
+  },
+  forgotLink: {
+    alignSelf: 'flex-end',
+    marginTop: spacing.sm,
+  },
+  forgotLinkText: {
+    color: colors.emeraldDark,
+    fontSize: 13,
+    fontWeight: '700',
   },
   button: {
     alignItems: 'center',

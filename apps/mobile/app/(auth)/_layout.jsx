@@ -14,6 +14,7 @@ export default function TabLayout() {
       >
         <Stack.Screen name="LandingScreen" />
         <Stack.Screen name="SignInScreen" />
+        <Stack.Screen name="ForgotPasswordScreen" />
       </Stack>
 
       <StatusBar backgroundColor="#161622" style="dark" />

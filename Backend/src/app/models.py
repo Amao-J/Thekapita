@@ -71,6 +71,24 @@ class UsedRefreshToken(models.Model):
     used_at = models.DateTimeField(auto_now_add=True)
 
 
+class PasswordResetCode(models.Model):
+    """One emailed 6-digit code for the forgot-password flow. Only an HMAC of the code is stored.
+    Lifecycle: issued -> verified (exchanged for a reset token) -> reset (password changed). `voided` kills a code early
+    (a newer one was requested, too many wrong guesses). `reset_at` doubles as "sign out everywhere": refresh tokens
+    issued before it are refused (see api.refresh)."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    code_hash = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    voided = models.BooleanField(default=False)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    reset_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "-created_at"])]
+
+
 class LedgerEntry(models.Model):
     """Append-only. credit = positive amount, debit = negative. Never edit or delete."""
     class Kind(models.TextChoices):
