@@ -1,15 +1,11 @@
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
 from . import ledger
 from .auth import issue_token_pair
-from .models import LedgerEntry, Profile, Wallet, WalletFundingRequest
+from .models import Profile, Wallet, WalletFundingRequest
 from .test_transfers import make_user
-
-
-User = get_user_model()
 
 
 class AccountClosureTests(TestCase):
@@ -58,11 +54,12 @@ class AccountClosureTests(TestCase):
         self.assertEqual(response.status_code, 204)
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_active)
-        self.assertEqual(self.user.username, f"closed-account-{self.user.pk}")
+        self.assertTrue(self.user.username.startswith(f"closed-account-{self.user.pk}-"))
         self.assertEqual((self.user.email, self.user.first_name, self.user.last_name), ("", "", ""))
         self.assertFalse(self.user.has_usable_password())
         self.assertFalse(Profile.objects.filter(user=self.user).exists())
         self.assertEqual(self.wallet.entries.count(), 2)
+        self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("0.00"))
 
         protected_response = self.client.get("/api/profile/me", **self.headers)

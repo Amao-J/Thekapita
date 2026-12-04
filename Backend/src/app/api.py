@@ -19,7 +19,20 @@ from .auth import JWTAuth, decode_token, issue_token_pair
 from .throttles import anon_throttle
 from .idempotency import IdempotencyConflict, get_or_create_idempotent_response
 from . import ledger, legal, password_reset
-from .models import LedgerEntry, PasswordResetCode, Profile, RideBooking, RideDriver, ServicePreference, SocialAccount, UsedRefreshToken, UserSettings, Wallet, WalletBeneficiary, WalletFundingRequest
+from .models import (
+    LedgerEntry,
+    PasswordResetCode,
+    Profile,
+    RideBooking,
+    RideDriver,
+    ServicePreference,
+    SocialAccount,
+    UsedRefreshToken,
+    UserSettings,
+    Wallet,
+    WalletBeneficiary,
+    WalletFundingRequest,
+)
 from .ride_service import RideServiceError, cancel_ride as cancel_ride_request, dispatch_requested_ride
 from .schemas import (
     GoogleLoginIn,
@@ -337,7 +350,7 @@ def delete_profile(request):
     user.notifications.all().delete()
     user.push_devices.all().delete()
 
-    user.username = f"closed-account-{user.pk}"
+    user.username = f"closed-account-{user.pk}-{uuid.uuid4().hex}"
     user.email = ""
     user.first_name = ""
     user.last_name = ""
