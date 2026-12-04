@@ -22,8 +22,8 @@ class LegalTests(TestCase):
     def test_existing_user_has_not_accepted(self):
         legal = self.me()
         self.assertFalse(legal["accepted"])
-        self.assertTrue(legal["terms_url"].endswith("/terms.html"))
-        self.assertTrue(legal["privacy_url"].endswith("/terms-and-policies-v1.docx"))
+        self.assertTrue(legal["terms_url"].endswith("/terms"))
+        self.assertTrue(legal["privacy_url"].endswith("/privacy"))
 
     def test_accepting_records_versions_ip_and_agent_once(self):
         self.assertEqual(self.accept().status_code, 200)

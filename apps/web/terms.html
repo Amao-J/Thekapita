@@ -1,235 +1,524 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Read the theKapita Platform Terms and Policies, including privacy, payments, refunds, and service-specific terms.">
-  <title>Terms &amp; Policies | theKapita</title>
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem('kapita_theme');
-        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        document.documentElement.dataset.theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
-      } catch (e) {
-        document.documentElement.dataset.theme = 'light';
-      }
-    })();
-  </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Full Version 1.0 theKapita Platform Terms and Policies, published as a legal-review draft.">
+  <meta name="theme-color" content="#f8fafc">
+  <title>Platform Terms &amp; Policies | theKapita</title>
   <style>
-    :root {
-      color-scheme: light;
-      --emerald: #00d084;
-      --emerald-dark: #008755;
-      --black: #121212;
-      --white: #ffffff;
-      --surface: #f8fafc;
-      --surface-muted: #f1f5f9;
-      --border: #e2e8f0;
-      --muted: #475569;
-      --font-heading: 'Bricolage Grotesque', sans-serif;
-      --font-body: 'Montserrat', sans-serif;
-    }
-    :root[data-theme="dark"] {
-      color-scheme: dark;
-      --emerald-dark: #34e5a2;
-      --black: #f8fafc;
-      --white: #0b0f14;
-      --surface: #111822;
-      --surface-muted: #1a2432;
-      --border: #243042;
-      --muted: #94a3b8;
-    }
-    *, *::before, *::after { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body { margin: 0; background: var(--white); color: var(--black); font-family: var(--font-body); line-height: 1.7; }
-    a { color: var(--emerald-dark); }
-    a:focus-visible, button:focus-visible { outline: 3px solid var(--emerald); outline-offset: 3px; }
-    .container { width: min(100% - 40px, 1040px); margin: 0 auto; }
-    .site-header { position: sticky; top: 16px; z-index: 2; padding-top: 16px; }
-    .navbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px 10px 22px; border: 1px solid var(--border); border-radius: 100px; background: color-mix(in srgb, var(--white) 92%, transparent); box-shadow: 0 12px 32px rgba(18,18,18,.08); backdrop-filter: blur(14px); }
-    .brand { display: inline-flex; align-items: baseline; color: var(--black); font: 800 24px/1 var(--font-heading); letter-spacing: -.5px; text-decoration: none; }
-    .brand small { margin-right: 1px; font-size: 14px; font-weight: 500; }
-    .brand span { color: var(--emerald-dark); }
-    .header-actions { display: flex; align-items: center; gap: 10px; }
-    .back-link, .download-link { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border-radius: 100px; font-size: 13px; font-weight: 700; text-decoration: none; }
-    .back-link { color: var(--black); }
-    .back-link:hover { background: var(--surface-muted); }
-    .theme-toggle { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-muted); color: var(--black); cursor: pointer; font-size: 18px; }
-    .download-link { gap: 8px; background: var(--emerald); color: #121212; font-family: var(--font-heading); }
-    .download-link:hover { background: #00b875; }
-    main { padding: 76px 0 100px; }
-    .hero { padding: 42px; border: 1px solid var(--border); border-radius: 28px; background: radial-gradient(circle at 90% 10%, rgba(0,208,132,.13), transparent 38%), var(--surface); }
-    .eyebrow { margin: 0 0 12px; color: var(--emerald-dark); font-size: 12px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
-    h1, h2, h3 { font-family: var(--font-heading); line-height: 1.15; }
-    h1 { margin: 0; font-size: clamp(36px, 6vw, 58px); letter-spacing: -1.5px; }
-    .hero p { max-width: 700px; margin: 18px 0 0; color: var(--muted); }
-    .doc-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
-    .doc-meta span { padding: 6px 12px; border: 1px solid var(--border); border-radius: 100px; background: var(--white); color: var(--muted); font-size: 12px; font-weight: 600; }
-    .notice { margin: 24px 0 34px; padding: 18px 20px; border: 1px solid rgba(0,208,132,.35); border-radius: 16px; background: var(--surface); color: var(--muted); font-size: 13px; }
-    .notice strong { color: var(--black); }
-    .policy-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 28px; }
-    .toc { position: sticky; top: 92px; padding: 20px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
-    .toc h2 { margin: 0 0 12px; font-size: 16px; }
-    .toc ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 12px; }
-    .toc li + li { margin-top: 9px; }
-    .toc a { color: inherit; text-decoration: none; }
-    .toc a:hover { color: var(--emerald-dark); }
-    .policy-sections { display: grid; gap: 16px; }
-    .policy-card { scroll-margin-top: 96px; padding: 26px 28px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
-    .policy-card h2 { margin: 0 0 12px; font-size: 23px; letter-spacing: -.4px; }
-    .policy-card p { margin: 0; color: var(--muted); font-size: 14px; }
-    .policy-card p + p { margin-top: 10px; }
-    .policy-card ul { margin: 12px 0 0; padding-left: 21px; color: var(--muted); font-size: 14px; }
-    .policy-card li + li { margin-top: 6px; }
-    .contact-links { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 12px; font-size: 14px; font-weight: 600; }
-    .page-footer { padding: 24px 0 36px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
-    .page-footer .container { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-    @media (max-width: 720px) {
-      .container { width: min(100% - 28px, 1040px); }
-      .site-header { top: 8px; padding-top: 8px; }
-      .navbar { padding-left: 16px; }
-      .back-link { display: none; }
-      .download-link { padding: 8px 12px; font-size: 12px; }
-      main { padding: 44px 0 64px; }
-      .hero { padding: 28px 22px; border-radius: 22px; }
-      .policy-layout { grid-template-columns: 1fr; }
-      .toc { position: static; }
-      .toc ol { columns: 2; }
-      .policy-card { padding: 22px; }
-    }
-    @media (max-width: 420px) {
-      .brand { font-size: 21px; }
-      .theme-toggle { width: 36px; height: 36px; }
-      .toc ol { columns: 1; }
-    }
+    :root { color-scheme: light; --ink:#14221c; --muted:#52635b; --paper:#fff; --surface:#f7faf8; --line:#dce7e1; --green:#087a4f; --accent:#00c77b; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f2f6f3; color:var(--ink); font:16px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    a { color:var(--green); } a:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+    .top { padding:16px 24px; background:var(--paper); border-bottom:1px solid var(--line); }
+    .nav { max-width:1100px; margin:auto; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+    .brand { color:var(--ink); text-decoration:none; font-weight:800; font-size:22px; } .brand span { color:var(--green); }
+    .links { display:flex; gap:16px; align-items:center; flex-wrap:wrap; font-size:14px; }
+    .action { display:inline-block; padding:8px 13px; border-radius:999px; background:#e5f8ef; font-weight:700; text-decoration:none; }
+    main { max-width:1100px; margin:34px auto 60px; padding:0 20px; }
+    .hero { padding:30px; background:var(--paper); border:1px solid var(--line); border-radius:20px; }
+    .eyebrow { color:#965900; font-size:12px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+    h1,h2,h3 { line-height:1.25; } h1 { margin:.2em 0; font-size:clamp(30px,5vw,44px); }
+    .hero p { color:var(--muted); margin:.6em 0 0; }
+    .draft { margin:20px 0; padding:15px 18px; border:1px solid #e8c67b; border-radius:12px; background:#fff8e7; color:#614400; font-weight:650; }
+    .layout { display:grid; grid-template-columns:250px minmax(0,1fr); align-items:start; gap:20px; margin-top:20px; }
+    aside { position:sticky; top:16px; padding:18px; background:var(--paper); border:1px solid var(--line); border-radius:16px; max-height:calc(100vh - 32px); overflow:auto; }
+    aside h2 { margin:0 0 8px; font-size:17px; } aside ol { margin:0; padding-left:20px; color:var(--muted); font-size:13px; }
+    aside li+li { margin-top:5px; } aside a { text-decoration:none; } aside a:hover { text-decoration:underline; }
+    article { min-width:0; } article h2 { margin:18px 0 8px; padding-top:10px; font-size:24px; } article h3 { margin:18px 0 6px; font-size:18px; }
+    article p { margin:0 0 12px; }
+    .table-wrap { overflow-x:auto; margin:16px 0; border:1px solid var(--line); border-radius:12px; background:var(--paper); }
+    table { width:100%; border-collapse:collapse; font-size:14px; } th,td { text-align:left; vertical-align:top; padding:11px 13px; border-bottom:1px solid var(--line); }
+    th { background:#eaf5ee; } tr:last-child td { border-bottom:0; }
+    footer { padding:24px; border-top:1px solid var(--line); background:var(--paper); color:var(--muted); font-size:13px; } footer div { max-width:1100px; margin:auto; }
+    @media(max-width:760px) { main { margin-top:20px; padding:0 14px; } .hero { padding:22px; } .layout { grid-template-columns:1fr; } aside { position:static; max-height:none; } aside ol { columns:2; } }
+    @media(max-width:440px) { aside ol { columns:1; } .top { padding:14px; } }
   </style>
 </head>
 <body>
-  <header class="site-header">
-    <div class="container navbar">
-      <a class="brand" href="landingpage.html" aria-label="theKapita home"><small>the</small>Kapita<span>.</span></a>
-      <div class="header-actions">
-        <a class="back-link" href="landingpage.html">Back to home</a>
-        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" title="Toggle color theme">☾</button>
-        <a class="download-link" href="terms-and-policies-v1.docx" download>Download full terms <span aria-hidden="true">↓</span></a>
-      </div>
-    </div>
-  </header>
-
-  <main class="container">
-    <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">Legal · Version 1.0</p>
-      <h1 id="page-title">Terms &amp; Policies</h1>
-      <p>These terms explain how theKapita works, what to expect when you use its services, and how we handle privacy, transactions, and complaints.</p>
-      <div class="doc-meta">
-        <span>Effective 25 November 2026</span>
-        <span>Operated by theKapita Ltd.</span>
-        <span>Reg. No. 10014310</span>
-      </div>
-    </section>
-
-    <p class="notice"><strong>Important:</strong> This page is a plain-language overview, not a replacement for the complete Platform Terms &amp; Policies. The official Version 1.0 document contains the full terms, including service-specific rules. Please read it before using the platform.</p>
-
-    <div class="policy-layout">
-      <nav class="toc" aria-label="On this page">
-        <h2>On this page</h2>
-        <ol>
-          <li><a href="#scope">About the platform</a></li>
-          <li><a href="#accounts">Accounts and use</a></li>
-          <li><a href="#privacy">Privacy and data</a></li>
-          <li><a href="#services">Services and providers</a></li>
-          <li><a href="#payments">Payments, refunds and complaints</a></li>
-          <li><a href="#security">Security and communications</a></li>
-          <li><a href="#legal">Availability and legal terms</a></li>
-          <li><a href="#contact">Contact</a></li>
-        </ol>
-      </nav>
-
-      <div class="policy-sections">
-        <section class="policy-card" id="scope">
-          <h2>About the platform</h2>
-          <p>theKapita is a multi-service digital platform developed and operated by theKapita Ltd. A single account provides access to connected services, including Wallet, Bills &amp; Payments, Restaurant, Haven, Logistics, and Marketplace. The complete terms apply across the platform; additional terms apply when you activate or use particular services.</p>
-          <p>By accepting the terms during registration or using the platform after being notified of them, you agree to the applicable terms. If you do not agree, do not register or use the platform.</p>
-        </section>
-
-        <section class="policy-card" id="accounts">
-          <h2>Accounts and acceptable use</h2>
-          <p>You are responsible for providing accurate account information, keeping your credentials secure, and promptly reporting suspected unauthorised access. Use the platform lawfully and do not misuse services, interfere with their operation, or infringe another person's rights. The full document describes account registration, security, and prohibited conduct.</p>
-        </section>
-
-        <section class="policy-card" id="privacy">
-          <h2>Privacy and personal data</h2>
-          <p>The platform's privacy policy describes the personal data used to operate accounts and fulfil transactions, why it is processed, and when it may be shared with payment providers, merchants, service providers, or other recipients. Data shared with a service provider is limited to what is needed for the requested service.</p>
-          <p>Where processing depends on your consent, that consent is requested separately. Accepting the platform terms is not consent to optional processing. Subject to applicable law, you may request access to or correction or deletion of your data, and exercise other data rights by contacting <a href="mailto:dp@thekapita.com">dp@thekapita.com</a>.</p>
-        </section>
-
-        <section class="policy-card" id="services">
-          <h2>Services and third-party providers</h2>
-          <p>Each service has its own terms covering matters such as wallet and payment services, bills, restaurant orders, real estate, logistics, and marketplace transactions. Payment providers, merchants, and other partners may also have separate terms that will be shown where applicable.</p>
-          <p>Some services are supplied by independent merchants or providers. They are responsible for their own goods and services, listings, and legal compliance. The platform facilitates access to those services as described in the full terms.</p>
-        </section>
-
-        <section class="policy-card" id="payments">
-          <h2>Payments, refunds and complaints</h2>
-          <p>Payment, wallet, and transaction conditions depend on the service and, where relevant, the payment provider. If a transaction fails, is duplicated, or a service is not supplied as agreed, report the issue through in-app support with your transaction reference and relevant details.</p>
-          <p>Refund eligibility, cancellation rules, and processing times vary by transaction and service. The full policy explains the review process and escalation options; statutory consumer rights are not removed by these terms.</p>
-        </section>
-
-        <section class="policy-card" id="security">
-          <h2>Security and communications</h2>
-          <p>theKapita and its payment providers may apply security controls and review activity to detect fraud, unauthorised access, and misuse. Transactions or accounts may be delayed or restricted when needed for security or legal compliance. Keep your contact details current and do not share passwords or verification codes.</p>
-          <p>Service and transaction notices may be sent in the app, by push notification, email, or SMS. Marketing messages are separate and may be opted out of through the available settings.</p>
-        </section>
-
-        <section class="policy-card" id="legal">
-          <h2>Availability, disputes and changes</h2>
-          <p>The platform depends on network, payment, and other third-party services and may not always be uninterrupted. The full terms explain the respective responsibilities of theKapita and independent providers, and the limits that apply subject to rights that cannot be excluded by law.</p>
-          <p>Raise concerns through the complaints process first. The agreement is governed by the laws of the Federal Republic of Nigeria, subject to applicable consumer rights and the dispute provisions in the full document. Material changes are notified as described in the terms.</p>
-        </section>
-
-        <section class="policy-card" id="contact">
-          <h2>Contact</h2>
-          <p>For privacy questions or requests, use the privacy contact below. For general or formal legal enquiries, contact the relevant address.</p>
-          <div class="contact-links">
-            <a href="mailto:dp@thekapita.com">Privacy: dp@thekapita.com</a>
-            <a href="mailto:contactus@thekapita.com">General: contactus@thekapita.com</a>
-            <a href="mailto:legal@thekapita.com">Legal: legal@thekapita.com</a>
-          </div>
-        </section>
-      </div>
-    </div>
+  <header class="top"><nav class="nav" aria-label="Main navigation">
+    <a class="brand" href="/">theKapita<span>.</span></a>
+    <div class="links"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a class="action" href="/terms-and-policies-v1.docx" download>Download source DOCX</a></div>
+  </nav></header>
+  <main>
+    <header class="hero"><div class="eyebrow">Version 1.0 &middot; Prepared 25 November 2026</div><h1>Platform Terms &amp; Policies</h1><p>Full Version 1.0 theKapita Platform Terms and Policies, published as a legal-review draft.</p></header>
+    <p class="draft">LEGAL REVIEW DRAFT &mdash; This document is published as a draft and is not a final approved legal instrument.</p>
+    <div class="layout"><aside><h2>Contents</h2><ol>
+        <li><a href="#document-control-and-drafting-conventions">DOCUMENT CONTROL AND DRAFTING CONVENTIONS</a></li>
+        <li><a href="#document-control">Document Control</a></li>
+        <li><a href="#part-i-introduction-and-general-platform-terms">PART I – INTRODUCTION AND GENERAL PLATFORM TERMS</a></li>
+        <li><a href="#1-introduction-and-acceptance-of-terms">1. Introduction and Acceptance of Terms</a></li>
+        <li><a href="#2-definitions-and-interpretation">2. Definitions and Interpretation</a></li>
+        <li><a href="#3-platform-identity-and-role">3. Platform Identity and Role</a></li>
+        <li><a href="#4-eligibility-and-user-registration">4. Eligibility and User Registration</a></li>
+        <li><a href="#5-user-account-management-and-security">5. User Account Management and Security</a></li>
+        <li><a href="#6-general-rules-of-platform-use">6. General Rules of Platform Use</a></li>
+        <li><a href="#7-platform-availability-and-technical-operations">7. Platform Availability and Technical Operations</a></li>
+        <li><a href="#part-ii-platform-wide-policies">PART II – PLATFORM-WIDE POLICIES</a></li>
+        <li><a href="#8-privacy-and-personal-data-protection-policy">8. Privacy and Personal Data Protection Policy</a></li>
+        <li><a href="#9-cookie-and-tracking-technologies-policy">9. Cookie and Tracking Technologies Policy</a></li>
+        <li><a href="#10-acceptable-use-and-community-standards-policy">10. Acceptable Use and Community Standards Policy</a></li>
+        <li><a href="#11-intellectual-property-and-copyright-policy">11. Intellectual Property and Copyright Policy</a></li>
+        <li><a href="#12-consumer-protection-and-fair-trading-policy">12. Consumer Protection and Fair Trading Policy</a></li>
+        <li><a href="#13-refunds-cancellations-reversals-and-disputes-policy">13. Refunds, Cancellations, Reversals and Disputes Policy</a></li>
+        <li><a href="#14-customer-support-and-complaints-policy">14. Customer Support and Complaints Policy</a></li>
+        <li><a href="#15-security-and-fraud-prevention-policy">15. Security and Fraud Prevention Policy</a></li>
+        <li><a href="#16-electronic-communications-and-notifications-policy">16. Electronic Communications and Notifications Policy</a></li>
+        <li><a href="#part-iii-sub-app-terms-and-conditions">PART III – SUB-APP TERMS AND CONDITIONS</a></li>
+        <li><a href="#17-wallet-terms-and-conditions">17. Wallet Terms and Conditions</a></li>
+        <li><a href="#18-bills-payments-terms-and-conditions">18. Bills &amp; Payments Terms and Conditions</a></li>
+        <li><a href="#19-restaurant-terms-and-conditions">19. Restaurant Terms and Conditions</a></li>
+        <li><a href="#20-haven-real-estate-terms-and-conditions">20. Haven – Real Estate Terms and Conditions</a></li>
+        <li><a href="#21-logistics-terms-and-conditions">21. Logistics Terms and Conditions</a></li>
+        <li><a href="#22-marketplace-terms-and-conditions">22. Marketplace Terms and Conditions</a></li>
+        <li><a href="#part-iv-merchant-partner-and-third-party-governance">PART IV – MERCHANT, PARTNER AND THIRD-PARTY GOVERNANCE</a></li>
+        <li><a href="#23-merchant-and-seller-policy">23. Merchant and Seller Policy</a></li>
+        <li><a href="#24-third-party-service-provider-policy">24. Third-Party Service Provider Policy</a></li>
+        <li><a href="#25-third-party-integration-and-api-policy">25. Third-Party Integration and API Policy</a></li>
+        <li><a href="#26-advertising-promotions-and-commercial-activities-policy">26. Advertising, Promotions and Commercial Activities Policy</a></li>
+        <li><a href="#part-v-liability-disputes-and-legal-provisions">PART V – LIABILITY, DISPUTES AND LEGAL PROVISIONS</a></li>
+        <li><a href="#27-platform-responsibilities-and-limitations">27. Platform Responsibilities and Limitations</a></li>
+        <li><a href="#28-indemnification">28. Indemnification</a></li>
+        <li><a href="#29-limitation-of-liability">29. Limitation of Liability</a></li>
+        <li><a href="#30-dispute-resolution-and-governing-law">30. Dispute Resolution and Governing Law</a></li>
+        <li><a href="#31-suspension-restriction-and-termination">31. Suspension, Restriction and Termination</a></li>
+        <li><a href="#32-amendments-and-updates">32. Amendments and Updates</a></li>
+        <li><a href="#33-general-legal-provisions">33. General Legal Provisions</a></li>
+        <li><a href="#part-vi-policy-administration-and-user-acknowledgement">PART VI – POLICY ADMINISTRATION AND USER ACKNOWLEDGEMENT</a></li>
+        <li><a href="#34-policy-administration">34. Policy Administration</a></li>
+        <li><a href="#35-user-acknowledgement-and-acceptance">35. User Acknowledgement and Acceptance</a></li>
+    </ol></aside><article>
+      <p>THEKAPITA</p>
+      <p>PLATFORM TERMS &amp; POLICIES</p>
+      <p>A Multi-Service Digital Platform Developed by Techfy-Africa</p>
+      <p>Operated by theKapita Ltd – Reg. 10014310</p>
+      <p>www.thekapita.com</p>
+      <p>Effective Date: 25 November 2026</p>
+      <p>Document Version 1.0 — Prepared for theKapita</p>
+      <p>TABLE OF CONTENTS</p>
+      <p>DOCUMENT CONTROL AND DRAFTING CONVENTIONS	4</p>
+      <p>PART I – INTRODUCTION AND GENERAL PLATFORM TERMS	5</p>
+      <p>1. Introduction and Acceptance of Terms	5</p>
+      <p>2. Definitions and Interpretation	5</p>
+      <p>3. Platform Identity and Role	7</p>
+      <p>4. Eligibility and User Registration	7</p>
+      <p>5. User Account Management and Security	8</p>
+      <p>6. General Rules of Platform Use	9</p>
+      <p>7. Platform Availability and Technical Operations	9</p>
+      <p>PART II – PLATFORM-WIDE POLICIES	11</p>
+      <p>8. Privacy and Personal Data Protection Policy	11</p>
+      <p>9. Cookie and Tracking Technologies Policy	13</p>
+      <p>10. Acceptable Use and Community Standards Policy	14</p>
+      <p>11. Intellectual Property and Copyright Policy	14</p>
+      <p>12. Consumer Protection and Fair Trading Policy	15</p>
+      <p>13. Refunds, Cancellations, Reversals and Disputes Policy	15</p>
+      <p>14. Customer Support and Complaints Policy	17</p>
+      <p>15. Security and Fraud Prevention Policy	17</p>
+      <p>16. Electronic Communications and Notifications Policy	18</p>
+      <p>PART III – SUB-APP TERMS AND CONDITIONS	19</p>
+      <p>17. Wallet Terms and Conditions	19</p>
+      <p>18. Bills &amp; Payments Terms and Conditions	21</p>
+      <p>19. Restaurant Terms and Conditions	22</p>
+      <p>20. Haven – Real Estate Terms and Conditions	24</p>
+      <p>21. Logistics Terms and Conditions	25</p>
+      <p>22. Marketplace Terms and Conditions	27</p>
+      <p>PART IV – MERCHANT, PARTNER AND THIRD-PARTY GOVERNANCE	30</p>
+      <p>23. Merchant and Seller Policy	30</p>
+      <p>24. Third-Party Service Provider Policy	31</p>
+      <p>25. Third-Party Integration and API Policy	31</p>
+      <p>26. Advertising, Promotions and Commercial Activities Policy	32</p>
+      <p>PART V – LIABILITY, DISPUTES AND LEGAL PROVISIONS	33</p>
+      <p>27. Platform Responsibilities and Limitations	33</p>
+      <p>28. Indemnification	33</p>
+      <p>29. Limitation of Liability	34</p>
+      <p>30. Dispute Resolution and Governing Law	34</p>
+      <p>31. Suspension, Restriction and Termination	35</p>
+      <p>32. Amendments and Updates	35</p>
+      <p>33. General Legal Provisions	36</p>
+      <p>PART VI – POLICY ADMINISTRATION AND USER ACKNOWLEDGEMENT	37</p>
+      <p>34. Policy Administration	37</p>
+      <p>35. User Acknowledgement and Acceptance	37</p>
+      <h2 id="document-control-and-drafting-conventions">DOCUMENT CONTROL AND DRAFTING CONVENTIONS</h2>
+      <h3 id="document-control">Document Control</h3>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Item</th><th scope="col">Detail</th></tr></thead><tbody><tr><td>Document title</td><td>theKapita – Platform Terms &amp; Policies</td></tr><tr><td>Document reference</td><td>KAP-LEG-PTP-001</td></tr><tr><td>Version</td><td>1.0 (legal review draft)</td></tr><tr><td>Preparation date</td><td>25 November 2026</td></tr><tr><td>Effective date</td><td>25 November 2026</td></tr><tr><td>Last updated</td><td>25 November 2026</td></tr><tr><td>Review date</td><td>24 November 2027</td></tr><tr><td>Platform Operator</td><td>theKapita Ltd</td></tr><tr><td>Legal and compliance contact</td><td>legal@theKapita.com</td></tr></tbody></table></div>
+      <h2 id="part-i-introduction-and-general-platform-terms">PART I – INTRODUCTION AND GENERAL PLATFORM TERMS</h2>
+      <p>Summary for users: theKapita brings several everyday services into one app. Some services are run by us; many are provided by independent businesses or partners. This Part explains who can use theKapita, how accounts work, what is expected of you and what we can and cannot promise about availability.</p>
+      <h3 id="1-introduction-and-acceptance-of-terms">1. Introduction and Acceptance of Terms</h3>
+      <p>1.1 About theKapita: theKapita is a multi-service digital platform developed and operated by theKapita Ltd. It gives Users access, through a single Account, to services delivered through connected Sub-Apps. The first-phase Sub-Apps are Wallet, Bills &amp; Payments, Restaurant, Haven (real estate), Logistics and Marketplace.</p>
+      <p>1.2 Purpose and scope: This document (the “Platform Terms &amp; Policies”) is the principal agreement between the Platform Operator and each User. It consists of Part I (general terms), Part II (platform-wide policies), Part III (Sub-App terms), Part IV (rules for Merchants and Third-Party Providers, which also bind them), Part V (liability and legal provisions) and Part VI (administration). It applies to every channel through which theKapita is offered, including the mobile applications, the website and any other access channel we support.</p>
+      <p>1.3 Acceptance: You accept this document by (a) ticking the acceptance box or tapping the equivalent control during registration; (b) completing registration; or (c) using the Platform after being notified of the terms. If you do not agree, you must not register or use the Platform.</p>
+      <p>1.4 Layered acceptance: Acceptance of Parts I, II, IV, V and VI applies to all use of the Platform. The terms in Part III bind you only for each Sub-App you activate or use, and you will be asked to accept them when you first activate that Sub-App. Acceptance of this document is not consent to any processing of Personal Data for which consent is separately required (see clause 8.6 and clause 35).</p>
+      <p>1.5 Electronic acceptance and enforceability: The parties agree that this document may be accepted electronically, that electronic acceptance, records and signatures are valid and enforceable to the fullest extent permitted by Applicable Law, and that we may rely on electronic logs of acceptance (including date, time, version and device identifier) as evidence of agreement. Nothing in this clause applies to any document that Applicable Law requires to be executed in another form.</p>
+      <p>1.6 Order of precedence: If provisions conflict, the following order applies: (a) mandatory Applicable Law; (b) the Sub-App terms in Part III for matters within that Sub-App; (c) the remainder of this document; (d) any in-app notice or order screen that expressly varies a term for a particular Transaction. A Merchant or Third-Party Provider’s own terms bind you only for matters this document leaves to them and only if they were shown to you before you completed the Transaction. They cannot reduce your rights under mandatory law.</p>
+      <p>1.7 Separate agreements: Where the Platform Operator, a Payment Service Provider or another Business Partner requires you to accept its own terms (for example, a regulated Wallet partner’s customer agreement), those terms govern the services that partner provides. We will identify the partner and present its terms before you use that service.</p>
+      <h3 id="2-definitions-and-interpretation">2. Definitions and Interpretation</h3>
+      <p>2.1 Definitions. In this document, the following expressions have these meanings:</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Term</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td>Account</td><td>The Registered User’s unified theKapita profile, through which the User accesses the Platform and one or more Sub-Apps.</td></tr><tr><td>API</td><td>An application programming interface or similar technical connection through which software systems exchange data or instructions.</td></tr><tr><td>Applicable Law</td><td>All laws of the Federal Republic of Nigeria in force from time to time that apply to the relevant party, service or Transaction, including statutes, subsidiary legislation, binding regulations, directives and orders of courts and regulators.</td></tr><tr><td>Business Partner</td><td>A person with whom the Platform Operator has a commercial arrangement to deliver, support or promote the Platform, including Payment Service Providers, API providers and sponsors.</td></tr><tr><td>Buyer</td><td>A User who purchases or seeks to purchase goods through the Marketplace.</td></tr><tr><td>Content</td><td>Text, images, listings, menus, descriptions, data, reviews, software, logos and other material made available through the Platform.</td></tr><tr><td>Merchant</td><td>A business or individual trading through the Platform, including a Seller, a restaurant and a property owner, agent or developer, in each case acting independently of the Platform Operator.</td></tr><tr><td>Payment Service Provider</td><td>A person licensed or otherwise authorised under Applicable Law to provide payment, wallet, collection or settlement services that the Platform Operator integrates or relies on.</td></tr><tr><td>Personal Data</td><td>Any information relating to an identified or identifiable individual, as defined in the Nigeria Data Protection Act 2023.</td></tr><tr><td>Platform</td><td>theKapita as a whole: its mobile applications, website, Sub-Apps, APIs and related services.</td></tr><tr><td>Platform Operator (“we”, “us”, “our”)</td><td>theKapita Ltd, the company that operates the Platform.</td></tr><tr><td>Registered User</td><td>A person whose registration has been completed and accepted.</td></tr><tr><td>Seller</td><td>A Merchant that lists goods for sale on the Marketplace.</td></tr><tr><td>Service Provider</td><td>A person that supplies a service to Users through the Platform, including a Merchant, a delivery provider and a Third-Party Provider.</td></tr><tr><td>Sub-App</td><td>A distinct service module within the Platform: Wallet, Bills &amp; Payments, Restaurant, Haven, Logistics, Marketplace and over 20 other modules.</td></tr><tr><td>Third-Party Provider</td><td>A person other than the Platform Operator that independently supplies services, data or technology used in or through the Platform, including API providers, billers, delivery companies and verification agencies.</td></tr><tr><td>Transaction</td><td>Any payment, transfer, order, booking, request or other exchange initiated through the Platform.</td></tr><tr><td>User</td><td>Any person who accesses or uses the Platform, whether or not registered.</td></tr><tr><td>User-Generated Content</td><td>Content submitted by a User or Merchant, including listings, reviews, photographs, messages and complaints.</td></tr><tr><td>Wallet</td><td>The stored-value or payment-account functionality offered through the Wallet Sub-App, as provided by the Wallet Partner identified under clause 17.2.</td></tr></tbody></table></div>
+      <p>2.2 Interpretation: Headings are for convenience. “Including” is not limiting. References to a statute include it as amended or re-enacted. References to writing include electronic form. “Business Day” means a day other than a Saturday, Sunday or public holiday in the Nigeria. Defined terms keep the same meaning in every Part and in every Schedule. “Delivery Provider” and “Property Advertiser” are defined in clauses 21.1 and 20.1.</p>
+      <h3 id="3-platform-identity-and-role">3. Platform Identity and Role</h3>
+      <p>3.1 Operator: The Platform is operated by theKapita Ltd., a company incorporated in Nigeria with registration number 10014310 and registered office at Abuja, FCT. Nigeria.</p>
+      <p>3.2 Multi-service ecosystem: theKapita is a technology platform that connects Users with services. We make services accessible through one Account; we do not, by doing so, become the provider of every service.</p>
+      <p>3.3 Four service categories: Every service on the Platform falls into one of these categories, and the Platform will identify the category at the point of use:</p>
+      <p>(a) Operated by us: functions we develop, run and are responsible for directly, such as Account management, notifications and the Platform’s interfaces;</p>
+      <p>(b) Facilitated by us: services where we provide the technology through which you contract with or pay another person, and our role is limited to that facilitation;</p>
+      <p>(c) Delivered by independent third parties: services supplied by Merchants and Service Providers on their own account, who are solely responsible for them except as this document provides; and</p>
+      <p>(d) Powered by external technology: features that depend on a Third-Party Provider’s API or system, where we integrate the technology but do not control it.</p>
+      <p>3.4 Intermediary role: Where we act as intermediary or technology facilitator, the contract for the underlying goods or service is between you and the Merchant or Service Provider. We are not their employer, agent, partner or guarantor, and they are not ours, unless we expressly say otherwise in writing.</p>
+      <p>3.5 What this does not do: Clause 3.4 does not remove any responsibility that Applicable Law places on a platform operator, and it does not apply to our own obligations under this document, including those on data protection, security, complaint handling and accurate presentation of the Platform.</p>
+      <h3 id="4-eligibility-and-user-registration">4. Eligibility and User Registration</h3>
+      <p>4.1 Age: You must be at least 18 years old to completely control an Account. However, teens (age 13-17) can have accounts created and regulated by a parent or guardian.</p>
+      <p>4.2 Capacity: You must have legal capacity to enter into binding contracts. A person registering a business Account confirms that they are authorised to bind that business.</p>
+      <p>4.3 Account types: An Individual Account is for personal use. A Business Account is for a registered or unregistered business and may require additional verification (see clause 23). A User may hold a Business Account and an Individual Account only if each is verified separately.</p>
+      <p>4.4 Accurate information: You must give complete and accurate registration information, keep it current and promptly correct any change. We may rely on the information you provide.</p>
+      <p>4.5 Identity verification: We, or a Payment Service Provider or verification agency acting for us, may require you to verify your identity before or after registration, and before you can use certain Sub-Apps or exceed certain limits. Verification requirements for the Wallet are set by the Wallet Partner under Applicable Law (clause 17.5). If you do not complete required verification, we may decline or limit your access.</p>
+      <p>4.6 Approval: Registration is subject to our acceptance. We may decline registration for reasons including incomplete or inconsistent information, failed verification, suspected fraud, prior termination for breach, or legal or regulatory requirements. Where lawful and practicable, we will tell you in general terms why registration was declined.</p>
+      <p>4.7 One person, one Account: You must not create more than one Individual Account, impersonate another person or entity, register an Account for someone else without authority, or register to evade a suspension or restriction.</p>
+      <p>4.8 Suspension and termination: We may suspend or terminate an Account only in accordance with clause 31.</p>
+      <h3 id="5-user-account-management-and-security">5. User Account Management and Security</h3>
+      <p>5.1 Credentials: You must keep your login credentials, PIN, passwords, one-time codes and any biometric or device authentication confidential and must not share them with anyone, including anyone claiming to represent theKapita. We will never ask you for your full password, PIN or one-time code.</p>
+      <p>5.2 Authentication: We may require multi-factor authentication, device binding, PIN or biometric confirmation for log-in and for specified actions. You must use authentication methods that meet the standards we communicate from time to time.</p>
+      <p>5.3 Your responsibility: You are responsible for activity carried out using your credentials, except to the extent that (a) the activity occurred after you notified us under clause 5.4 and we had a reasonable opportunity to act; (b) the loss results from our fault, from our failure to apply our own security controls, or from fraud that we are responsible for under Applicable Law; or (c) Applicable Law or the Wallet Partner’s customer terms allocate the loss to another party.</p>
+      <p>5.4 Reporting: If you suspect unauthorised access, loss of a device or compromise of credentials, you must notify us immediately through the channel in clause 14.2. Reports made by phone or in-app are effective on receipt.</p>
+      <p>5.5 Alerts: We may send alerts about unusual activity, new-device log-ins, changes to details and high-risk Transactions. You should review alerts promptly and respond as instructed.</p>
+      <p>5.6 Recovery: Account recovery requires verification we consider reasonable for the risk. We may delay recovery or change limits while verification is completed.</p>
+      <p>5.7 Deactivation and closure: You may deactivate or close your Account in the app or by written request, subject to clause 31.8 (outstanding Transactions) and to the Wallet closure provisions in clause 17.14. Closure does not erase records we must retain by law.</p>
+      <p>5.8 Consequences: On suspension, restriction or closure, access to some or all Sub-Apps may end. Rights that have accrued, and provisions intended to survive, continue (clause 33.7).</p>
+      <h3 id="6-general-rules-of-platform-use">6. General Rules of Platform Use</h3>
+      <p>6.1 Permitted use: You may use the Platform for lawful, personal or genuine business purposes in accordance with this document.</p>
+      <p>6.2 Prohibited conduct: You must not, and must not help another person to:</p>
+      <p>(a) use the Platform for any unlawful purpose, including fraud, money laundering, terrorist financing, or the sale of prohibited goods;</p>
+      <p>(b) submit false, misleading or deceptive information, listings, reviews or complaints;</p>
+      <p>(c) harass, threaten, defame or abuse any User, Merchant, Service Provider or our staff;</p>
+      <p>(d) circumvent, disable or test the security of the Platform, except under a written vulnerability-disclosure arrangement with us;</p>
+      <p>(e) access Accounts, systems or data without authority;</p>
+      <p>(f) use bots, scrapers or automated tools to extract Content or data, or to place or manipulate orders, listings, reviews or rankings, without our written permission;</p>
+      <p>(g) interfere with or place an unreasonable load on the Platform or any connected system;</p>
+      <p>(h) route Transactions outside the Platform to avoid fees or protections where the Platform’s rules require them to be conducted on the Platform;</p>
+      <p>(i) reverse-engineer, decompile or copy the Platform software, except as Applicable Law permits; or</p>
+      <p>(j) use the Platform in a way that exposes the Platform Operator, other Users or a Business Partner to legal or regulatory liability.</p>
+      <p>6.3 Enforcement: Clause 10 sets out the Acceptable Use and Community Standards Policy, and clause 31 sets out the measures we may take for breach.</p>
+      <h3 id="7-platform-availability-and-technical-operations">7. Platform Availability and Technical Operations</h3>
+      <p>7.1 Availability: We aim to keep the Platform available but do not guarantee uninterrupted or error-free operation. We will not state an availability percentage unless we are able to meet and measure it.</p>
+      <p>7.2 Scheduled maintenance: We will use reasonable efforts to give advance notice in the app or by message of planned maintenance likely to affect Transactions, and to schedule it at times of lower use.</p>
+      <p>7.3 Technical interruptions: Interruptions may occur because of faults, security incidents, power or network failure, or events outside our control (clause 33.5). We will take reasonable steps to restore service and will tell Users when a significant interruption affects Transactions in progress.</p>
+      <p>7.4 Third-party and API failures: Some features depend on Third-Party Providers. If a Third-Party Provider’s system fails or is unavailable, the affected feature may be delayed, limited or unavailable. We will (a) tell you, where practicable, that the feature depends on a third party; (b) take reasonable steps to establish the status of any Transaction in progress; and (c) apply the failed-Transaction and reversal rules in clause 13 and the relevant Sub-App terms.</p>
+      <p>7.5 Updates and compatibility: We may release updates and may require you to update the app, or use a minimum operating system or device specification, to keep using the Platform. Older versions may stop working.</p>
+      <p>7.6 Changes to functionality: We may add, change or remove features. We will give reasonable notice of a change that materially reduces a paid or Transaction-related feature on which you rely, and clause 32 applies.</p>
+      <p>7.7 Suspension of services: We may suspend a Sub-App or function temporarily for maintenance, security, legal or regulatory reasons, or because a Business Partner suspends its service. We may withdraw a Sub-App permanently on reasonable notice, and we will deal with any funds, orders or records in progress in accordance with clauses 17.14, 31.7 and 31.8 and Applicable Law.</p>
+      <h2 id="part-ii-platform-wide-policies">PART II – PLATFORM-WIDE POLICIES</h2>
+      <p>Summary for users: these policies apply across every Sub-App. They explain how we handle your data, what conduct is not allowed, how refunds and complaints work, and how we protect the Platform and you.</p>
+      <h3 id="8-privacy-and-personal-data-protection-policy">8. Privacy and Personal Data Protection Policy</h3>
+      <p>8.1 Controller and scope: For Personal Data processed to operate your Account and the Platform, the Platform Operator is the data controller under the Nigeria Data Protection Act 2023 (“NDPA”). Merchants, Payment Service Providers and other Third-Party Providers that receive your Personal Data for their own purposes are separate controllers and are responsible for their own processing under their own privacy notices. Where a Third-Party Provider processes Personal Data only on our instructions, it acts as our data processor under a written agreement. This policy applies in addition to any Sub-App-specific privacy notice.</p>
+      <p>8.2 Personal Data we collect:</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Category</th><th scope="col">Examples</th><th scope="col">When collected</th></tr></thead><tbody><tr><td>Account and registration</td><td>Name, phone number, email address, password credentials, business details for Business Accounts</td><td>At registration and when you update your profile</td></tr><tr><td>Identity and verification</td><td>Government-issued identification details and verification results, selfie or liveness checks, bank verification details where required by a regulated partner.</td><td>When you complete verification for a Sub-App or limit</td></tr><tr><td>Transaction and payment</td><td>Transaction amounts, dates, counterparties, biller and merchant details, payment references, delivery and order details; payment instrument details are held by the relevant Payment Service Provider</td><td>When you transact</td></tr><tr><td>Location and device</td><td>Device type, operating system, device identifiers, IP address, approximate or precise location where you enable it</td><td>When you use the app, and for location only with your permission</td></tr><tr><td>Communications and support</td><td>Messages, call records, complaint details, attachments</td><td>When you contact us or a Merchant through the Platform</td></tr><tr><td>Sub-App information</td><td>Delivery addresses and package details (Logistics); property searches and enquiries (Haven); order history and dietary notes (Restaurant); shopping activity and reviews (Marketplace); bill and biller information and group bill participants (Bills &amp; Payments)</td><td>As you use each Sub-App</td></tr></tbody></table></div>
+      <p>We do not intentionally collect special categories of Personal Data (such as health, religion or biometric data for unique identification) except where a feature requires it, Applicable Law permits it and, where required, you have given explicit consent. A dietary or allergy note you enter in the Restaurant Sub-App is processed only to transmit it to the restaurant for the order.</p>
+      <p>8.3 Purposes and lawful bases: We process Personal Data only for specified purposes and on a lawful basis recognised by the NDPA:</p>
+      <p>(a) Performance of a contract: creating and managing your Account, executing Transactions, delivering Sub-App services, providing support;</p>
+      <p>(b) Legal obligation: verification, anti-money-laundering and counter-terrorist-financing checks, record-keeping, tax compliance, responding to lawful orders;</p>
+      <p>(c) Legitimate interests: security, fraud prevention, Platform improvement, analytics and debt or dispute handling, where we have assessed that our interests are not overridden by your rights and freedoms, and</p>
+      <p>(d) Consent: optional features such as marketing messages, precise location, non-essential cookies, and any sharing of data with partners for their own marketing.</p>
+      <p>8.4 Unified Account and cross-Sub-App processing: Your single Account allows the Sub-Apps to work together, but it does not make all your information available to every Sub-App, Merchant or partner. The following principles apply:</p>
+      <p>(a) Purpose limitation: Data collected for one Sub-App is used in another only where needed to deliver a service you requested (for example, using your verified Wallet identity to pay a Marketplace order), where Applicable Law requires, or where you have consented.</p>
+      <p>(b) Need-to-know access: Merchants and Service Providers receive only the data needed to fulfil your order, booking or request (for example, a restaurant receives your name, order and delivery address; a Seller receives your name, delivery address and contact number; neither receives your Wallet balance or identity documents).</p>
+      <p>(c) Restricted sensitive data: Identity-verification data and Wallet or payment-account data are held in access-controlled environments and are not visible to Merchants.</p>
+      <p>(d) Internal access controls: Our personnel and engineers access Personal Data only to the extent their role requires.</p>
+      <p>(e) Your choice: Where a cross-Sub-App use depends on consent (for example, personalised recommendations drawn from several Sub-Apps), we will ask separately, and you may withdraw consent in the app settings at any time without affecting your core Account.</p>
+      <p>(f) Visibility to you: The app will show which Sub-Apps are activated on your Account and let you view and manage the data categories each uses.</p>
+      <p>8.5 Sharing: We share Personal Data only with: (a) Payment Service Providers and verification agencies that perform verification and payment services; (b) Merchants and Service Providers to the extent needed to fulfil a Transaction; (c) processors that provide hosting, communications, analytics and support services to us; (d) professional advisers, auditors and insurers under duties of confidentiality; (e) regulators, law-enforcement agencies and courts where required or permitted by Applicable Law; and (f) a successor to our business, subject to equivalent protection. We do not sell Personal Data.</p>
+      <p>8.6 Consent: Where we rely on consent, it will be freely given, specific, informed and unambiguous, requested separately from this document, and as easy to withdraw as to give. Withdrawal does not affect processing already done. Acceptance of this document is not consent to optional processing.</p>
+      <p>8.7 Third-party integrations: When a feature depends on a Third-Party Provider’s API, the Platform sends that provider only the data fields needed for the feature. Before you first use a feature that discloses data to a third party who acts as a separate controller, the app will identify the provider and link to its privacy notice.</p>
+      <p>8.8 Storage and security: We apply technical and organisational measures appropriate to the risk, as required by the NDPA, which may include encryption in transit and at rest, access controls, logging and staff confidentiality obligations. No system is completely secure, and we do not warrant otherwise.</p>
+      <p>8.9 Retention: We keep Personal Data only as long as needed for the purposes collected, including to meet legal, accounting, tax and regulatory retention duties and to establish or defend claims. After the retention period we delete or anonymise the data.</p>
+      <p>8.10 International transfers: We transfer Personal Data outside Nigeria only where the NDPA and Nigeria Data Protection Commission requirements for cross-border transfers are met, for example where the recipient country or organisation provides an adequate level of protection, or another lawful transfer mechanism applies. Where a regulator requires payment-related data to be stored in Nigeria, we will comply.</p>
+      <p>8.11 Your rights: Subject to the exceptions in the NDPA, you may: (a) be informed about how your data is processed; (b) access your Personal Data and receive a copy; (c) request correction of inaccurate data; (d) request erasure where there is no continuing lawful basis or retention duty; (e) restrict or object to processing, including processing for direct marketing; (f) receive your data in a structured, commonly used, machine-readable format and have it transmitted to another controller where technically feasible; (g) withdraw consent; and (h) not be subject to a decision based solely on automated processing that produces legal or similarly significant effects without safeguards, and to request human review.</p>
+      <p>8.12 Exercising your rights: Send a request to dp@theKapita.com or use the privacy settings in the app. We may need to verify your identity. We will respond within the period required by the NDPA 24 hours, and will give reasons if we decline.</p>
+      <p>8.13 Marketing: We send marketing messages only where you have opted in, and you may opt out at any time through the app settings or the unsubscribe link. Opting out does not stop service and transaction messages (clause 16).</p>
+      <p>8.14 Data breaches: If a Personal Data breach is likely to result in a risk to your rights and freedoms, we will notify the Nigeria Data Protection Commission within the period required by the NDPA (currently 72 hours of becoming aware), and, where the breach is likely to result in a high risk, tell you without undue delay with the steps you can take. Where a Third-Party Provider causes a breach affecting your data, we will require it to notify us promptly.</p>
+      <p>8.15 Contact and complaints:</p>
+      <p>Privacy enquiries: dp@thekapita.com . If you are not satisfied with our response, you may complain to the Nigeria Data Protection Commission.</p>
+      <h3 id="9-cookie-and-tracking-technologies-policy">9. Cookie and Tracking Technologies Policy</h3>
+      <p>9.1 What we use: We use cookies, local storage, software development kits, device identifiers and similar technologies in our website and apps.</p>
+      <p>9.2 Categories: (a) Strictly necessary: required for log-in, security and fraud prevention; these cannot be switched off in the Platform. (b) Performance and analytics: measure use and diagnose faults. (c) Functionality: remember preferences. (d) Advertising or personalisation: used only with your consent.</p>
+      <p>9.3 Consent and control: We will request your consent for non-essential technologies before placing them. You can change your choices at any time through the cookie settings in the website footer or app settings, and through your browser or device settings. Blocking some technologies may affect functionality.</p>
+      <p>9.4 Third parties: Analytics and similar tools may be supplied by third parties, which may process data under their own terms. We will list them in the cookie settings once confirmed.</p>
+      <h3 id="10-acceptable-use-and-community-standards-policy">10. Acceptable Use and Community Standards Policy</h3>
+      <p>10.1 Standards: You must treat others with respect and honesty. Clause 6.2 applies in full.</p>
+      <p>10.2 Prohibited transactions and content: You must not use the Platform to transact in, advertise or distribute: illegal goods or services; counterfeit or stolen goods; weapons, ammunition or explosives; controlled drugs; unlicensed financial, gambling or investment services; goods and services the Applicable Law restricts, unless you hold and show any required licence; content that is defamatory, hateful, obscene, or that exploits or endangers children; or material that infringes another person’s rights.</p>
+      <p>10.3 Fraud: You must not misrepresent your identity, a listing, a payment or a delivery; use stolen payment instruments; open Accounts to receive proceeds of crime; or fake orders, reviews, delivery confirmations or payment receipts.</p>
+      <p>10.4 Platform manipulation: You must not artificially influence ratings, search placement, promotions or referral schemes, or collude with others to do so.</p>
+      <p>10.5 Reporting: Report breaches through the “Report” function in the app or at contactus@theKapita.com . We will treat reports confidentially to the extent the law allows.</p>
+      <p>10.6 Enforcement: On a reasonable belief of breach we may remove Content, warn you, restrict features, withhold or reverse a payout, suspend or terminate an Account, and report to the relevant authorities. We will act proportionately and, where practicable, give you an opportunity to respond, except where delay would create risk or the law requires otherwise. You may challenge our decision through clause 14.</p>
+      <h3 id="11-intellectual-property-and-copyright-policy">11. Intellectual Property and Copyright Policy</h3>
+      <p>11.1 Ownership: The Platform software, design, logos, trade names (including “theKapita”), databases and original Content are owned by or licensed to theKapita Ltd, and are protected under Nigerian law, including the Copyright Act 2022 and the Trade Marks Act.</p>
+      <p>11.2 Licence to you: We grant you a limited, personal, non-exclusive, non-transferable, revocable licence to use the Platform in accordance with this document. All other rights are reserved.</p>
+      <p>11.3 Restrictions: You must not copy, modify, distribute, sell, lease, sub-license, decompile, create derivative works from or exploit the Platform or its Content, except as Applicable Law allows or as we permit in writing.</p>
+      <p>11.4 User-Generated Content: You keep ownership of your User-Generated Content. You grant the Platform Operator a non-exclusive, worldwide, royalty-free licence to host, display, reproduce, adapt (for formatting) and distribute it solely to operate, promote and improve the Platform and the relevant Sub-App while it is available. You confirm that you have the rights to grant that licence and that your Content does not infringe any person’s rights.</p>
+      <p>11.5 Merchant and third-party IP: Merchants and Third-Party Providers retain their intellectual property. A Merchant licenses us to display its names, logos and listings to operate the Platform. We do not verify ownership of every trade mark, image or product listing.</p>
+      <p>11.6 Infringement notices: If you believe Content on the Platform infringes your copyright or trade mark, send a written notice to contactus@thekapita.com stating: your name and contact details; the work or mark; the location of the allegedly infringing Content; a statement of good-faith belief that the use is not authorised; and a statement that the information is accurate and that you are the owner or authorised agent.</p>
+      <p>11.7 Takedown and counter-notice: On receiving a complete notice we will act expeditiously, which may include removing or disabling access and notifying the person who posted the Content. That person may submit a counter-notice explaining why the removal was mistaken. We may restore the Content unless the complainant starts legal proceedings. We may terminate the Accounts of repeat infringers.</p>
+      <h3 id="12-consumer-protection-and-fair-trading-policy">12. Consumer Protection and Fair Trading Policy</h3>
+      <p>12.1 Commitment: We will present the Platform and its services honestly and transparently, in line with the Federal Competition and Consumer Protection Act 2018 (“FCCPA”) and other Applicable Law.</p>
+      <p>12.2 Pricing: The price you are asked to pay, including delivery charges, taxes and Platform fees that apply at that stage, will be shown before you confirm a Transaction. Where a charge cannot be calculated in advance, the basis of calculation will be shown. We will not add undisclosed mandatory charges after you confirm.</p>
+      <p>12.3 Descriptions: We require Merchants to describe goods and services accurately (clause 23) and to avoid misleading claims. We will remove or correct listings reported as inaccurate once we confirm the inaccuracy.</p>
+      <p>12.4 Fair practices: We do not use false urgency, hidden terms, misleading sponsored placement or fake reviews. Sponsored content will be labelled (clause 26).</p>
+      <p>12.5 Your rights: Nothing in this document limits any right that you have as a consumer under Applicable Law that cannot lawfully be excluded, including rights relating to goods and services that are not as described, not of satisfactory quality, or not supplied with reasonable care and skill. Where a clause in this document conflicts with such a right, the right prevails.</p>
+      <p>12.6 Merchant responsibility: The Merchant is responsible to you as supplier for goods and services it supplies. We will help you to enforce your rights against the Merchant by using the complaint and dispute procedures in clauses 13 and 14.</p>
+      <p>12.7 Remedies: In addition to this document’s procedures, you may complain to the Federal Competition and Consumer Protection Commission (“FCCPC”) or seek remedies through the courts.</p>
+      <h3 id="13-refunds-cancellations-reversals-and-disputes-policy">13. Refunds, Cancellations, Reversals and Disputes Policy</h3>
+      <p>13.1 General principle: Refund and remedy rights depend on the type of Transaction. This clause sets common rules; the Sub-App terms in Part III set service-specific rules. Nothing in this clause reduces a statutory right.</p>
+      <p>13.2 Four categories of remedy:</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Category</th><th scope="col">Applies to</th><th scope="col">Who decides and pays</th><th scope="col">Governing clause</th></tr></thead><tbody><tr><td>Financial reversal</td><td>Failed, duplicated, mistaken or unauthorised payment or transfer</td><td>The Payment Service Provider and relevant institutions, following their rules and Applicable Law, with our assistance</td><td>13.4; 17.9–17.10; 18.6–18.8</td></tr><tr><td>Marketplace refund, return or exchange</td><td>Goods that are not delivered, not as described, defective or counterfeit</td><td>The Seller, with Platform buyer-protection process</td><td>22.12–22.17</td></tr><tr><td>Restaurant order refund</td><td>Orders not delivered, wrong, incomplete or unsafe</td><td>The restaurant, with Platform assistance</td><td>19.9–19.12</td></tr><tr><td>Logistics cancellation or compensation</td><td>Cancelled, delayed, failed, lost or damaged deliveries</td><td>The delivery provider, subject to clause 21</td><td>21.10–21.15</td></tr></tbody></table></div>
+      <p>13.3 Eligibility: You are generally eligible for a refund or remedy where: (a) you paid and the goods or service were not supplied; (b) they were materially not as described; (c) the Transaction was duplicated or processed in error; (d) the payment was unauthorised and you reported it promptly (clause 5.4); or (e) Applicable Law or the Sub-App terms so provide.</p>
+      <p>13.4 Failed and duplicate payments: Where a payment is debited but the Transaction fails, or a payment is duplicated, we will, with the relevant Payment Service Provider, investigate and arrange reversal of the amount to the original source in accordance with the process and timeline applicable to that rail (usually between 7-14 working days).</p>
+      <p>13.5 Order cancellation: You may cancel an order before the Merchant begins fulfilment, as the Sub-App terms provide. After fulfilment begins, cancellation is subject to the Sub-App terms and your statutory rights.</p>
+      <p>13.6 Disputes: To raise a dispute, use the “Report a problem” function or contact support within 24hrs of the delivery date or the expected delivery date, or promptly after you discover an unauthorised Transaction. You must provide your Transaction reference, a description of the issue and supporting evidence such as photographs, receipts, messages or screenshots.</p>
+      <p>13.7 Process: We will acknowledge disputes in accordance with clause 14, request a response from the Merchant or Service Provider, and communicate a decision with reasons. Where a Merchant fails to respond within the stated period, we may decide on the evidence available and may recover the refund from the Merchant’s payout or balance, as the Merchant Policy provides.</p>
+      <p>13.8 Refund method and timing: Refunds are paid to the original payment source unless you agree or the Payment Service Provider requires otherwise. Processing time depends on the Payment Service Provider; we will tell you the expected time when approving the refund.</p>
+      <p>13.9 When a refund may be declined: Subject to Applicable Law, a refund may be declined where: you did not report within the dispute window and no statutory right applies; the issue results from your incorrect details (for example, a wrong delivery address or account number you entered) and the Merchant or provider acted correctly; the goods have been used, damaged or altered by you beyond reasonable inspection; the claim is fraudulent or unsupported; or the item falls within a category the Sub-App terms identify as non-returnable and no defect or misdescription exists. We will give reasons for declining.</p>
+      <p>13.10 Escalation: If you disagree with the outcome, you may request review by a senior reviewer, then follow the escalation steps in clause 14.7.</p>
+      <h3 id="14-customer-support-and-complaints-policy">14. Customer Support and Complaints Policy</h3>
+      <p>14.1 Scope: This policy covers complaints about the Platform, a Sub-App, a Transaction, a Merchant or Service Provider, or our handling of your data.</p>
+      <p>14.2 Channels: Support is available through the in-app support function, via mail - suppport@thekapita.com , contactus@thekapita.com , and between 9am – 6pm. Reports of unauthorised access or lost devices should use the channel marked urgent.</p>
+      <p>14.3 What to include: Your Account details, Transaction reference, a clear description, the outcome you want and supporting evidence.</p>
+      <p>14.4 Acknowledgement and resolution: We will acknowledge complaints within 24 hours and aim to resolve them within 7-14 business days. If more time is needed, we will tell you why and when to expect a decision. Complaints involving a regulated Payment Service Provider are also subject to that provider’s complaints procedure and any timelines set by the Central Bank of Nigeria.</p>
+      <p>14.5 Investigation: We will review the facts, obtain responses from the relevant Merchant, Service Provider or partner, and decide impartially. Complaints about a Merchant are not decided by that Merchant alone.</p>
+      <p>14.6 Records: We keep a record of each complaint and its outcome for 12 months after resolution.</p>
+      <p>14.7 Escalation: If you are not satisfied: (a) request review by a senior member of our support team; (b) where the complaint concerns a regulated payment or wallet service, you may escalate to the relevant Payment Service Provider and then to the Central Bank of Nigeria’s consumer protection channels.</p>
+      <h3 id="15-security-and-fraud-prevention-policy">15. Security and Fraud Prevention Policy</h3>
+      <p>15.1 Platform security: We maintain security measures appropriate to the Platform’s risks.</p>
+      <p>15.2 Monitoring: We and our Payment Service Providers may monitor Accounts and Transactions to detect and prevent fraud, money laundering, terrorist financing, unauthorised access and misuse, using automated and manual review. Automated decisions that significantly affect you can be reviewed (clause 8.11(h)).</p>
+      <p>15.3 Suspicious activity: If we or a Payment Service Provider detect suspicious activity, we may delay, decline or reverse a Transaction, request further information, or restrict the Account to the extent necessary. Where the law prohibits us from telling you the reason, we may not do so.</p>
+      <p>15.4 Reporting: Report suspected fraud, phishing, impersonation or compromise through clause 14.2. Do not respond to messages that ask for credentials or codes.</p>
+      <p>15.5 Restrictions: Security-related restrictions will last only as long as needed and we will tell you how to resolve them, subject to clause 15.3.</p>
+      <p>15.6 Cooperation with authorities: We will cooperate with law-enforcement and regulatory authorities as required by Applicable Law, including by retaining and disclosing records, and by reporting suspicious transactions through the relevant Payment Service Provider or directly where we are obliged to.</p>
+      <p>15.7 Your duties: Keep your device and apps updated, use strong authentication and follow clause 5.</p>
+      <h3 id="16-electronic-communications-and-notifications-policy">16. Electronic Communications and Notifications Policy</h3>
+      <p>16.1 Electronic notices: You agree that we may give you notices by in-app message, push notification, email, SMS or posting on the Platform, using the contact details in your Account. A notice is treated as received when sent, unless we are told it was not delivered.</p>
+      <p>16.2 Transaction and service messages: We will send messages needed to run your Account and Transactions, such as confirmations, receipts, security alerts and legal notices. You cannot opt out of these while your Account is active.</p>
+      <p>16.3 Push notifications: You can manage push notifications in your device settings. Disabling them may delay time-sensitive information.</p>
+      <p>16.4 Marketing: Marketing messages are governed by clause 8.13. We will not send marketing under the cover of transaction messages.</p>
+      <p>16.5 Your responsibilities: Keep your contact details current. We are not responsible for messages that you do not receive because of incorrect details, device settings or network issues.</p>
+      <p>16.6 Legal notices to us: Formal legal notices to the Platform Operator must be sent to legal@thekapita.com</p>
+      <h2 id="part-iii-sub-app-terms-and-conditions">PART III – SUB-APP TERMS AND CONDITIONS</h2>
+      <p>Summary for users: each Sub-App has its own terms because each works differently. You accept a Sub-App’s terms when you first activate it. These terms add to Parts I, II and V; if they conflict with a general clause, the Sub-App term applies to that Sub-App (clause 1.6).</p>
+      <h3 id="17-wallet-terms-and-conditions">17. Wallet Terms and Conditions</h3>
+      <p>17.1 Nature of the Wallet: The Wallet lets eligible Registered Users hold a balance, receive funds, make payments and, where supported, transfer or withdraw funds. The Wallet is delivered through the Wallet Partner. theKapita provides the user interface, Account integration and technology connection to the Wallet Partner. Unless clause 17.2 states otherwise, the Platform Operator does not itself issue the Wallet, hold Wallet funds or provide the regulated payment or e-money service.</p>
+      <p>17.2 Wallet Partner and regulatory disclosures: The Wallet is provided by theKapita Ltd., which is linked to escrow and payment partners. The Wallet Partner is responsible for the regulated activities it carries out, including the issuance of stored value, holding and safeguarding of Wallet funds, customer due diligence on Wallet accounts and Wallet-level transaction processing, as set by its licence and Applicable Law. You will be shown the Wallet Partner’s customer terms before activating the Wallet, and those terms govern your relationship with the Wallet Partner. The Platform Operator is not a bank.</p>
+      <p>17.3 Eligibility and activation: To activate the Wallet you must be an eligible Registered User, complete the verification the Wallet Partner requires, and accept the Wallet Partner’s terms and this clause 17. The Wallet Partner or we may decline activation under clause 4.6.</p>
+      <p>17.4 Wallet account creation: On activation, a Wallet account is opened for you with the Wallet Partner and linked to your Account. One wallet per user with a wallet number, connected to your profile all the subapps.</p>
+      <p>17.5 Verification and tiers: Verification requirements, Wallet tiers and the transaction and balance limits for each tier are set by the Wallet Partner in accordance with the Central Bank of Nigeria’s customer due diligence and tiered know-your-customer requirements. You must provide accurate documents and update them when required. Failure to complete verification may result in a lower limit, a hold or closure.</p>
+      <p>17.6 Funding: You may fund the Wallet only through the funding methods shown in the app, which may include transfers from external bank accounts, wallet to wallet, and any other external funding sources. You must fund the Wallet only from sources that belong to you and are lawful. Funding is credited when the Wallet Partner confirms receipt. Third-party funding methods are subject to their own terms and fees.</p>
+      <p>17.7 Withdrawals: Where supported, you may withdraw funds to a bank account in your own name that has been verified in accordance with the Wallet Partner’s procedures. Withdrawals may be subject to limits, verification, fees and processing times set by the Wallet Partner.</p>
+      <p>17.8 Balances, records, transfers, authorisation and limits.</p>
+      <p>(a) Balance and records. Your balance and transaction history shown in the app reflect the information supplied by the Wallet Partner at the time. You may request statements as provided in the Wallet Partner’s terms.</p>
+      <p>(b) Authorisation. A transfer or payment is authorised when you confirm it using the PIN, biometric or other authentication that the app requires. An authorised instruction is generally final and may not be cancelled once the Wallet Partner has processed it, except under clause 17.9 or 17.10 or as Applicable Law requires.</p>
+      <p>(c) Check before you confirm. You must check recipient details, amount and fees before authorising. We and the Wallet Partner are not responsible for loss caused by incorrect details you enter, but will take reasonable steps, on request, to ask the recipient institution to assist in recovery.</p>
+      <p>(d) Limits. Per-transaction, daily and balance limits apply. We or the Wallet Partner may reduce or suspend limits for risk or regulatory reasons, and will explain the change where permitted.</p>
+      <p>(e) Interest. The Wallet does not earn interest, and no investment, deposit or savings product is offered through the Wallet unless a separate, regulated product is introduced with its own terms.</p>
+      <p>17.9 Failed transactions and reversals: Where a Wallet debit occurs but the intended payment or transfer fails, the Wallet Partner will reverse the debit in accordance with its procedures and Central Bank of Nigeria requirements. Report a failed Transaction through clause 14.2 with the Transaction reference. If a duplicate or erroneous credit appears in your Wallet, you must not spend it and must tell us; the Wallet Partner may correct the error, including by debiting the amount from your Wallet.</p>
+      <p>17.10 Unauthorised transactions: Report any Transaction you did not authorise immediately (clause 5.4). On a report, we will pass the details to the Wallet Partner without delay and help to establish whether the Transaction was authorised. Responsibility for a loss is determined by the Wallet Partner’s terms and Applicable Law, including the Central Bank of Nigeria’s consumer protection requirements, having regard to whether you took reasonable care and reported promptly.</p>
+      <p>17.11 Suspicious transactions: The Wallet Partner and we may monitor Wallet activity, delay or decline a Transaction, request further information and restrict the Wallet where we reasonably suspect fraud, money laundering, terrorist financing, sanctions breach or unlawful use. Regulated partners may be required to report suspicious activity to the relevant authority and may be legally prohibited from telling you.</p>
+      <p>17.12 Restrictions and suspension: The Wallet may be restricted or suspended on the grounds in clause 31, on instruction of the Wallet Partner, or by order of a court or regulator. Funds that are lawfully frozen remain subject to the order until released.</p>
+      <p>17.13 Holding and safeguarding of funds: Wallet funds are held by the Wallet Partner. The Platform Operator does not hold, pool or have the power to apply Wallet funds, except to carry out instructions you give through the Platform or as the Wallet Partner instructs.</p>
+      <p>17.14 Closure and remaining balances: You may ask to close the Wallet. Before closure you must withdraw or spend the balance and settle pending Transactions. The Wallet Partner will pay any remaining verified balance, less any amounts lawfully owed, to a verified account in your name. Balances that cannot be paid out because of unverified details, a dispute, a legal restriction or dormancy are handled under the Wallet Partner’s terms and Applicable Law, including any rules on unclaimed funds.</p>
+      <p>17.15 Allocation of responsibility: The Wallet Partner is responsible for the Wallet service and regulated functions. We are responsible for the correct operation of the Platform’s interface and integration, the accuracy of the information we pass to the Wallet Partner that is within our control, and for dealing with your complaints under clause 14. Neither we nor the Wallet Partner is liable for losses caused by your breach, your incorrect instructions or events outside our reasonable control, except as Applicable Law requires.</p>
+      <h3 id="18-bills-payments-terms-and-conditions">18. Bills &amp; Payments Terms and Conditions</h3>
+      <p>18.1 Supported services: Bills &amp; Payments lets you initiate payment of bills and other supported payment obligations, such as subscriptions, ticket buying, token purchase, airtime and data purchase. The categories available depend on our Third-Party Providers and may change.</p>
+      <p>18.2 Payment initiation: You initiate a payment by selecting the biller, entering the required details, reviewing the summary (including fees) and confirming with your authentication. The payment is funded from the source you choose, which primarily your Wallet.</p>
+      <p>18.3 Payment confirmation: The app will show a status of pending, successful or failed. A payment is complete only when the biller or its aggregator confirms it. A “successful” status means the instruction has been accepted and processed by the relevant provider; delivery of a token, credit or service by the biller may take additional time.</p>
+      <p>18.4 Third-party billers: Billers and aggregators are independent Third-Party Providers. They set the terms, amounts, tariffs, account validation and the timing of applying your payment. We do not issue the bills, control billers’ systems or guarantee their acceptance of a payment.</p>
+      <p>18.5 Processing and fees: Payments are processed through Payment Service Providers and biller aggregators. Any fee we charge will be shown before you confirm. Charges imposed by billers are shown as part of the amount.</p>
+      <p>18.6 Failed and delayed payments: If a payment fails, any debit will be reversed in accordance with clause 13.4 and the relevant Payment Service Provider’s process. If a payment is delayed, we will use reasonable efforts to obtain confirmation from the biller or aggregator and update the status. You should not repeat a payment until the status is final, to avoid duplication.</p>
+      <p>18.7 Incorrect payment details: You are responsible for entering the correct biller, meter, account, phone or reference number. Where the biller’s system validates the name or account before payment, check the displayed name. If you pay to the wrong recipient or number, we will on request contact the relevant biller or provider to seek correction or recovery, but we cannot guarantee recovery because the payment will have been completed on a third party’s system.</p>
+      <p>18.8 Duplicate payments and reversals: If you notify us of a duplicate or erroneous payment, we will investigate with the Payment Service Provider and biller and, where the amount is recoverable, arrange a refund to the source of payment or to your Wallet. Reversal depends on the biller’s or provider’s cooperation and the payment rail (typically between 7-14 working days).</p>
+      <p>18.9 Receipts: We will provide an electronic receipt or Transaction record for each completed payment. A receipt from us confirms the instruction and status; it is not a receipt from the biller unless the biller has issued it. Keep receipts and tokens until your Account with the biller is confirmed as updated.</p>
+      <p>18.10 Bill Splitting Hub:</p>
+      <p>(a) What it does. The Bill Splitting Hub lets a User (the “Organiser”) create a shared bill and invite other Users or contacts (“Participants”) to pay agreed shares.</p>
+      <p>(b) Participation is by consent. A Participant is bound to pay a share only after the Participant has accepted the invitation and confirmed the amount. We will not treat a Participant as liable merely because an Organiser named them.</p>
+      <p>(c) Allocation. The Organiser sets the split. The Platform calculates shares based on the Organiser’s inputs and does not verify the underlying bill. The Organiser is responsible for the accuracy of the bill and amounts.</p>
+      <p>(d) Collection and settlement. Participant payments are processed through the bills and payments sub-app through the individual wallets of all participants involved. Where the shared bill is paid by the Organiser from the collections, the Organiser is responsible for paying the underlying bill. The Platform does not guarantee that all Participants will pay.</p>
+      <p>(e) Shortfalls. If Participants do not pay, the Organiser remains responsible for the unpaid portion of any bill that the Organiser has chosen to pay or has committed to pay. The Platform does not advance funds or provide credit for shortfalls.</p>
+      <p>(f) Reminders and privacy. We may send reminders to Participants on the Organiser’s behalf. We show Participants only the information needed for the split (the bill description, their share and the Organiser’s name). We will not share your contact list without your permission.</p>
+      <p>(g) Disputes between Users. Disputes between an Organiser and Participants about shares or reimbursement are between them. We will help by providing Transaction records on request.</p>
+      <p>18.11 Outstanding payment notifications: You may choose to receive reminders for due bills and unpaid shares. Reminders are a convenience and do not guarantee that you will be reminded in time. You remain responsible for paying on time.</p>
+      <p>18.12 User responsibilities: Check biller details, maintain sufficient funds, keep receipts, report problems promptly, and use only lawful payment sources.</p>
+      <p>18.13 Disputes: Dispute procedures in clauses 13 and 14 apply. Disputes about the amount of a bill, the biller’s service or its tariffs must be raised with the biller, though we will assist with Transaction evidence.</p>
+      <h3 id="19-restaurant-terms-and-conditions">19. Restaurant Terms and Conditions</h3>
+      <p>19.1 Our role: The Restaurant Sub-App is a technology platform that lets you discover restaurants and place orders. The restaurant, not the Platform Operator, prepares, packages and sells the food and is the supplier under your contract for the order. Unless the app states that we operate a service directly, we do not prepare, inspect, store or guarantee food.</p>
+      <p>19.2 Restaurant registration: A restaurant may list only after we have accepted its application and it has provided the information in clause 23, including business registration details address confirmation and food business permit. Listing is not an endorsement or certification of quality or safety.</p>
+      <p>19.3 Listings: Restaurant listings, photos, hours and service areas are supplied by the restaurant, which must keep them accurate and current.</p>
+      <p>19.4 Menus and pricing: Menus, descriptions and prices are set by the restaurant. Prices shown at checkout, including any delivery fee, service charge and applicable tax, are the amounts you will pay. A restaurant may not charge an amount different from the checkout price.</p>
+      <p>19.5 Orders and confirmation: Placing an order is an offer to buy. A contract is formed when the restaurant accepts, which the app will confirm. A restaurant may decline an order, for example because an item is unavailable, and must promptly tell you.</p>
+      <p>19.6 Payment: Payment is taken at checkout through the methods shown. Payments are made to the restaurant through the Platform’s payment arrangements, and we may deduct our commission before payout as the Merchant Policy provides (clause 23).</p>
+      <p>19.7 Restaurant responsibilities: Each restaurant must: prepare food in accordance with Applicable Law on hygiene and safety; describe items and ingredients accurately; fulfil accepted orders at the stated standard and within the stated time; label and handle allergens responsibly; and handle complaints promptly.</p>
+      <p>19.8 Delivery and collection: Where the app offers delivery, it is performed either (a) by the restaurant’s own staff, (b) by a Logistics provider through the Platform (clause 21), or (c) by another Third-Party Provider, as the order screen states. Where collection is offered, you must collect at the time indicated and show the order reference. The responsible party for the delivery is identified at checkout. A delay or failure caused by the delivery provider is dealt with under clause 21 if a Logistics provider performs it.</p>
+      <p>19.9 Cancellation by you: You may cancel before the restaurant accepts the order, free of charge. After acceptance, you may cancel only if the restaurant has not begun preparing the order; where preparation has begun, the restaurant may keep the charge for the food prepared.</p>
+      <p>19.10 Cancellation by the restaurant or unavailable items: If the restaurant cancels, or an item is unavailable, you will be told and offered a substitute (which you may refuse) or a full refund of the affected amount.</p>
+      <p>19.11 Refunds: You are entitled to a refund of the price of items not delivered, or not as described or ordered. Refund is subject to clause 13 and the Platform’s dispute process. Because food is perishable, report problems promptly and within an hour, with photographs where appropriate.</p>
+      <p>19.12 Wrong, incomplete, late or unsafe orders: If your order is wrong or incomplete, you may request a refund or redelivery as the restaurant agrees. If an order arrives so late that it is no longer fit for consumption, you may refuse it and request a refund. If you consider food unsafe, do not eat it, keep any packaging and report it immediately.</p>
+      <p>19.13 Food quality and safety: The restaurant is responsible for food preparation, quality, hygiene, safety, packaging, and compliance with Applicable Law on food, including NAFDAC and public-health requirements where applicable. We do not guarantee the safety or quality of food, and we do not accept responsibility for food-related illness except to the extent that Applicable Law makes us liable or the cause is our own failure.</p>
+      <p>19.14 Allergies and dietary information: Allergen and dietary information on the Platform is supplied by the restaurant. If you have an allergy or medical dietary requirement, you must contact the restaurant before ordering and not rely only on the Platform. Free-text notes you enter on the order screen are passed to the restaurant, but we cannot guarantee that they will be read or followed.</p>
+      <p>19.15 Restaurant complaints: Complaints are handled under clause 14. Where we find a restaurant has repeatedly breached these terms, we may suspend or remove it.</p>
+      <p>19.16 Third-party delivery arrangements: If a Third-Party Provider delivers your order, it acts independently, and the Logistics terms apply to it. Your data is shared with that provider only as needed to make the delivery (clause 8.4).</p>
+      <h3 id="20-haven-real-estate-terms-and-conditions">20. Haven – Real Estate Terms and Conditions</h3>
+      <p>20.1 Our role: Haven is a digital environment on which independent property owners, landlords, agents and developers (“Property Advertisers”) list properties and Users search and make enquiries. Except for services that Haven expressly states it performs, Haven is an advertising and introduction platform. We are not an estate agent, valuer, surveyor, lawyer, developer, landlord or party to any sale, lease or tenancy arranged between Users and Property Advertisers.</p>
+      <p>20.2 Property Advertisers: A Property Advertiser must be registered and verified under clause 23 and 20.3 before listing. A Property Advertiser acting as agent must state that fact, identify the principal and hold the authority to list. Agents and developers must hold the registrations, licences and authorisations that Applicable Law requires for their activity.</p>
+      <p>20.3 Listing eligibility: A listing is eligible only if the Property Advertiser: (a) owns the property or has written authority from the owner to advertise it; (b) provides the information we require; (c) lists a real, available property; and (d) complies with Applicable Law and this document. Listings for properties subject to a known dispute, a court order or an encumbrance that prevents the offered transaction must disclose that fact.</p>
+      <p>20.4 Descriptions and photographs: Descriptions, prices, measurements, photographs, floor plans, videos and virtual tours are supplied by Property Advertisers. They must be accurate, current, taken of the actual property and not misleading, and must state material matters such as location, tenure, and any fees payable by the User. The Platform may remove images or text that are inaccurate or infringing.</p>
+      <p>20.5 Verification and disclaimers: The level of verification we perform differs by listing. The only verification Haven represents is the verification that a listing displays through a visible label, and the label will state exactly what was checked. A label does not mean that we have verified title, ownership, boundaries, planning or building approvals, absence of encumbrances, structural condition or value. Unless a label says so, listing information is the representation of the Property Advertiser alone. Users should carry out their own independent due diligence, including a search at the relevant land registry, verification of title documents, and professional advice, before paying any money.</p>
+      <p>20.6 Advertising and promoted listings: Promoted or featured listings are labelled. Promotion does not mean verification. Fees and terms for promotion are set out in clause 26 and the Merchant Policy.</p>
+      <p>20.7 Enquiries: Messages and enquiries between Users and Property Advertisers are shared through the Platform. Contact details are disclosed only as needed and as clause 8.4 permits. Users and Property Advertisers must not use enquiry channels for spam, unsolicited marketing or harassment.</p>
+      <p>20.8 Inspections: Inspections are arranged between the User and the Property Advertiser. For your safety, we recommend that you inspect in daylight, tell another person where you are going, and do not carry large sums. We are not responsible for conduct at, or conditions of, any inspection, except where Applicable Law provides otherwise.</p>
+      <p>20.9 Negotiations: Price and terms are negotiated directly between the parties. We do not set, endorse or guarantee prices or terms, and any statement about market value on the Platform is general information and not a valuation.</p>
+      <p>20.10 Buyer and tenant responsibilities: Buyers and tenants must: provide honest information; verify title and the identity and authority of the person they deal with; obtain independent legal advice before signing or paying; make payments only against valid documentation and, where possible, through traceable channels to an account in the name of the owner or a verified agent; and obtain proper receipts and executed agreements.</p>
+      <p>20.11 Landlord, owner and agent responsibilities: Property Advertisers must: have the right to let or sell; disclose material facts, charges, commissions and fees; avoid discriminatory or misleading advertising; deal honestly with enquiries; comply with Applicable Law on tenancy, sale, agency fees, deposits and receipts; and not take payment through the Platform or outside it for a property that is not available or that they have no right to offer. Agents must not collect fees unlawfully or in excess of what Applicable Law permits.</p>
+      <p>20.12 Fraudulent listings: We do not tolerate fraudulent or fake listings, including bait listings, duplicated or stolen photographs, false identity, and demands for advance fees for properties that do not exist. Report suspicious listings with the “Report” function. We may remove listings and suspend Accounts without delay, share information with the authorities and, where Applicable Law requires, report suspicious transactions. Property Advertisers involved in fraud are permanently barred. If you have sent money to a suspected fraudster, contact your bank or payment provider and the police immediately and report to us.</p>
+      <p>20.13 Transaction arrangements, fees and payments. Unless the app states that a payment feature is available, sale, rent, deposit and commission payments are made outside the Platform directly between the parties, and we have no control over them. If Haven offers payment through the Platform for any item, such as viewing fees, deposits or service charges, the specific terms will be shown before you pay and the payment will be processed through a Payment Service Provider. We provide escrow services through a regulated partner provider of the service. Where applicable, Property Advertisers who are real estate developers or agents may be subject to anti-money-laundering obligations and must comply with them.</p>
+      <p>20.14 Disputes and complaints: Complaints about listings, conduct or fraud go through clause 14. We will review reports, request responses from the Property Advertiser, and may remove listings or sanction accounts. We do not adjudicate title, contractual or tenancy disputes between Users and Property Advertisers, and we cannot order a refund of money paid outside the Platform; those disputes belong with the parties and, where necessary, the courts, tribunals or relevant professional bodies. We will, on lawful request, provide records of enquiries and Account information to help investigation.</p>
+      <p>20.15 Limits of our role: We do not guarantee that any property is available, accurately described, free from defects or encumbrances or suitable for your purpose, nor that any Property Advertiser is competent, licensed or honest, except to the extent that a verification label states and subject to Applicable Law. This clause does not exclude liability for our own misrepresentation, fraud or any liability that cannot lawfully be excluded.</p>
+      <h3 id="21-logistics-terms-and-conditions">21. Logistics Terms and Conditions</h3>
+      <p>21.1 Our role: The Logistics Sub-App lets you request the collection, transport and delivery of items. Deliveries are performed by independent delivery providers (“Delivery Providers”), which may include companies, riders and drivers registered on the Platform, unless the app states that a delivery is performed by us. Where a Delivery Provider performs the delivery, the contract of carriage is between you and the Delivery Provider, and the Platform Operator facilitates the request, payment and communication.</p>
+      <p>21.2 Delivery requests: You must give accurate pickup and delivery addresses, contact numbers, a description of the item and its approximate size and weight, and any special handling requirements. The request is binding when you confirm it and a Delivery Provider accepts it.</p>
+      <p>21.3 Delivery Providers: Delivery Providers are required to hold the licences, registrations, vehicle documents and insurance that Applicable Law and the Platform require. We take reasonable steps to check these requirements but do not guarantee the conduct of any Delivery Provider.</p>
+      <p>21.4 Dispatch: After you confirm a request, the Platform will try to match a Delivery Provider. Matching is not guaranteed. The app will show the Delivery Provider’s identifier and, where available, tracking information. Tracking is indicative and may not be continuous.</p>
+      <p>21.5 Collection and delivery: The sender must make the item available and packed at the pickup point at the agreed time. The recipient or an authorised person must be reachable and present to receive. Delivery may require a code or other confirmation, which you should share only with the intended recipient. Delivery is complete when the item is handed to the recipient or authorised person, or left at a safe place you authorised.</p>
+      <p>21.6 Delivery charges: The delivery charge is shown before you confirm and may depend on distance, weight, size, urgency and service type. Additional charges for waiting time, redelivery, wrong address or changes to the request will be disclosed and need your agreement unless caused by your inaccurate information.</p>
+      <p>21.7 Estimated times: Delivery times are estimates, not guarantees, unless a service type states a guaranteed time and its remedy.</p>
+      <p>21.8 Restricted and prohibited goods: You must not send: illegal items, controlled drugs, weapons, ammunition, explosives or flammable or hazardous materials; counterfeit goods; live animals unless the service permits; human remains; cash, bearer instruments or items of exceptional value unless the service permits and they are declared; perishable goods unless the service is designed for them; or anything the Delivery Provider reasonably suspects is unlawful or unsafe. A Delivery Provider may refuse, inspect (where lawful and in the sender’s presence if practicable) or cancel a delivery and may report suspected unlawful items to the authorities.</p>
+      <p>21.9 Packaging: You are responsible for packing items securely and labelling them correctly. The Delivery Provider is not liable for damage caused by inadequate packaging, inherent defects or the nature of the item.</p>
+      <p>21.10 Cancellation: You may cancel a request before a Delivery Provider has been assigned without charge. After assignment, a cancellation fee may apply, as shown in the app. If a Delivery Provider cancels, you will be notified and either rematched or refunded.</p>
+      <p>21.11 Delays: Where a delivery is materially delayed, we will notify you where practicable and help you to decide whether to continue or cancel. You may be entitled to a refund of the delivery charge for a delay caused by the Delivery Provider, as clause 13 and Applicable Law provide.</p>
+      <p>21.12 Failed deliveries: If a delivery cannot be completed (for example, the recipient cannot be reached, the address is wrong or the recipient refuses), the Delivery Provider will attempt to contact you and may return the item, hold it or redeliver, at your cost where the failure results from your instructions or the recipient’s conduct. Items not collected or redelivered within 5 working days may be disposed of or handled as the Delivery Provider’s terms and Applicable Law permit, after notice to you.</p>
+      <p>21.13 Lost or damaged items: Report loss or damage within 24 hours of delivery or expected delivery, with photographs, the delivery reference and proof of value. We will investigate with the Delivery Provider and help to resolve the claim.</p>
+      <p>21.14 Liability and compensation: The Delivery Provider is responsible for loss of or damage to an item while it is in its custody, subject to the limits in this clause. Unless you declare a higher value and pay any applicable additional fee, compensation is limited to the lower of the proven value of the item. This limit does not apply to loss caused by the Delivery Provider’s or the Platform Operator’s fraud, willful misconduct or gross negligence, or where Applicable Law does not allow the limit. Neither we nor the Delivery Provider is liable for indirect or consequential losses, except as Applicable Law requires.</p>
+      <p>21.15 Insurance: You may wish to insure valuable items independently.</p>
+      <p>21.16 Complaints and disputes: Raise issues through clause 14. We will obtain the Delivery Provider’s account, review tracking and delivery confirmations, and communicate a decision. Disputes are subject to clause 30.</p>
+      <h3 id="22-marketplace-terms-and-conditions">22. Marketplace Terms and Conditions</h3>
+      <p>22.1 Our role: The Marketplace connects Buyers with Sellers. Sellers sell on their own account. The contract for the sale of goods is between the Buyer and the Seller. The Platform Operator is not the seller, does not take title to goods, and is not responsible for the goods.</p>
+      <p>22.2 Registration: Buyers register as Users. Sellers register as Merchants under clause 23 and may be required to hold a Business Account.</p>
+      <p>22.3 Seller verification: Sellers must pass the verification stated in clause 23, which may include identity, business registration, contact and payout account checks. A “verified” label means only the checks that the label describes (clause 23.2). It is not a guarantee of the Seller’s goods or conduct.</p>
+      <p>22.4 Listings, descriptions and images: Sellers must describe goods accurately and completely, use true images of the actual or representative goods, state condition (new, used, refurbished), and disclose defects and relevant specifications. Listings for goods the Seller does not have or cannot supply are prohibited.</p>
+      <p>22.5 Pricing and availability: Sellers set prices, which must be in Naira unless the Platform allows otherwise, and show the total price including mandatory charges and applicable tax before checkout. Sellers must keep stock information current. If an item becomes unavailable after an order, the Seller must cancel and the Buyer is refunded.</p>
+      <p>22.6 Orders and acceptance: A Buyer’s order is an offer. The contract is formed when the Seller accepts, or when the Platform marks the order as confirmed. A Seller may decline an order only for a legitimate reason, such as unavailability or suspected fraud.</p>
+      <p>22.7 Payment arrangements: Buyers pay through the Platform’s payment. Payments are processed by a Payment Service Provider. Where the Platform arranges for release of payment to the Seller after delivery, that arrangement is a payment-settlement arrangement and not a bank deposit or escrow service unless a licensed partner provides it and says so.</p>
+      <p>22.8 Seller responsibilities: Sellers must: have the right to sell the goods; ensure goods are lawful, authentic, safe, of satisfactory quality and as described; hold necessary licences and registrations (for example NAFDAC registration for regulated products); fulfil orders on time; package goods properly; issue receipts or invoices; honour returns and refunds in accordance with this clause and Applicable Law; account for taxes; and respond to Buyers and the Platform promptly.</p>
+      <p>22.9 Buyer responsibilities: Buyers must give accurate delivery details, be available to receive goods, inspect goods promptly on receipt, report problems in time, pay for goods ordered, and refrain from abusing the refund and dispute systems.</p>
+      <p>22.10 Fulfilment, delivery and shipping: Sellers must dispatch within the time shown on the listing. Delivery may be by the Seller, a Logistics provider through the Platform (clause 21) or another carrier. Risk in the goods passes to the Buyer on delivery, unless the Seller or its carrier is responsible for loss or damage in transit, in which case the Seller must resolve the claim. Delivery confirmation must be genuine.</p>
+      <p>22.11 Authenticity and prohibited products: Sellers warrant that goods are genuine and not counterfeit. The products prohibited by clause 10.2 and any restricted category we publish may not be sold. We may remove listings and sanction Sellers for counterfeit, unsafe or prohibited goods, and may report them to authorities. We may request proof of authenticity or authorisation, including from brand owners.</p>
+      <p>22.12 Buyer protection: The Marketplace protects Buyers who pay through the Platform. If an order is not delivered, is materially not as described, is defective or counterfeit, or is substantially different from the listing, the Buyer may open a dispute within 24 hours of delivery deadline or delivery date and, where the claim is upheld, will receive a refund or replacement as this clause provides. Buyer protection does not apply to payments made outside the Platform.</p>
+      <p>22.13 Returns: A Buyer may return goods that are defective, damaged, counterfeit, wrong or not as described. For change-of-mind returns, the Seller may adopt a return policy, which must be shown on the listing before purchase. Goods must be returned in the condition in which they were received, with packaging where practicable, within the period stated. Where the return is due to the Seller’s fault, the Seller bears the return cost.</p>
+      <p>22.14 Exchanges: Where the Buyer prefers an exchange and the Seller agrees or the goods are faulty, the Seller must replace the item at its cost, subject to stock availability. If a replacement is not available, a refund is due.</p>
+      <p>22.15 Refunds: Where a refund is due, it will be paid to the Buyer’s original payment source (or to the Buyer’s Wallet if the Buyer agrees) under clause 13.8. We may release a refund to the Buyer when a dispute is decided in the Buyer’s favour, without waiting for the Seller’s return of the goods if the goods cannot reasonably be returned.</p>
+      <p>22.16 Recovery from Sellers: Sellers authorise the Platform to set off or recover refunds, chargebacks, penalties for breach and fees owed to the Platform from payouts, balances or other amounts due to the Seller, as set out in the Seller agreement.</p>
+      <p>22.17 Non-returnable items: Sellers may designate items as non-returnable for change of mind only where the nature of the goods justifies it, such as perishable goods, custom-made goods and personal-hygiene products that have been unsealed, and the restriction is stated before purchase. A non-returnable designation does not limit the Buyer’s rights if the goods are defective, counterfeit, wrongly supplied or not as described.</p>
+      <p>22.18 Seller fees and commissions: Fees and commissions payable by Sellers will be disclosed before listing or sale and may include platform fees. Changes take effect on notice under clause 32.</p>
+      <p>22.19 Seller suspension: We may suspend or remove Sellers or listings on the grounds in clause 31 and Part IV, including repeated non-delivery, counterfeit goods, abuse of Buyers and fraud. Orders already paid for remain subject to Buyer protection.</p>
+      <p>22.20 Marketplace disputes: The Buyer and Seller should first try to resolve the dispute through the in-app message function. If unresolved, either may escalate under clauses 13 and 14. We will review the evidence, apply this document and Applicable Law, and communicate a reasoned decision. Our decision does not prevent either party from using clause 30 or the courts.</p>
+      <h2 id="part-iv-merchant-partner-and-third-party-governance">PART IV – MERCHANT, PARTNER AND THIRD-PARTY GOVERNANCE</h2>
+      <p>Summary: this Part sets the rules for businesses and providers who trade or supply services through theKapita. They are bound by these provisions in addition to their own agreements with us. Users benefit from these standards, and we enforce them.</p>
+      <h3 id="23-merchant-and-seller-policy">23. Merchant and Seller Policy</h3>
+      <p>23.1 Application: This clause applies to every Merchant, including Sellers, restaurants and Property Advertisers. A Merchant’s separate Merchant/Seller Agreement with the Platform Operator supplements this clause; if they conflict on a matter affecting Users, this clause and mandatory law prevail.</p>
+      <p>23.2 Onboarding and verification: A Merchant must apply, provide accurate information and pass verification before trading. We may require: identity of the owner or authorised representative; business registration or evidence of lawful trading; tax identification; premises or contact address; licences relevant to the category; and a payout account in the Merchant’s own name or its registered business name. A verification label displayed on a Merchant’s profile means only that the stated checks were done at the time. We may re-verify at any time.</p>
+      <p>23.3 Listing standards: Listings must be accurate, lawful, not misleading, include required price, tax, delivery and return information, and not infringe any person’s rights. Merchants must correct errors promptly.</p>
+      <p>23.4 Pricing and disclosure: Merchants must display the full price payable, including mandatory charges, and must not charge more than the displayed price or add undisclosed fees. Merchants must disclose their identity and contact details to Buyers as Applicable Law requires, and must comply with tax obligations.</p>
+      <p>23.5 Fulfilment: Merchants must fulfil accepted orders as described, within the stated time, using suitable packaging and delivery, and must keep Buyers informed of delays or problems.</p>
+      <p>23.6 Customer service: Merchants must respond to User enquiries and complaints within 24 hours and cooperate with our dispute process.</p>
+      <p>23.7 Refund obligations: Merchants must honour refunds, replacements and returns as clauses 13, 19, 20 and 22 require, and as Applicable Law requires. Where a Merchant does not respond to a valid claim, we may refund the User and recover the amount from the Merchant (clause 22.16).</p>
+      <p>23.8 Conduct: Merchants must not engage in fraud, counterfeit trade, manipulation of ratings, discrimination, harassment, circumvention of the Platform to avoid fees or protections, or retaliation against Users who complain.</p>
+      <p>23.9 Fees, payouts and taxes: Fees, commissions and payout schedules are shown in the Merchant/Seller Agreement and the Sub-App terms. Merchants are responsible for their own tax obligations. Where Applicable Law requires the Platform Operator to collect, withhold, report or remit tax in connection with Merchant transactions, it may do so.</p>
+      <p>23.10 Suspension and termination: We may suspend, restrict or terminate a Merchant under clause 31 and for breach of this clause. We will give reasons and, where practicable, an opportunity to respond; we may act immediately where there is risk of harm to Users or fraud.</p>
+      <h3 id="24-third-party-service-provider-policy">24. Third-Party Service Provider Policy</h3>
+      <p>24.1 Independent providers: Third-Party Providers that supply services to Users through the Platform, including Delivery Providers, billers and verification agencies, act as independent contractors or independent businesses. They are not our employees, agents, partners or subsidiaries unless an agreement with us expressly says so.</p>
+      <p>24.2 Verification and onboarding: We select and onboard Third-Party Providers using reasonable criteria that may include identity and licence checks, references, insurance and security assessments. Onboarding does not guarantee the quality of any service.</p>
+      <p>24.3 Service delivery obligations and quality: Third-Party Providers must supply services with reasonable skill and care, lawfully, in accordance with the standards in the relevant Sub-App terms, and must maintain required licences and insurance. We may monitor ratings, complaints and performance and require corrective action.</p>
+      <p>24.4 User information: Third-Party Providers may access User Personal Data only as needed for the service and only as clause 8 and their agreement with us allow. They must not use it for their own marketing without separate consent, must protect it, and must notify us promptly of any breach.</p>
+      <p>24.5 Responsibilities: Each Third-Party Provider is responsible to the User for its own services, acts and omissions, except where this document makes the Platform Operator responsible.</p>
+      <p>24.6 Service interruptions: A Third-Party Provider must notify us promptly of an outage or limitation affecting Users. We will inform Users where practicable and apply clause 7.4.</p>
+      <p>24.7 Complaints and liability: Complaints about a Third-Party Provider are handled under clause 14. Where a Third-Party Provider is at fault, it bears the cost of the User’s remedy. We may advance a remedy to the User and recover it from the provider.</p>
+      <p>24.8 Suspension and removal: We may suspend or remove a Third-Party Provider for breach, safety or fraud risk, regulatory requirements, or sustained poor performance.</p>
+      <h3 id="25-third-party-integration-and-api-policy">25. Third-Party Integration and API Policy</h3>
+      <p>25.1 External integrations: Parts of the Platform operate through APIs and integrations with external providers, for example for payments, verification, bill aggregation, messaging, mapping and analytics. We will not describe an integration as available unless it is contracted and live.</p>
+      <p>25.2 Access and credentials: API credentials and keys are confidential and managed under our internal security policy. Access is limited to what each integration needs and is reviewed periodically.</p>
+      <p>25.3 Data exchange: Data is exchanged only as needed for the integrated function, over secured connections, with data fields limited by purpose (clause 8.7). Integration partners process data under written terms consistent with Applicable Law.</p>
+      <p>25.4 Technical responsibilities and security: Each party to an integration is responsible for the security of its own systems. We require integration partners to maintain appropriate security measures and to notify us of incidents that affect Users.</p>
+      <p>25.5 Availability: Features powered by an integration are available only when the external provider’s system is available. We do not warrant the availability or accuracy of external systems.</p>
+      <p>25.6 External provider failures: If an external provider fails or provides erroneous data, we will take reasonable steps to correct our records and the User’s Transaction status, to inform affected Users, and to seek recovery from the provider. We are not responsible for the provider’s own acts or omissions, but we remain responsible for our own handling and communication.</p>
+      <p>25.7 Unauthorised access: Any unauthorised access to an integration or use of it outside its permitted purpose is prohibited and may be reported to the authorities.</p>
+      <p>25.8 Suspension and termination: We may suspend or end an integration for security, legal, regulatory, performance or commercial reasons, and will manage the impact on Users, including the settlement of pending Transactions.</p>
+      <h3 id="26-advertising-promotions-and-commercial-activities-policy">26. Advertising, Promotions and Commercial Activities Policy</h3>
+      <p>26.1 Sponsored content: Advertisements, sponsored listings and promoted placements are clearly labelled as such. Sponsored status does not mean verification or endorsement.</p>
+      <p>26.2 Advertising standards: Advertisements must be lawful, decent, honest and not misleading, and must comply with Applicable Law and any applicable advertising code. We may reject or remove advertisements that do not meet these standards.</p>
+      <p>26.3 Promotions, discounts and vouchers: The terms of each promotion, including eligibility, validity, limits, exclusions and the funder (the Platform Operator or a Merchant), will be stated when it is offered. Unless stated otherwise, vouchers have no cash value, are not transferable, and may be withdrawn if obtained improperly.</p>
+      <p>26.4 Promotional abuse: Creating multiple Accounts, using false identities, self-dealing, automated claiming or other manipulation to obtain promotions is prohibited. We may cancel the benefit, reverse Transactions and suspend Accounts.</p>
+      <p>26.5 Business partnerships: Where we promote a Business Partner’s products, we will disclose the commercial relationship. We do not share Personal Data with Business Partners for their own marketing without your consent.</p>
+      <p>26.6 Misleading advertising: Report misleading advertisements through clause 14. Where an advertisement breaches Applicable Law, we will act as the law requires.</p>
+      <h2 id="part-v-liability-disputes-and-legal-provisions">PART V – LIABILITY, DISPUTES AND LEGAL PROVISIONS</h2>
+      <p>Summary: this Part says who is responsible for what, how disputes are resolved, and when we may restrict an Account. It does not take away rights that the law gives you.</p>
+      <h3 id="27-platform-responsibilities-and-limitations">27. Platform Responsibilities and Limitations</h3>
+      <p>27.1 What we are responsible for: The Platform Operator is responsible for: operating the Platform and its interfaces with reasonable skill and care; the accuracy and security of Personal Data that it controls, as the NDPA requires; the services it states it provides directly; honouring the buyer-protection, refund and complaint processes that this document describes; the vetting steps it states it performs; and its own acts, omissions and breaches of this document and Applicable Law.</p>
+      <p>27.2 What independent providers are responsible for: Merchants and Third-Party Providers are responsible for the goods and services they supply, the accuracy of their listings and statements, their licences and legal compliance, and their own employees, agents and subcontractors. Payment Service Providers are responsible for the regulated services they provide.</p>
+      <p>27.3 Facilitation role: Where we facilitate a Transaction between a User and a Merchant or Third-Party Provider, we are not a party to that Transaction and do not guarantee its performance, except as this document provides.</p>
+      <p>27.4 Events beyond our reasonable control: We are not liable for failure or delay caused by events beyond our reasonable control, as described in clause 33.5, provided that we take reasonable steps to mitigate their effect.</p>
+      <p>27.5 Dependencies: The Platform depends on third-party infrastructure including telecommunications networks, cloud hosting, payment rails and external APIs. We take reasonable care in selecting them, but we cannot guarantee their performance.</p>
+      <p>27.6 Warranties: The Platform is provided on an “as available” basis. Except as this document states and subject to rights that cannot lawfully be excluded, we give no warranty that the Platform will be uninterrupted, error-free or suitable for a particular purpose.</p>
+      <h3 id="28-indemnification">28. Indemnification</h3>
+      <p>28.1 Your indemnity: To the extent permitted by Applicable Law, you will indemnify the Platform Operator against losses, liabilities, costs and reasonable legal fees that it incurs to a third party because of: (a) your breach of this document; (b) your unlawful conduct; (c) your Content infringing a third party’s rights; or (d) your misuse of the Platform, in each case only to the extent caused by you.</p>
+      <p>28.2 Merchant and provider indemnity: Merchants and Third-Party Providers additionally indemnify the Platform Operator against claims by Users or third parties arising from the goods or services they supply, their listings, their products’ safety or authenticity, and their breach of Applicable Law, to the extent caused by them.</p>
+      <p>28.3 Conduct of claims: The indemnified party must give prompt notice of a claim, allow reasonable control of its defence and not settle without consent, which will not be unreasonably withheld.</p>
+      <p>28.4 Limits: An indemnity does not apply to the extent that the loss was caused by the indemnified party’s own fault, fraud or breach, and a consumer’s indemnity is limited to loss arising from the consumer’s own deliberate or negligent breach. Nothing in this clause requires you to compensate us for our own failures.</p>
+      <h3 id="29-limitation-of-liability">29. Limitation of Liability</h3>
+      <p>29.1 Matters not limited: Nothing in this document excludes or limits any liability for: (a) death or personal injury caused by negligence; (b) fraud or fraudulent misrepresentation; (c) wilful misconduct or gross negligence; (d) any liability or consumer right that Applicable Law does not allow to be excluded or limited; or (e) liability under the NDPA that cannot lawfully be limited.</p>
+      <p>29.2 Our liability: Subject to clause 29.1, the Platform Operator’s total liability to you arising from or in connection with the Platform, whether in contract, tort (including negligence) or otherwise, is limited to direct and reasonably foreseeable loss.</p>
+      <p>29.3 Indirect loss: Subject to clause 29.1, we are not liable for loss of profit, revenue or goodwill, or indirect or consequential loss, unless it was a reasonably foreseeable result of our breach.</p>
+      <p>29.4 Third parties: We are not liable for the acts, omissions or failures of Merchants, Third-Party Providers or Payment Service Providers, except to the extent that we are responsible under clause 27.1, or Applicable Law imposes liability on us.</p>
+      <p>29.5 Your duty to mitigate: You must take reasonable steps to limit your loss, including by reporting problems promptly.</p>
+      <p>29.6 Regulated partners: Where a Payment Service Provider’s own terms or Applicable Law provide greater protection to you for regulated services, they apply, and this clause does not reduce them.</p>
+      <h3 id="30-dispute-resolution-and-governing-law">30. Dispute Resolution and Governing Law</h3>
+      <p>30.1 Internal resolution: You must first try to resolve a dispute through the complaints process in clause 14.</p>
+      <p>30.2 Negotiation: If the internal process does not resolve the dispute, the parties will negotiate in good faith for at least 30 days after written notice of the dispute.</p>
+      <p>30.3 Mediation and arbitration: If a dispute between the Platform Operator and a Merchant or other business user is not resolved by negotiation, either party may refer it to mediation, and if it remains unresolved, to arbitration under the Arbitration and Mediation Act 2023. For consumer Users, mediation or arbitration is available only by the consumer’s choice and does not remove the consumer’s right to complain to a regulator or to bring a claim before the courts.</p>
+      <p>30.4 Courts: Subject to clause 30.3, the courts of the Federal Capital Territory have jurisdiction. This does not limit a consumer’s right to sue in any court with jurisdiction under Applicable Law.</p>
+      <p>30.5 Governing law: This document and any dispute arising from it are governed by the laws of the Federal Republic of Nigeria.</p>
+      <p>30.6 Regulators: You may at any time complain to the relevant regulator, including the Federal Competition and Consumer Protection Commission, the Nigeria Data Protection Commission, and, for regulated payment services, the Central Bank of Nigeria.</p>
+      <h3 id="31-suspension-restriction-and-termination">31. Suspension, Restriction and Termination</h3>
+      <p>31.1 Grounds: We may restrict, suspend or terminate your Account or access to a Sub-App where: (a) you materially or repeatedly breach this document; (b) we reasonably suspect fraud, money laundering, terrorist financing, sanctions breach or unlawful activity; (c) you fail verification or provide false information; (d) required by law, a court, a regulator or a Payment Service Provider; (e) you pose a security risk; or (f) your Account is inactive for 30 days after notice.</p>
+      <p>31.2 Temporary suspension: A suspension lasts only as long as needed to investigate or resolve the cause. We will tell you the reason and how to resolve it, unless the law prohibits disclosure.</p>
+      <p>31.3 Permanent termination: We may terminate permanently for serious or repeated breach, fraud, or where required by law. We will give written notice with reasons, and you may appeal under clause 14. Where practicable, we will give at least 30 days notice of termination that is not for cause.</p>
+      <p>31.4 Fraud-related restrictions: On a reasonable suspicion of fraud, we may immediately hold or reverse affected Transactions, restrict the Account and notify the relevant authorities, without prior notice.</p>
+      <p>31.5 Regulatory requirements: Restrictions may also be imposed or maintained to comply with Applicable Law, a regulator’s instruction, or the requirements of a regulated partner.</p>
+      <p>31.6 User-requested closure: You may close your Account under clause 5.7 at any time, subject to clause 31.8.</p>
+      <p>31.7 Consequences: On termination: your right to use the Platform ends; we may remove or retain your Content as the law permits; we will deal with your data as clause 8.9 provides; and funds held in your Wallet will be handled under clause 17.14. Termination does not affect accrued rights or liabilities.</p>
+      <p>31.8 Outstanding Transactions and obligations: Transactions in progress at closure or termination will be completed, cancelled or refunded as appropriate under the relevant Sub-App terms. You remain responsible for amounts you owe, and we may set off sums lawfully due to us against amounts payable to you, subject to Applicable Law and the Wallet Partner’s terms.</p>
+      <h3 id="32-amendments-and-updates">32. Amendments and Updates</h3>
+      <p>32.1 Updates: We may update this document to reflect changes in law, regulation, services, partners or risks, or to improve clarity.</p>
+      <p>32.2 Notice: We will give at least 24 hours notice of material changes by in-app notice, email or both, stating the effective date and a summary of the changes. Changes required by law or urgent security needs may take effect sooner.</p>
+      <p>32.3 Acceptance: If you continue using the Platform after the effective date of a change, we will treat you as having accepted it, except where Applicable Law requires fresh consent, including for any new processing of Personal Data based on consent, in which case we will ask for your consent separately. If a material change is not acceptable to you, you may close your Account before it takes effect without penalty.</p>
+      <p>32.4 Changes affecting accrued rights: Changes do not apply retrospectively to Transactions already completed or in progress at the effective date, unless the law requires it or the change benefits you.</p>
+      <p>32.5 Versions: Previous versions will be retained and made available on request. The current version, its effective date and version number appear on the document control page.</p>
+      <h3 id="33-general-legal-provisions">33. General Legal Provisions</h3>
+      <p>33.1 Severability: If any provision is found invalid or unenforceable, it will be modified to the minimum extent necessary and the rest of this document remains in force.</p>
+      <p>33.2 Waiver: A failure or delay in exercising a right is not a waiver of it.</p>
+      <p>33.3 Assignment: You may not assign or transfer your rights or obligations without our written consent. We may assign or transfer ours to an affiliate or a successor to the business, on notice, provided that your rights are not reduced.</p>
+      <p>33.4 Entire agreement: This document, together with the Sub-App terms you accept, any Wallet Partner terms and any notice or order screen that varies a term (clause 1.6), is the entire agreement between you and the Platform Operator on its subject matter. It does not exclude liability for fraudulent misrepresentation.</p>
+      <p>33.5 Force majeure: A party is not liable for failure or delay caused by events beyond its reasonable control, including natural disaster, fire, flood, epidemic, war, civil unrest, strike, government action, power or telecommunications failure, failure of internet or payment infrastructure, and cyber-attack not caused by its failure to take reasonable precautions. The affected party must notify the other, take reasonable steps to mitigate and resume performance promptly. A payment obligation of a User for services already supplied is not suspended by force majeure unless the payment system itself is unavailable.</p>
+      <p>33.6 No partnership or agency: Nothing in this document creates a partnership, joint venture, employment or agency relationship between the Platform Operator and any User, Merchant or Third-Party Provider, unless expressly stated in a written agreement.</p>
+      <p>33.7 Survival: Provisions that by their nature are intended to continue after termination survive, including clauses 8 (to the extent data is retained), 11, 13 (for Transactions before termination), 27 to 31 and 33.</p>
+      <p>33.8 Contact and legal notices: Legal notices to the Platform Operator: legal@thekapita.com General enquiries: contactus@thekapita.com. Notices to you are given under clause 16.1.</p>
+      <h2 id="part-vi-policy-administration-and-user-acknowledgement">PART VI – POLICY ADMINISTRATION AND USER ACKNOWLEDGEMENT</h2>
+      <h3 id="34-policy-administration">34. Policy Administration</h3>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Item</th><th scope="col">Detail</th></tr></thead><tbody><tr><td>Document owner</td><td>theKapita Ltd</td></tr><tr><td>Current version and effective date</td><td>See Document Control</td></tr><tr><td>Version control</td><td>Each change is recorded with a version number, date, summary of change, author and approver. Material changes receive a new major version number; clarifications receive a minor version number.</td></tr><tr><td>Review frequency</td><td>At least every 12 months, and on: change of payment partner or licensing status; launch of a new Sub-App or feature; change in applicable law or regulator guidance; a significant incident; or a material regulator or court decision</td></tr><tr><td>Legal and compliance enquiries</td><td>legal@thekapita.com</td></tr></tbody></table></div>
+      <h3 id="35-user-acknowledgement-and-acceptance">35. User Acknowledgement and Acceptance</h3>
+      <p>35.1 How you accept: You acknowledge that you have read and accept this document by taking the acceptance step in clause 1.3. The acknowledgement is recorded with the version accepted, date and time, and device or channel data.</p>
+      <p>35.2 Implementation requirements (for the Platform Operator): The product and engineering teams must implement acceptance as follows. Schedule C gives the full implementation guide.</p>
+      <p>(a) Click-to-accept. Registration must include an unticked checkbox or equivalent control with a link to this document, and the Account must not be created until it is actively selected. Acceptance must not be pre-selected or bundled with other consents.</p>
+      <p>(b) Separate consents. Marketing communications, precise location, non-essential cookies, cross-Sub-App personalisation, sharing of Personal Data with Business Partners for their own purposes, and any other processing based on consent must each have their own optional control, which is off by default. Refusal must not block core services where the service does not depend on the processing.</p>
+      <p>(c) Sub-App activation. Each Sub-App’s terms in Part III, and any partner terms (such as the Wallet Partner’s), must be displayed and accepted when the User first activates that Sub-App. Acceptance of one Sub-App’s terms must not activate another.</p>
+      <p>(d) Updated terms. A material update must prompt re-acceptance at next log-in where this document or the law requires it, and otherwise be notified under clause 32.2.</p>
+      <p>(e) Access. This document and each policy must remain accessible from the app settings and the website footer at all times, in a printable and downloadable form.</p>
+      <p>35.3 No automatic consent: Acceptance of this document does not constitute consent to any processing of Personal Data for which consent is separately required, or to the use of any optional service.</p>
+    </article></div>
   </main>
-
-  <footer class="page-footer">
-    <div class="container">
-      <span>© 2026 theKapita Ltd.</span>
-      <a href="landingpage.html">Return to theKapita home</a>
-    </div>
-  </footer>
-  <script>
-    (function () {
-      var button = document.getElementById('themeToggle');
-      function syncTheme() {
-        var isDark = document.documentElement.dataset.theme === 'dark';
-        button.textContent = isDark ? '☀' : '☾';
-        button.setAttribute('aria-label', isDark ? 'Switch to light theme' : 'Switch to dark theme');
-        document.querySelector('meta[name="theme-color"]').setAttribute('content', isDark ? '#0b0f14' : '#ffffff');
-      }
-      button.addEventListener('click', function () {
-        var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-        document.documentElement.dataset.theme = next;
-        try {
-          localStorage.setItem('kapita_theme', next);
-        } catch (e) {}
-        syncTheme();
-      });
-      syncTheme();
-    })();
-  </script>
+  <footer><div>Privacy enquiries: <a href="mailto:dp@thekapita.com">dp@thekapita.com</a> &middot; Legal enquiries: <a href="mailto:legal@thekapita.com">legal@thekapita.com</a></div></footer>
 </body>
 </html>
