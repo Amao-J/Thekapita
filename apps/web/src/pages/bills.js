@@ -6,7 +6,6 @@ import { refreshBalance } from '../state/ledger.js';
 import { isAuthenticated } from '../state/session.js';
 import { ApiError } from '../api/client.js';
 import { showBillReceipt } from '../ui/receipt.js';
-import { showToast } from './app.js';
 import {
   billKindForCategory, fetchSavedBillBeneficiaries, LIVE_KINDS, openLiveBillModal,
   renderBillHistory, renderSavedBillBeneficiaries, watchPayment,
@@ -18,202 +17,17 @@ let isOnline = navigator.onLine;
 let lastFailedOperation = null;
 let pendingSplitRef = null;
 
-function notify(message, type = 'info', duration) {
-  if (typeof showToast === 'function') {
-    showToast(message, type, duration);
-  } else if (typeof window.showToast === 'function') {
-    window.showToast(message, type, duration);
-  }
-}
-
-function setFieldInvalid(el, invalid) {
-  if (!el) return;
-  el.classList.toggle('is-invalid', Boolean(invalid));
-  el.setAttribute('aria-invalid', invalid ? 'true' : 'false');
-}
-
-/* --------------------------------------------------------------------------
-   STYLED SELECT / CUSTOM OPEN DROPDOWN ENGINE
-   -------------------------------------------------------------------------- */
-function closeAllCustomSelects(exceptWrapper = null) {
-  document.querySelectorAll('.kapita-custom-select.open').forEach((el) => {
-    if (el === exceptWrapper) return;
-    el.classList.remove('open');
-    el.querySelector('.kapita-select-trigger')?.setAttribute('aria-expanded', 'false');
-    el.querySelectorAll('.kapita-select-option.focused').forEach((opt) => opt.classList.remove('focused'));
-  });
-}
-
-function enhanceStyledSelects(root = document) {
-  if (!root || typeof root.querySelectorAll !== 'function') return;
-  const selects = root.querySelectorAll('select:not([data-enhanced="true"])');
-
-  selects.forEach((select) => {
-    if (!select.parentNode) return;
-    select.setAttribute('data-enhanced', 'true');
-    if (!select.classList.contains('form-control')) {
-      select.classList.add('form-control');
-    }
-    select.classList.add('kapita-select-native', 'kapita-select-hidden');
-
-    const wrapper = document.createElement('div');
-    wrapper.className = 'kapita-custom-select';
-
-    const trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'kapita-select-trigger';
-    trigger.setAttribute('aria-haspopup', 'listbox');
-    trigger.setAttribute('aria-expanded', 'false');
-    if (select.disabled) trigger.disabled = true;
-
-    const labelEl = select.id ? document.querySelector(`label[for="${select.id}"]`) : null;
-    if (labelEl) {
-      if (!labelEl.id) labelEl.id = `bills-label-${select.id}`;
-      trigger.setAttribute('aria-labelledby', labelEl.id);
-    }
-
-    const valueText = document.createElement('span');
-    valueText.className = 'kapita-select-value';
-
-    const chevron = document.createElement('span');
-    chevron.className = 'material-symbols-outlined kapita-select-chevron';
-    chevron.setAttribute('aria-hidden', 'true');
-    chevron.textContent = 'expand_more';
-
-    trigger.append(valueText, chevron);
-
-    const listbox = document.createElement('ul');
-    listbox.className = 'kapita-select-listbox';
-    listbox.setAttribute('role', 'listbox');
-
-    const optionEls = Array.from(select.options).map((opt, idx) => {
-      const li = document.createElement('li');
-      li.className = 'kapita-select-option';
-      li.setAttribute('role', 'option');
-      li.dataset.value = opt.value;
-      li.dataset.index = String(idx);
-      li.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
-      li.textContent = opt.textContent;
-
-      if (opt.selected) valueText.textContent = opt.textContent;
-
-      li.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (opt.disabled) return;
-        select.value = opt.value;
-        select.selectedIndex = idx;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        syncFromSelect();
-        closeAllCustomSelects();
-        trigger.focus();
-      });
-
-      listbox.appendChild(li);
-      return li;
-    });
-
-    if (!valueText.textContent && select.options[0]) {
-      valueText.textContent = select.options[0].textContent;
-    }
-
-    const syncFromSelect = () => {
-      const current = select.options[select.selectedIndex];
-      if (current) valueText.textContent = current.textContent;
-      optionEls.forEach((li, idx) => {
-        const isSelected = idx === select.selectedIndex || li.dataset.value === select.value;
-        li.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-      });
-    };
-
-    const focusOptionAt = (index) => {
-      const clamped = Math.min(Math.max(index, 0), optionEls.length - 1);
-      optionEls.forEach((li) => li.classList.remove('focused'));
-      const target = optionEls[clamped];
-      if (target) {
-        target.classList.add('focused');
-        target.scrollIntoView({ block: 'nearest' });
-      }
-      return clamped;
-    };
-
-    select.addEventListener('change', syncFromSelect);
-
-    trigger.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (trigger.disabled) return;
-      const willOpen = !wrapper.classList.contains('open');
-      closeAllCustomSelects(willOpen ? wrapper : null);
-      if (willOpen) {
-        wrapper.classList.add('open');
-        trigger.setAttribute('aria-expanded', 'true');
-        focusOptionAt(Math.max(select.selectedIndex, 0));
-      }
-    });
-
-    trigger.addEventListener('keydown', (e) => {
-      const isOpen = wrapper.classList.contains('open');
-      if (e.key === 'Escape' && isOpen) {
-        e.preventDefault();
-        closeAllCustomSelects();
-      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        if (!isOpen) {
-          closeAllCustomSelects(wrapper);
-          wrapper.classList.add('open');
-          trigger.setAttribute('aria-expanded', 'true');
-        }
-        const delta = e.key === 'ArrowDown' ? 1 : -1;
-        const nextIdx = Math.min(
-          Math.max((select.selectedIndex >= 0 ? select.selectedIndex : 0) + delta, 0),
-          select.options.length - 1,
-        );
-        select.selectedIndex = nextIdx;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        syncFromSelect();
-        focusOptionAt(nextIdx);
-      } else if (e.key === 'Enter' && isOpen) {
-        e.preventDefault();
-        closeAllCustomSelects();
-      }
-    });
-
-    select.parentNode.insertBefore(wrapper, select);
-    wrapper.append(trigger, listbox, select);
-  });
-}
-
-function observeModalSelects() {
-  const modalContent = document.getElementById('billModalContent');
-  if (!modalContent || typeof MutationObserver === 'undefined') return;
-  const observer = new MutationObserver(() => {
-    enhanceStyledSelects(modalContent);
-  });
-  observer.observe(modalContent, { childList: true, subtree: true });
-}
-
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('.kapita-custom-select')) {
-    closeAllCustomSelects();
-  }
-});
-
 document.addEventListener('DOMContentLoaded', () => {
-  observeModalSelects();
-  enhanceStyledSelects(document);
   initNetworkListeners();
   fetchLiveWalletBalance();
   fetchLivePaymentHistory();
   document.getElementById('repeatFrequentBill')?.addEventListener('click', (event) => {
     const { kind, account, provider, service, itemName, itemCode, billerCode } = event.currentTarget.dataset;
-    if (kind) {
-      openBillModal(
-        kind, account || '', provider || '', service || '', itemName || '', itemCode || '', billerCode || '',
-      );
-    }
+    if (kind) openBillModal(
+      kind, account || '', provider || '', service || '', itemName || '', itemCode || '', billerCode || '',
+    );
   });
-
+  // Arrive from the wallet's Quick Utilities with ?pay=airtime|utilities|cable|internet.
   const params = new URLSearchParams(window.location.search);
   const pay = params.get('pay');
   const billBeneficiaryId = params.get('billBeneficiary');
@@ -264,18 +78,18 @@ function initNetworkListeners() {
   window.addEventListener('online', () => {
     isOnline = true;
     toggleNetworkBanner(false);
-    announceAccessibilityMessage('Internet connection restored.');
+    announceAccessibilityMessage("Internet connection restored.");
     if (lastFailedOperation) retryLastOperation();
   });
 
   window.addEventListener('offline', () => {
     isOnline = false;
-    toggleNetworkBanner(true, 'Network disconnected. Working in offline fallback mode.');
-    announceAccessibilityMessage('Network disconnected.');
+    toggleNetworkBanner(true, "Network disconnected. Working in offline fallback mode.");
+    announceAccessibilityMessage("Network disconnected.");
   });
 }
 
-function toggleNetworkBanner(show, text = '') {
+function toggleNetworkBanner(show, text = "") {
   const banner = document.getElementById('networkAlertBanner');
   const alertText = document.getElementById('networkAlertText');
   if (!banner) return;
@@ -324,7 +138,7 @@ function toggleHeaderNavMenu(e) {
 
   const isExpanded = menu.classList.contains('show');
   menu.classList.toggle('show', !isExpanded);
-  if (btn) btn.setAttribute('aria-expanded', String(!isExpanded));
+  if (btn) btn.setAttribute('aria-expanded', !isExpanded);
 }
 
 document.addEventListener('click', () => {
@@ -337,11 +151,9 @@ document.addEventListener('click', () => {
 });
 
 function switchBillsTab(tabKey, btnElement) {
-  document.querySelectorAll('.bills-view-pane').forEach((pane) => {
-    pane.style.display = 'none';
-  });
-
-  document.querySelectorAll('.market-nav-btn').forEach((b) => {
+  document.querySelectorAll('.bills-view-pane').forEach(pane => pane.style.display = 'none');
+  
+  document.querySelectorAll('.market-nav-btn').forEach(b => {
     b.classList.remove('active');
     b.setAttribute('aria-selected', 'false');
   });
@@ -361,16 +173,8 @@ function switchBillsTab(tabKey, btnElement) {
 }
 
 /* 4. Dynamic Form & Accessibility Pass */
-function openBillModal(
-  serviceType,
-  defaultAccount = '',
-  defaultProvider = '',
-  defaultService = '',
-  defaultItem = '',
-  defaultItemCode = '',
-  defaultBillerCode = '',
-) {
-  closeAllCustomSelects();
+/* 4. Dynamic Form & Accessibility Pass */
+function openBillModal(serviceType, defaultAccount = '', defaultProvider = '', defaultService = '', defaultItem = '', defaultItemCode = '', defaultBillerCode = '') {
   const modal = document.getElementById('billActionModal');
   const title = document.getElementById('billModalTitle');
   const subtitle = document.getElementById('billModalSubtitle');
@@ -382,28 +186,18 @@ function openBillModal(
   if (serviceType === 'split') {
     openSplitHub({ modal, title, subtitle, content }, { onChange: fetchLiveWalletBalance, reference: pendingSplitRef });
     pendingSplitRef = null;
-    enhanceStyledSelects(content);
     return;
   }
 
   if (LIVE_KINDS.has(serviceType)) {
-    openLiveBillModal(
-      serviceType,
-      {
-        account: defaultAccount,
-        provider: defaultProvider,
-        service: defaultService,
-        item: defaultItem,
-        itemCode: defaultItemCode,
-        billerCode: defaultBillerCode,
-      },
-      { modal, title, subtitle, content },
-      {
+    openLiveBillModal(serviceType, {
+      account: defaultAccount, provider: defaultProvider, service: defaultService, item: defaultItem,
+      itemCode: defaultItemCode, billerCode: defaultBillerCode,
+    },
+      { modal, title, subtitle, content }, {
         onPaid: handlePaid,
         onBeneficiarySaved: () => renderSavedBillBeneficiaries(openBillModal),
-      },
-    );
-    enhanceStyledSelects(content);
+      });
     return;
   }
 
@@ -411,22 +205,20 @@ function openBillModal(
     title.textContent = 'Airlines, Travels & Logistics';
     subtitle.textContent = 'Pay for flights, bus bookings & shipping';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Travel & Logistics')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Travel & Logistics')">
         <div class="form-group">
-          <label for="travelBookingType">Booking Type</label>
-          <select id="travelBookingType" name="bookingType" class="form-control">
-            <option value="flight">Airline / Flight</option>
-            <option value="bus">Bus Transit</option>
-            <option value="shipping">Shipping Line Payment</option>
+          <label>Booking Type</label>
+          <select class="form-control" required>
+            <option>Airline / Flight</option><option>Bus Transit</option><option>Shipping Line Payment</option>
           </select>
         </div>
         <div class="form-group">
-          <label for="travelBookingRef">Booking Reference (PNR) / Tracking ID</label>
-          <input type="text" id="travelBookingRef" name="reference" placeholder="e.g. XYZ123" class="form-control" required />
+          <label>Booking Reference (PNR) / Tracking ID</label>
+          <input type="text" placeholder="e.g. XYZ123" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="travelAmount">Amount (₦)</label>
-          <input type="number" id="travelAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Confirm Booking Payment</button>
       </form>
@@ -435,23 +227,20 @@ function openBillModal(
     title.textContent = 'Government Taxes, Levies & Remita';
     subtitle.textContent = 'Settle FIRS, LIRS, VISA fees & eBillsPay';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Government Taxes')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Government Taxes')">
         <div class="form-group">
-          <label for="govAgency">Biller / Agency</label>
-          <select id="govAgency" name="agency" class="form-control">
-            <option value="remita">Remita (RRR)</option>
-            <option value="ebillspay">NIBSS eBillsPay</option>
-            <option value="visa">VISA Fee Payment</option>
-            <option value="paydirect">PAYDIRECT</option>
+          <label>Biller / Agency</label>
+          <select class="form-control" required>
+            <option>Remita (RRR)</option><option>NIBSS eBillsPay</option><option>VISA Fee Payment</option><option>PAYDIRECT</option>
           </select>
         </div>
         <div class="form-group">
-          <label for="govRrr">RRR / Reference Number</label>
-          <input type="text" id="govRrr" name="rrr" placeholder="Enter Reference Code" class="form-control" required />
+          <label>RRR / Reference Number</label>
+          <input type="text" placeholder="Enter Reference Code" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="govAmount">Amount (₦)</label>
-          <input type="number" id="govAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Process Payment</button>
       </form>
@@ -460,18 +249,18 @@ function openBillModal(
     title.textContent = 'Schools & Professional Bodies';
     subtitle.textContent = 'Pay tuition, alumni dues & professional fees';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'School & Pro Fees')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'School & Pro Fees')">
         <div class="form-group">
-          <label for="schoolInstitution">Institution / Body</label>
-          <input type="text" id="schoolInstitution" name="institution" placeholder="e.g. UNILAG, ICAN, NBA" class="form-control" required />
+          <label>Institution / Body</label>
+          <input type="text" placeholder="e.g. UNILAG, ICAN, NBA" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="schoolMatric">Matric / Registration Number</label>
-          <input type="text" id="schoolMatric" name="matric" placeholder="Enter Student ID" class="form-control" required />
+          <label>Matric / Registration Number</label>
+          <input type="text" placeholder="Enter Student ID" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="schoolAmount">Amount (₦)</label>
-          <input type="number" id="schoolAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Pay Fees</button>
       </form>
@@ -480,18 +269,18 @@ function openBillModal(
     title.textContent = 'Estates & Associations';
     subtitle.textContent = 'Pay estate resident dues & association levies';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Estate Dues')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Estate Dues')">
         <div class="form-group">
-          <label for="estateName">Estate / Association Name</label>
-          <input type="text" id="estateName" name="estate" placeholder="Search Estate Name..." class="form-control" required />
+          <label>Estate / Association Name</label>
+          <input type="text" placeholder="Search Estate Name..." class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="estateUnit">House / Flat Number</label>
-          <input type="text" id="estateUnit" name="unit" placeholder="e.g. Block 4, Flat B" class="form-control" required />
+          <label>House / Flat Number</label>
+          <input type="text" placeholder="e.g. Block 4, Flat B" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="estateAmount">Amount (₦)</label>
-          <input type="number" id="estateAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Pay Dues</button>
       </form>
@@ -500,20 +289,18 @@ function openBillModal(
     title.textContent = 'Toll Fees - LCC';
     subtitle.textContent = 'Top-up your eTag balance instantly';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Toll Fees')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Toll Fees')">
         <div class="form-group">
-          <label for="tollOperator">Toll Operator</label>
-          <select id="tollOperator" name="operator" class="form-control" disabled>
-            <option value="lcc" selected>Lekki Concession Company (LCC)</option>
-          </select>
+          <label>Toll Operator</label>
+          <select class="form-control" disabled><option>Lekki Concession Company (LCC)</option></select>
         </div>
         <div class="form-group">
-          <label for="tollEtag">eTag / Account Number</label>
-          <input type="text" id="tollEtag" name="etag" placeholder="Enter LCC eTag" class="form-control" required />
+          <label>eTag / Account Number</label>
+          <input type="text" placeholder="Enter LCC eTag" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="tollAmount">Top-up Amount (₦)</label>
-          <input type="number" id="tollAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Top-up Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Top-up eTag</button>
       </form>
@@ -522,23 +309,20 @@ function openBillModal(
     title.textContent = 'Sports and Gaming';
     subtitle.textContent = 'Fund your betting or gaming wallets safely';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Sports & Gaming')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Sports & Gaming')">
         <div class="form-group">
-          <label for="gamingPlatform">Gaming Platform</label>
-          <select id="gamingPlatform" name="platform" class="form-control">
-            <option value="bet9ja">Bet9ja</option>
-            <option value="sportybet">SportyBet</option>
-            <option value="nairabet">Nairabet</option>
-            <option value="1xbet">1xBet</option>
+          <label>Gaming Platform</label>
+          <select class="form-control" required>
+            <option>Bet9ja</option><option>SportyBet</option><option>Nairabet</option><option>1xBet</option>
           </select>
         </div>
         <div class="form-group">
-          <label for="gamingUserId">User ID / Account Number</label>
-          <input type="text" id="gamingUserId" name="userId" placeholder="Enter Platform User ID" class="form-control" required />
+          <label>User ID / Account Number</label>
+          <input type="text" placeholder="Enter Platform User ID" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="gamingAmount">Deposit Amount (₦)</label>
-          <input type="number" id="gamingAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Deposit Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Fund Wallet</button>
       </form>
@@ -547,23 +331,20 @@ function openBillModal(
     title.textContent = 'Religious Institutions & NGO';
     subtitle.textContent = 'Seamlessly send tithes, offerings, and donations';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Religious & NGO')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Religious & NGO')">
         <div class="form-group">
-          <label for="religiousOrg">Institution / NGO Name</label>
-          <input type="text" id="religiousOrg" name="organization" placeholder="Search Church, Mosque or NGO..." class="form-control" required />
+          <label>Institution / NGO Name</label>
+          <input type="text" placeholder="Search Church, Mosque or NGO..." class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="religiousGivingType">Giving Type</label>
-          <select id="religiousGivingType" name="givingType" class="form-control">
-            <option value="tithe">Tithe</option>
-            <option value="offering">Offering</option>
-            <option value="zakat">Zakat</option>
-            <option value="donation">Charity Donation</option>
+          <label>Giving Type</label>
+          <select class="form-control" required>
+            <option>Tithe</option><option>Offering</option><option>Zakat</option><option>Charity Donation</option>
           </select>
         </div>
         <div class="form-group">
-          <label for="religiousAmount">Amount (₦)</label>
-          <input type="number" id="religiousAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Complete Donation</button>
       </form>
@@ -572,18 +353,18 @@ function openBillModal(
     title.textContent = 'Insurance & HMO';
     subtitle.textContent = 'Pay for life, vehicle & health insurance policies';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Insurance & HMO')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Insurance & HMO')">
         <div class="form-group">
-          <label for="insuranceProvider">Insurance Provider</label>
-          <input type="text" id="insuranceProvider" name="provider" placeholder="e.g. Leadway, AXA Mansard, Reliance HMO" class="form-control" required />
+          <label>Insurance Provider</label>
+          <input type="text" placeholder="e.g. Leadway, AXA Mansard, Reliance HMO" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="insurancePolicyId">Policy Number / Enrollee ID</label>
-          <input type="text" id="insurancePolicyId" name="policyId" placeholder="Enter Policy ID" class="form-control" required />
+          <label>Policy Number / Enrollee ID</label>
+          <input type="text" placeholder="Enter Policy ID" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="insuranceAmount">Premium Amount (₦)</label>
-          <input type="number" id="insuranceAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Premium Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Pay Premium</button>
       </form>
@@ -592,18 +373,18 @@ function openBillModal(
     title.textContent = 'Capital Market & Investments';
     subtitle.textContent = 'Fund your investment portfolios & trading accounts';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Investments')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Investments')">
         <div class="form-group">
-          <label for="investmentBroker">Investment Platform / Broker</label>
-          <input type="text" id="investmentBroker" name="broker" placeholder="e.g. Bamboo, Trove, ARM" class="form-control" required />
+          <label>Investment Platform / Broker</label>
+          <input type="text" placeholder="e.g. Bamboo, Trove, ARM" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="investmentAccountId">Account ID / CSCS Number</label>
-          <input type="text" id="investmentAccountId" name="accountId" placeholder="Enter Account ID" class="form-control" required />
+          <label>Account ID / CSCS Number</label>
+          <input type="text" placeholder="Enter Account ID" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="investmentAmount">Amount (₦)</label>
-          <input type="number" id="investmentAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Fund Account</button>
       </form>
@@ -612,18 +393,18 @@ function openBillModal(
     title.textContent = 'Distributors & Agent Payments';
     subtitle.textContent = 'Settle bulk purchases and agency fees';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Distributors')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Distributors')">
         <div class="form-group">
-          <label for="distributorCompany">Company / Principal</label>
-          <input type="text" id="distributorCompany" name="company" placeholder="e.g. FMCG Corp, Brewery" class="form-control" required />
+          <label>Company / Principal</label>
+          <input type="text" placeholder="e.g. FMCG Corp, Brewery" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="distributorAgentId">Agent / Distributor ID</label>
-          <input type="text" id="distributorAgentId" name="agentId" placeholder="Enter Agent ID" class="form-control" required />
+          <label>Agent / Distributor ID</label>
+          <input type="text" placeholder="Enter Agent ID" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="distributorAmount">Amount (₦)</label>
-          <input type="number" id="distributorAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Process Payment</button>
       </form>
@@ -632,18 +413,18 @@ function openBillModal(
     title.textContent = 'Financial Institutions';
     subtitle.textContent = 'Loan repayments and microfinance deposits';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Financial Institutions')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Financial Institutions')">
         <div class="form-group">
-          <label for="financialInstitution">Institution Name</label>
-          <input type="text" id="financialInstitution" name="institution" placeholder="e.g. LAPO, Renmoney, Mutual Trust" class="form-control" required />
+          <label>Institution Name</label>
+          <input type="text" placeholder="e.g. LAPO, Renmoney, Mutual Trust" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="financialAccountNo">Loan / Account Number</label>
-          <input type="text" id="financialAccountNo" name="accountNo" placeholder="Enter Account Number" class="form-control" required />
+          <label>Loan / Account Number</label>
+          <input type="text" placeholder="Enter Account Number" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="financialAmount">Amount (₦)</label>
-          <input type="number" id="financialAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Make Payment</button>
       </form>
@@ -652,34 +433,35 @@ function openBillModal(
     title.textContent = 'Infotechs & Other Services';
     subtitle.textContent = 'Pay for tech services, hosting, and cloud tools';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Infotechs')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Infotechs')">
         <div class="form-group">
-          <label for="infotechProvider">Service Provider</label>
-          <input type="text" id="infotechProvider" name="provider" placeholder="e.g. Web Host, SaaS Platform" class="form-control" required />
+          <label>Service Provider</label>
+          <input type="text" placeholder="e.g. Web Host, SaaS Platform" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="infotechInvoice">Invoice / Reference Number</label>
-          <input type="text" id="infotechInvoice" name="invoice" placeholder="Enter Reference" class="form-control" required />
+          <label>Invoice / Reference Number</label>
+          <input type="text" placeholder="Enter Reference" class="form-control" required />
         </div>
         <div class="form-group">
-          <label for="infotechAmount">Amount (₦)</label>
-          <input type="number" id="infotechAmount" name="amount" placeholder="0.00" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <label>Amount (₦)</label>
+          <input type="number" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" id="btnSubmitBill">Pay Invoice</button>
       </form>
     `;
   } else {
+    // Default Fallback Form
     title.textContent = 'Pay Utility Bill';
     subtitle.textContent = 'Secure single-tap payment';
     content.innerHTML = `
-      <form onsubmit="handleBillSubmit(event, 'Utility Bill')" novalidate>
+      <form onsubmit="handleBillSubmit(event, 'Utility Bill')">
         <div class="form-group">
           <label for="genericAccount">Account / Smartcard / Account Reference</label>
-          <input type="text" id="genericAccount" name="account" value="${escapeHtml(defaultAccount)}" placeholder="Enter ID number" class="form-control" required />
+          <input type="text" id="genericAccount" value="${escapeHtml(defaultAccount)}" placeholder="Enter ID number" class="form-control" required />
         </div>
         <div class="form-group">
           <label for="genericAmount">Amount (₦)</label>
-          <input type="number" id="genericAmount" name="amount" value="5000" min="1" step="0.01" inputmode="decimal" class="form-control amount-input-lg" required />
+          <input type="number" id="genericAmount" value="5000" class="form-control" style="font-size: 20px; font-weight: 700;" required />
         </div>
         <button type="submit" class="btn-primary w-full" style="margin-top: 12px;" id="btnSubmitBill">
           <span>Process Payment</span>
@@ -688,15 +470,14 @@ function openBillModal(
     `;
   }
 
-  enhanceStyledSelects(content);
+
   modal.classList.add('active');
-  const firstInput = content.querySelector('input:not([type="hidden"]), .kapita-select-trigger:not(:disabled), select:not(:disabled)');
+  const firstInput = content.querySelector('input, select');
   if (firstInput) firstInput.focus();
 }
 
 function closeBillModal(e) {
   if (e && e.target !== e.currentTarget) return;
-  closeAllCustomSelects();
   const modal = document.getElementById('billActionModal');
   if (modal) modal.classList.remove('active');
 }
@@ -711,7 +492,7 @@ function handlePaid(payment) {
     showBillReceipt(payment);
   } else {
     announceAccessibilityMessage(`${label} is processing.`);
-    showSuccessAlert(`${label} is processing. You have been charged \u20A6${Number(payment.total).toLocaleString()}. If it cannot be completed, you will be refunded automatically.`);
+    showSuccessAlert(`${label} is processing.\nYou have been charged \u20A6${Number(payment.total).toLocaleString()}. If it can't be completed you'll be refunded automatically. We'll update your history shortly.`);
     watchPayment(payment.reference, document.getElementById('billHistoryContainer'), (settledPayment) => {
       fetchLiveWalletBalance();
       if (settledPayment.status === 'successful') showBillReceipt(settledPayment);
@@ -719,66 +500,30 @@ function handlePaid(payment) {
   }
 }
 
-function validateBillForm(form) {
-  if (!form) return true;
-  const fields = Array.from(form.querySelectorAll('input:not([type="hidden"]), select'));
-  fields.forEach((el) => setFieldInvalid(el, false));
-
-  for (const el of fields) {
-    if (el.disabled) continue;
-    if (el.hasAttribute('required') && !String(el.value || '').trim()) {
-      setFieldInvalid(el, true);
-      el.focus();
-      notify('Please complete all required fields.', 'error');
-      return false;
-    }
-    if (el.type === 'number') {
-      const val = Number(el.value);
-      const min = el.hasAttribute('min') ? Number(el.getAttribute('min')) : 0.01;
-      if (Number.isNaN(val) || val < min) {
-        setFieldInvalid(el, true);
-        el.focus();
-        notify(`Enter a valid amount of at least ₦${min.toLocaleString('en-NG')}.`, 'error');
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
 // Categories that are not connected to a payment provider yet. Never pretend a payment happened.
 function handleBillSubmit(event, serviceName) {
-  event?.preventDefault();
-  const form = event?.target;
-  if (!validateBillForm(form)) return;
+  event.preventDefault();
   closeBillModal();
   showErrorNotice(`${serviceName} payments are not available yet. No money has been taken from your wallet.`);
-  notify(`${serviceName} payments are not available yet.`, 'info');
   announceAccessibilityMessage(`${serviceName} payments are not available yet.`);
 }
 
 function toggleAutopayState(checkbox, title) {
   const status = checkbox.checked ? 're-enabled' : 'paused';
-  notify(`Auto-Pay ${status} for ${title}.`, 'info');
   announceAccessibilityMessage(`Auto-Pay ${status} for ${title}`);
 }
 
 function copyTokenText(text, btn) {
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(text).then(() => {
-      const originalText = btn.textContent;
-      btn.textContent = 'Copied!';
-      notify('Meter token copied to clipboard.', 'success');
-      announceAccessibilityMessage('Meter token copied to clipboard.');
-      setTimeout(() => { btn.textContent = originalText; }, 2000);
-    }).catch(() => {
-      notify('Could not copy token to clipboard.', 'error');
-    });
-  }
+  navigator.clipboard.writeText(text).then(() => {
+    const originalText = btn.textContent;
+    btn.textContent = 'Copied!';
+    announceAccessibilityMessage("Meter token copied to clipboard.");
+    setTimeout(() => { btn.textContent = originalText; }, 2000);
+  });
 }
 
 function showSuccessAlert(msg) {
-  notify(msg, 'info', 6000);
+  alert(msg);
 }
 
 function showErrorNotice(text) {
@@ -812,55 +557,35 @@ function escapeHtml(str) {
 }
 
 /* 6. Search Filter for Services */
+/* 6. Search Filter for Services */
 function filterBillServices() {
   const input = document.getElementById('billSearchInput');
+  const filter = input.value.toLowerCase();
   const grid = document.getElementById('billsCategoryGrid');
-  if (!input || !grid) return;
+  const cards = grid.getElementsByClassName('bill-service-card');
 
-  const filter = input.value.toLowerCase().trim();
-  const cards = Array.from(grid.getElementsByClassName('bill-service-card'));
   let visibleCount = 0;
 
-  cards.forEach((card) => {
-    const titleEl = card.querySelector('h3');
-    const descEl = card.querySelector('p');
-    const title = (titleEl?.textContent || '').toLowerCase();
-    const description = (descEl?.textContent || '').toLowerCase();
-
-    if (!filter || title.includes(filter) || description.includes(filter)) {
-      card.style.setProperty('display', 'flex', 'important');
+  for (let i = 0; i < cards.length; i++) {
+    const title = cards[i].querySelector('h3').textContent.toLowerCase();
+    const description = cards[i].querySelector('p').textContent.toLowerCase();
+    
+    if (title.indexOf(filter) > -1 || description.indexOf(filter) > -1) {
+      // Force display to flex with !important
+      cards[i].style.setProperty('display', 'flex', 'important');
       visibleCount++;
     } else {
-      card.style.setProperty('display', 'none', 'important');
+      // Force display to none with !important to override the CSS class
+      cards[i].style.setProperty('display', 'none', 'important');
     }
-  });
-
-  let emptyEl = document.getElementById('billsFilterEmpty');
-  if (visibleCount === 0) {
-    if (!emptyEl) {
-      emptyEl = document.createElement('p');
-      emptyEl.id = 'billsFilterEmpty';
-      emptyEl.className = 'bill-beneficiary-message';
-      emptyEl.style.padding = '12px 4px';
-      grid.parentNode?.insertBefore(emptyEl, grid.nextSibling);
-    }
-    emptyEl.textContent = `No services matching "${input.value.trim()}".`;
-  } else if (emptyEl) {
-    emptyEl.remove();
   }
 
+  // Optional: Accessibility announcement for screen readers
   announceAccessibilityMessage(`Showing ${visibleCount} matching services.`);
 }
 
 // The page's inline onclick/onsubmit handlers look these up on window (this file is an ES module).
 Object.assign(window, {
-  closeBillModal,
-  copyTokenText,
-  filterBillServices,
-  handleBillSubmit,
-  openBillModal,
-  retryLastOperation,
-  switchBillsTab,
-  toggleAutopayState,
-  toggleHeaderNavMenu,
+  closeBillModal, copyTokenText, filterBillServices, handleBillSubmit,
+  openBillModal, retryLastOperation, switchBillsTab, toggleAutopayState, toggleHeaderNavMenu,
 });
