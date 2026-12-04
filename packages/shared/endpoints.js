@@ -4,6 +4,7 @@ export const ENDPOINTS = Object.freeze({
     register: '/auth/register',
     login: '/auth/login',
     google: '/auth/google',
+    apple: '/auth/apple',
     refresh: '/auth/refresh',
     logout: '/auth/logout',
     forgotPassword: '/auth/password/forgot', // POST {identifier} -> {detail}; always 200 (never reveals if the account exists)

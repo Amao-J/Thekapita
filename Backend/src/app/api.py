@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+import jwt
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
@@ -35,6 +36,7 @@ from .models import (
 )
 from .ride_service import RideServiceError, cancel_ride as cancel_ride_request, dispatch_requested_ride
 from .schemas import (
+    AppleLoginIn,
     GoogleLoginIn,
     LegalAcceptIn,
     LegalOut,
@@ -60,6 +62,7 @@ register_throttle = anon_throttle("register", "5/m")
 forgot_throttle = anon_throttle("pw_forgot", "5/m")
 verify_code_throttle = anon_throttle("pw_verify", "10/m")
 reset_throttle = anon_throttle("pw_reset", "10/m")
+APPLE_JWKS_CLIENT = jwt.PyJWKClient("https://appleid.apple.com/auth/keys", timeout=5)
 
 auth_router = Router()
 profile_router = Router()
@@ -232,6 +235,56 @@ def google_login(request, payload: GoogleLoginIn):
         user.set_unusable_password()
         user.save(update_fields=["password"])
         SocialAccount.objects.create(user=user, provider="google", uid=sub, email=email)
+        _profile(user)
+    return issue_token_pair(user)
+
+
+def _verify_apple_identity_token(credential: str) -> dict:
+    if not settings.APPLE_CLIENT_IDS:
+        raise HttpError(503, "Apple sign-in is not configured.")
+    try:
+        signing_key = APPLE_JWKS_CLIENT.get_signing_key_from_jwt(credential)
+        return jwt.decode(
+            credential,
+            signing_key.key,
+            algorithms=["RS256"],
+            audience=settings.APPLE_CLIENT_IDS,
+            issuer="https://appleid.apple.com",
+        )
+    except jwt.PyJWKClientConnectionError as exc:
+        raise HttpError(503, "Apple sign-in is temporarily unavailable.") from exc
+    except jwt.PyJWTError as exc:
+        raise HttpError(401, "Apple sign-in failed. Please try again.") from exc
+
+
+@auth_router.post("/apple", response=TokenOut, throttle=[login_throttle])
+@transaction.atomic
+def apple_login(request, payload: AppleLoginIn):
+    """Sign in or sign up with an Apple identity token verified by Apple's JWKS."""
+    info = _verify_apple_identity_token(payload.credential)
+    sub = info.get("sub")
+    if not sub:
+        raise HttpError(401, "Apple sign-in failed. Please try again.")
+
+    link = SocialAccount.objects.select_related("user").filter(provider="apple", uid=sub).first()
+    if link:
+        user = link.user
+        if not user.is_active:
+            raise HttpError(401, "This account is disabled.")
+    else:
+        email = (info.get("email") or "").strip().lower()
+        email_verified = str(info.get("email_verified", "")).lower() == "true"
+        if not email or not email_verified:
+            raise HttpError(401, "Apple sign-in did not provide a verified email address.")
+        if User.objects.filter(email__iexact=email).exists():
+            raise HttpError(409, "An account with this email already exists. Sign in with your password instead.")
+        first_name = (payload.full_name or "").strip() or email.split("@")[0]
+        user = User.objects.create_user(
+            username=email, email=email, first_name=first_name[:150]
+        )
+        user.set_unusable_password()
+        user.save(update_fields=["password"])
+        SocialAccount.objects.create(user=user, provider="apple", uid=sub, email=email)
         _profile(user)
     return issue_token_pair(user)
 

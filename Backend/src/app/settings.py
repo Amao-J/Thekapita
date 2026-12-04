@@ -209,6 +209,11 @@ GOOGLE_CLIENT_IDS = [
     for client_id in os.environ.get("GOOGLE_CLIENT_IDS", os.environ.get("GOOGLE_CLIENT_ID", "")).split(",")
     if client_id.strip()
 ]
+APPLE_CLIENT_IDS = [
+    client_id.strip()
+    for client_id in os.environ.get("APPLE_CLIENT_IDS", "").split(",")
+    if client_id.strip()
+]
 
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators

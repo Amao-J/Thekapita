@@ -1,7 +1,7 @@
 django
 django-ninja
 django-cors-headers
-pyjwt
+pyjwt[crypto]
 pydantic[email]
 gunicorn
 whitenoise

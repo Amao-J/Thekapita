@@ -12,7 +12,8 @@
     ],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.thekapita.app"
+      "bundleIdentifier": "com.thekapita.app",
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.thekapita.app",
@@ -31,6 +32,7 @@
       "expo-router",
       "expo-notifications",
       "expo-status-bar",
+      "expo-apple-authentication",
       [
         "expo-splash-screen",
         {

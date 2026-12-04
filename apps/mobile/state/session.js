@@ -76,6 +76,24 @@ export async function login(identifier, password) {
   registerForPush(authorizedRequest);
 }
 
+async function loginWithSocialProvider(path, body) {
+  const tokens = await request(path, { method: 'POST', body });
+  await applyTokens(tokens);
+  await hydrateProfile();
+  registerForPush(authorizedRequest);
+}
+
+export function loginWithGoogle(credential) {
+  return loginWithSocialProvider(ENDPOINTS.auth.google, { credential });
+}
+
+export function loginWithApple(credential, fullName) {
+  return loginWithSocialProvider(ENDPOINTS.auth.apple, {
+    credential,
+    full_name: fullName,
+  });
+}
+
 export async function register({ fullName, email, phone, password, acceptTerms = false }) {
   const tokens = await request(ENDPOINTS.auth.register, {
     method: 'POST',

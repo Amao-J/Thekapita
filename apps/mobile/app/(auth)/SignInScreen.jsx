@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@react-native-vector-icons/ionicons';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import {
+  GoogleSignin,
+  isCancelledResponse,
+  isSuccessResponse,
+} from '@react-native-google-signin/google-signin';
 
 import {
   ActivityIndicator,
@@ -15,7 +21,12 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { validateRegisterForm } from '@thekapita/shared/validators';
 import { ApiError } from '../../api/client.js';
-import { login, register } from '../../state/session.js';
+import {
+  login,
+  loginWithApple,
+  loginWithGoogle,
+  register,
+} from '../../state/session.js';
 import { colors, radii, spacing, typography } from '../../theme/tokens.js';
 import Animated, {
   FadeInDown,
@@ -37,6 +48,7 @@ export default function SignInScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [appleAvailable, setAppleAvailable] = useState(false);
 
   const [tabsWidth, setTabsWidth] = useState(0);
 
@@ -51,9 +63,76 @@ useEffect(() => {
   );
 }, [authMode, tabWidth, indicatorX]);
 
+useEffect(() => {
+  if (Platform.OS !== 'ios') return;
+  AppleAuthentication.isAvailableAsync().then(setAppleAvailable, () => {
+    setError('Sign in with Apple is unavailable on this device.');
+  });
+}, []);
+
 const indicatorStyle = useAnimatedStyle(() => ({
   transform: [{ translateX: indicatorX.value }],
 }));
+
+  async function handleGoogleSignIn() {
+    setError(null);
+    const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+    const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
+    const iosUrlScheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME;
+    if (!webClientId || (Platform.OS === 'ios' && (!iosClientId || !iosUrlScheme))) {
+      setError('Google sign-in is not configured for this build.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      GoogleSignin.configure({
+        webClientId,
+        ...(Platform.OS === 'ios' ? { iosClientId } : {}),
+      });
+      if (Platform.OS === 'android') {
+        await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      }
+      const response = await GoogleSignin.signIn();
+      if (isCancelledResponse(response)) return;
+      if (!isSuccessResponse(response) || !response.data.idToken) {
+        throw new Error('Google did not return an identity token.');
+      }
+      await loginWithGoogle(response.data.idToken);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not sign in with Google. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAppleSignIn() {
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+      if (!credential.identityToken) {
+        throw new Error('Apple did not return an identity token.');
+      }
+      const fullName = [
+        credential.fullName?.givenName,
+        credential.fullName?.familyName,
+      ].filter(Boolean).join(' ');
+      await loginWithApple(credential.identityToken, fullName);
+    } catch (err) {
+      if (err?.code !== 'ERR_REQUEST_CANCELED') {
+        setError(err instanceof ApiError ? err.message : 'Could not sign in with Apple. Please try again.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleSubmit() {
     setError(null);
@@ -289,20 +368,39 @@ const indicatorStyle = useAnimatedStyle(() => ({
               </Text>
             )}
             </Pressable>
-            <View style={styles.alternateConnectBoxesContainer}>
-            <View style={styles.alternateConnectBoxes}>
-              <View style={styles.alternateConnectBoxesInnerView}>
-            <Ionicons name={"logo-apple"} size={21} color="#000000" />
-<Text>Apple</Text></View>
-            </View>
-            <View style={styles.alternateConnectBoxes}>
-            <View style={styles.alternateConnectBoxesInnerView}>
-            <Ionicons name={"logo-google"} size={21} color="#5F33FF" />
-<Text>Google</Text></View>
-            </View>
-</View>
-
-
+            {Platform.OS !== 'web' ? (
+              <View style={styles.alternateConnectBoxesContainer}>
+                {Platform.OS === 'ios' && appleAvailable ? (
+                  <AppleAuthentication.AppleAuthenticationButton
+                    buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                    buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                    cornerRadius={radii.md}
+                    style={styles.appleSignInButton}
+                    onPress={handleAppleSignIn}
+                  />
+                ) : null}
+                <Pressable
+                  style={[
+                    styles.alternateConnectBoxes,
+                    !appleAvailable && styles.googleSignInButtonFullWidth,
+                    busy && styles.buttonDisabled,
+                  ]}
+                  onPress={handleGoogleSignIn}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Continue with Google"
+                >
+                  {busy ? (
+                    <ActivityIndicator color={colors.ink} />
+                  ) : (
+                    <View style={styles.alternateConnectBoxesInnerView}>
+                      <Ionicons name="logo-google" size={21} color="#4285F4" />
+                      <Text style={styles.googleSignInText}>Continue with Google</Text>
+                    </View>
+                  )}
+                </Pressable>
+              </View>
+            ) : null}
 
           </Animated.View>
         </View>
@@ -472,31 +570,36 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: 13,
   },
-  alternateConnectBoxesContainer:{
-  // backgroundColor:"red",
-  height:"13%",
-  display:"flex", 
-  flexDirection:"row",
-  justifyContent:"space-between",
-  marginTop:"5%"
+  alternateConnectBoxesContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
+    minHeight: 48,
   },
-  alternateConnectBoxes:{
-    width:"48%",
-    height:"100%",
-    // backgroundColor:"pink",
-    borderRadius:radii.md,
-    borderColor:colors.muted,
-    borderWidth:.5,
-     display:"flex", 
- alignItems:"center",
-  justifyContent:"center",
+  alternateConnectBoxes: {
+    alignItems: 'center',
+    borderColor: colors.muted,
+    borderRadius: radii.md,
+    borderWidth: 0.5,
+    justifyContent: 'center',
+    minHeight: 48,
+    width: '48%',
   },
-  alternateConnectBoxesInnerView:{
-    // backgroundColor:"pink",
-     display:"flex",
-     flexDirection:"row", 
-width:"50%",
-  justifyContent:"space-between",
-  alignItems:"center"
-  }
+  alternateConnectBoxesInnerView: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  appleSignInButton: {
+    height: 48,
+    width: '48%',
+  },
+  googleSignInButtonFullWidth: {
+    width: '100%',
+  },
+  googleSignInText: {
+    color: colors.ink,
+    fontSize: 13,
+    fontWeight: '600',
+  },
 });

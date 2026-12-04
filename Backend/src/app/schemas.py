@@ -74,6 +74,11 @@ class GoogleLoginIn(Schema):
     credential: str  # Google ID token JWT from the browser
 
 
+class AppleLoginIn(Schema):
+    credential: str
+    full_name: str | None = None
+
+
 # ---- profile ------------------------------------------------------------
 
 class PreferencesOut(Schema):
