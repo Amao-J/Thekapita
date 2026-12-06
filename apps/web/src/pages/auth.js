@@ -1,5 +1,8 @@
-import { login, loginWithGoogle, register, isAuthenticated, ensureLegalAccepted } from '../state/session.js';
-import { validateRegisterForm } from '@thekapita/shared/validators';
+import {
+  login, loginWithGoogle, register, isAuthenticated, ensureLegalAccepted,
+  requestPasswordReset, verifyResetCode, resetPassword,
+} from '../state/session.js';
+import { passwordIssues, validateRegisterForm } from '@thekapita/shared/validators';
 import { ApiError } from '../api/client.js';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -49,6 +52,8 @@ function wireSignIn() {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     hideError(errorEl);
+    const infoEl = document.getElementById('signInInfo');
+    if (infoEl) infoEl.hidden = true;
     const identifier = document.getElementById('signinIdentifier').value.trim();
     const password = document.getElementById('signinPassword').value;
 
@@ -103,8 +108,152 @@ function wireSignUp() {
   });
 }
 
+
+const RESEND_SECONDS = 60; // matches the server's resend cooldown
+
+function wireForgotPassword() {
+  const form = document.getElementById('forgotForm');
+  if (!form) return;
+  const $ = (id) => document.getElementById(id);
+  const errorEl = $('forgotError');
+  const infoEl = $('forgotInfo');
+  const copy = {
+    request: ['Forgot your password?', "Enter your email or theKapita ID and we'll email you a 6-digit code.", 'Send reset code'],
+    code: ['Check your email', 'We sent a 6-digit code to the email on this account. It expires in 10 minutes.', 'Verify code'],
+    password: ['Create a new password', 'Use at least 8 characters, including a number.', 'Update password'],
+  };
+  let step = 'request';
+  let resetToken = null;
+  let tokenExpiresAt = 0;
+  let cooldown = 0;
+  let timer = null;
+
+  function setStep(next) {
+    step = next;
+    form.querySelectorAll('[data-step]').forEach((el) => { el.hidden = el.dataset.step !== next; });
+    const [title, help, button] = copy[next];
+    $('forgotTitle').textContent = title;
+    $('forgotHelp').textContent = help;
+    $('forgotSubmit').textContent = button;
+    form.querySelector('button[type="submit"]').dataset.originalText = button;
+    hideError(errorEl);
+    infoEl.hidden = true;
+    const focusId = { request: 'forgotIdentifier', code: 'forgotCode', password: 'forgotNewPassword' }[next];
+    $(focusId)?.focus();
+  }
+
+  function renderResend() {
+    const btn = $('forgotResend');
+    btn.disabled = cooldown > 0;
+    btn.textContent = cooldown > 0 ? `Resend code in ${cooldown}s` : "Didn't get it? Resend code";
+  }
+
+  function startCooldown() {
+    cooldown = RESEND_SECONDS;
+    clearInterval(timer);
+    renderResend();
+    timer = setInterval(() => {
+      cooldown -= 1;
+      renderResend();
+      if (cooldown <= 0) clearInterval(timer);
+    }, 1000);
+  }
+
+  function open() {
+    $('signInForm').classList.remove('active');
+    $('signUpForm').classList.remove('active');
+    form.classList.add('active');
+    document.querySelector('.auth-tabs').hidden = true;
+    document.querySelector('.auth-divider').hidden = true;
+    document.querySelector('.social-auth-grid').hidden = true;
+    $('forgotIdentifier').value = $('signinIdentifier').value.trim();
+    setStep('request');
+  }
+
+  function close() {
+    clearInterval(timer);
+    cooldown = 0;
+    resetToken = null;
+    form.reset();
+    form.classList.remove('active');
+    document.querySelector('.auth-tabs').hidden = false;
+    document.querySelector('.auth-divider').hidden = false;
+    document.querySelector('.social-auth-grid').hidden = false;
+    switchAuthMode('signin');
+  }
+
+  function fail(err) {
+    showError(errorEl, err instanceof ApiError ? err.message : 'Could not reach theKapita API server. Check your connection.');
+  }
+
+  $('forgotLink').addEventListener('click', (event) => { event.preventDefault(); open(); });
+  $('forgotBack').addEventListener('click', (event) => { event.preventDefault(); close(); });
+
+  $('forgotResend').addEventListener('click', async () => {
+    if (cooldown > 0) return;
+    hideError(errorEl);
+    try {
+      await requestPasswordReset($('forgotIdentifier').value.trim());
+      startCooldown();
+      infoEl.textContent = 'If an account matches, a new code is on its way.';
+      infoEl.hidden = false;
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    hideError(errorEl);
+    infoEl.hidden = true;
+    const identifier = $('forgotIdentifier').value.trim();
+    try {
+      if (step === 'request') {
+        if (!identifier) { showError(errorEl, 'Enter your email or theKapita ID.'); return; }
+        setBusy(form, true, 'Sending...');
+        await requestPasswordReset(identifier);
+        startCooldown();
+        $('forgotCode').value = '';
+        setStep('code');
+      } else if (step === 'code') {
+        const code = $('forgotCode').value.trim();
+        if (!/^\d{6}$/.test(code)) { showError(errorEl, 'Enter the 6-digit code from your email.'); return; }
+        setBusy(form, true, 'Verifying...');
+        const res = await verifyResetCode(identifier, code);
+        resetToken = res.reset_token;
+        tokenExpiresAt = Date.now() + (res.expires_in ?? 600) * 1000;
+        setStep('password');
+      } else {
+        const password = $('forgotNewPassword').value;
+        const issues = passwordIssues(password);
+        if (issues.length) { showError(errorEl, issues.join(' ')); return; }
+        if (password !== $('forgotConfirmPassword').value) { showError(errorEl, 'The two passwords do not match.'); return; }
+        if (Date.now() > tokenExpiresAt) {
+          setStep('request');
+          showError(errorEl, 'Your reset session expired. Please request a new code.');
+          return;
+        }
+        setBusy(form, true, 'Updating...');
+        await resetPassword(resetToken, password);
+        const keep = identifier;
+        close();
+        $('signinIdentifier').value = keep;
+        $('signinPassword').value = '';
+        const signInInfo = $('signInInfo');
+        signInInfo.textContent = 'Password updated. Sign in with your new password.';
+        signInInfo.hidden = false;
+      }
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(form, false);
+    }
+  });
+}
+
 wireSignIn();
 wireSignUp();
+wireForgotPassword();
 
 function switchAuthMode(mode) {
   const signInForm = document.getElementById('signInForm');

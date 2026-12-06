@@ -11,5 +11,9 @@ module.exports = () => {
     ]);
   }
 
-  return { ...staticConfig, plugins };
+  // eas.json sets API_BASE_URL per build profile (staging for preview, production for store builds).
+  const apiBaseUrl = process.env.API_BASE_URL;
+  const extra = apiBaseUrl ? { ...staticConfig.extra, apiBaseUrl } : staticConfig.extra;
+
+  return { ...staticConfig, extra, plugins };
 };

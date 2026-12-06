@@ -81,6 +81,19 @@ export async function loginWithGoogle(credential) {
   await hydrateProfile();
 }
 
+/** Forgot password: 1) email a code  2) trade it for a reset token  3) set the new password. No session involved. */
+export function requestPasswordReset(identifier) {
+  return request(ENDPOINTS.auth.forgotPassword, { method: 'POST', body: { identifier } });
+}
+
+export function verifyResetCode(identifier, code) {
+  return request(ENDPOINTS.auth.verifyResetCode, { method: 'POST', body: { identifier, code } });
+}
+
+export function resetPassword(resetToken, newPassword) {
+  return request(ENDPOINTS.auth.resetPassword, { method: 'POST', body: { reset_token: resetToken, new_password: newPassword } });
+}
+
 export async function register({ fullName, email, phone, password, acceptTerms = false }) {
   const tokens = await request(ENDPOINTS.auth.register, {
     method: 'POST',
