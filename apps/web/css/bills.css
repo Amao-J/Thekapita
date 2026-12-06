@@ -1152,3 +1152,130 @@ input:checked + .slider:before { transform: translateX(20px); }
   font-size: 16px !important;
   line-height: 1 !important;
 }
+
+/* ==========================================
+   BILLS FORMS & OPEN SELECT/OPTION STYLING
+   ========================================== */
+.bills-page-body .wallet-modal-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bills-page-body .form-group {
+  margin-bottom: 16px;
+}
+
+.bills-page-body .form-group label {
+  display: block;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: #0f172a;
+  margin-bottom: 6px;
+}
+
+.bills-page-body .form-control,
+.bills-page-body select,
+.bills-page-body input[type="text"],
+.bills-page-body input[type="number"],
+.bills-page-body input[type="tel"] {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f172a;
+  background-color: #ffffff;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.bills-page-body .form-control:hover:not(:disabled),
+.bills-page-body select:hover:not(:disabled) {
+  border-color: #94a3b8;
+}
+
+.bills-page-body .form-control:focus,
+.bills-page-body select:focus {
+  border-color: #008a57;
+  box-shadow: 0 0 0 3px rgba(0, 208, 132, 0.18);
+  outline: none;
+}
+
+.bills-page-body .form-control:disabled,
+.bills-page-body select:disabled {
+  background-color: #f1f5f9;
+  color: #475569;
+  border-color: #e2e8f0;
+  cursor: not-allowed;
+}
+
+/* Custom chevron & open state styling on <select> */
+.bills-page-body select,
+.bills-page-body select.form-control {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 42px;
+  font-weight: 600;
+  cursor: pointer;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #0f172a 50%),
+    linear-gradient(135deg, #0f172a 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) calc(50% - 2px),
+    calc(100% - 12px) calc(50% - 2px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
+
+.bills-page-body select:focus,
+.bills-page-body select:active {
+  border-color: #008a57;
+  background-color: #f0fdf9;
+  box-shadow: 0 0 0 3px rgba(0, 208, 132, 0.22);
+  background-image:
+    linear-gradient(135deg, #008a57 50%, transparent 50%),
+    linear-gradient(45deg, transparent 50%, #008a57 50%);
+  background-position:
+    calc(100% - 18px) calc(50% + 2px),
+    calc(100% - 12px) calc(50% + 2px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
+
+/* Style <option> items when the dropdown opens (supported in Chromium/Firefox/desktop) */
+.bills-page-body select option {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+  background-color: #ffffff;
+  padding: 10px 14px;
+}
+
+.bills-page-body select option:checked,
+.bills-page-body select option:hover,
+.bills-page-body select option:focus {
+  background-color: #0f172a;
+  color: #00d084;
+}
+
+.bills-page-body select option:disabled {
+  color: #94a3b8;
+  background-color: #f8fafc;
+}
+
+.bills-page-body .wallet-modal-card .btn-primary.w-full {
+  margin-top: 8px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}

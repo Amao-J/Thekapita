@@ -24,11 +24,205 @@ let activeCategoryFilter = 'all';
 let currentSearchQuery = '';
 let qrScannerControls = null;
 let qrReader = null;
-
 let recipientsData = [];
+let transactions = [];
+let txFilter = 'all';
+
+function notify(message, type = 'info', duration) {
+  if (typeof showToast === 'function') {
+    showToast(message, type, duration);
+  } else if (typeof window.showToast === 'function') {
+    window.showToast(message, type, duration);
+  }
+}
+
+function setFieldInvalid(input, invalid) {
+  if (!input) return;
+  input.classList.toggle('is-invalid', Boolean(invalid));
+  input.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function escapeJs(str) {
+  return String(str ?? '').replace(/'/g, "\\'");
+}
 
 /* --------------------------------------------------------------------------
-   0. LIVE HYDRATION ENGINE & SKELETON RENDERERS
+   STYLED SELECT / CUSTOM OPEN DROPDOWN ENGINE
+   -------------------------------------------------------------------------- */
+function closeAllCustomSelects(exceptWrapper = null) {
+  document.querySelectorAll('.kapita-custom-select.open').forEach((el) => {
+    if (el === exceptWrapper) return;
+    el.classList.remove('open');
+    el.querySelector('.kapita-select-trigger')?.setAttribute('aria-expanded', 'false');
+    el.querySelectorAll('.kapita-select-option.focused').forEach((opt) => opt.classList.remove('focused'));
+  });
+}
+
+function enhanceStyledSelects(root = document) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  const selects = root.querySelectorAll('select.form-control:not([data-enhanced="true"]), select:not([data-enhanced="true"])');
+
+  selects.forEach((select) => {
+    if (!select.parentNode) return;
+    select.setAttribute('data-enhanced', 'true');
+    if (!select.classList.contains('form-control')) {
+      select.classList.add('form-control');
+    }
+    select.classList.add('kapita-select-native', 'kapita-select-hidden');
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'kapita-custom-select';
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'kapita-select-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (select.disabled) trigger.disabled = true;
+
+    const labelEl = select.id ? document.querySelector(`label[for="${select.id}"]`) : null;
+    if (labelEl) {
+      if (!labelEl.id) labelEl.id = `kapita-label-${select.id}`;
+      trigger.setAttribute('aria-labelledby', labelEl.id);
+    }
+
+    const valueText = document.createElement('span');
+    valueText.className = 'kapita-select-value';
+
+    const chevron = document.createElement('span');
+    chevron.className = 'material-symbols-outlined kapita-select-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    chevron.textContent = 'expand_more';
+
+    trigger.append(valueText, chevron);
+
+    const listbox = document.createElement('ul');
+    listbox.className = 'kapita-select-listbox';
+    listbox.setAttribute('role', 'listbox');
+
+    const optionEls = Array.from(select.options).map((opt, idx) => {
+      const li = document.createElement('li');
+      li.className = 'kapita-select-option';
+      li.setAttribute('role', 'option');
+      li.dataset.value = opt.value;
+      li.dataset.index = String(idx);
+      li.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
+      li.textContent = opt.textContent;
+
+      if (opt.selected) valueText.textContent = opt.textContent;
+
+      li.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (opt.disabled) return;
+        select.value = opt.value;
+        select.selectedIndex = idx;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        syncFromSelect();
+        closeAllCustomSelects();
+        trigger.focus();
+      });
+
+      listbox.appendChild(li);
+      return li;
+    });
+
+    if (!valueText.textContent && select.options[0]) {
+      valueText.textContent = select.options[0].textContent;
+    }
+
+    const syncFromSelect = () => {
+      const current = select.options[select.selectedIndex];
+      if (current) valueText.textContent = current.textContent;
+      optionEls.forEach((li, idx) => {
+        const isSelected = idx === select.selectedIndex || li.dataset.value === select.value;
+        li.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      });
+    };
+
+    const focusOptionAt = (index) => {
+      const clamped = Math.min(Math.max(index, 0), optionEls.length - 1);
+      optionEls.forEach((li) => li.classList.remove('focused'));
+      const target = optionEls[clamped];
+      if (target) {
+        target.classList.add('focused');
+        target.scrollIntoView({ block: 'nearest' });
+      }
+      return clamped;
+    };
+
+    select.addEventListener('change', syncFromSelect);
+
+    trigger.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (trigger.disabled) return;
+      const willOpen = !wrapper.classList.contains('open');
+      closeAllCustomSelects(willOpen ? wrapper : null);
+      if (willOpen) {
+        wrapper.classList.add('open');
+        trigger.setAttribute('aria-expanded', 'true');
+        focusOptionAt(Math.max(select.selectedIndex, 0));
+      }
+    });
+
+    trigger.addEventListener('keydown', (e) => {
+      const isOpen = wrapper.classList.contains('open');
+      if (e.key === 'Escape' && isOpen) {
+        e.preventDefault();
+        closeAllCustomSelects();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!isOpen) {
+          closeAllCustomSelects(wrapper);
+          wrapper.classList.add('open');
+          trigger.setAttribute('aria-expanded', 'true');
+        }
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        const nextIdx = Math.min(
+          Math.max((select.selectedIndex >= 0 ? select.selectedIndex : 0) + delta, 0),
+          select.options.length - 1,
+        );
+        select.selectedIndex = nextIdx;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        syncFromSelect();
+        focusOptionAt(nextIdx);
+      } else if (e.key === 'Enter' && isOpen) {
+        e.preventDefault();
+        closeAllCustomSelects();
+      }
+    });
+
+    select.parentNode.insertBefore(wrapper, select);
+    wrapper.append(trigger, listbox, select);
+  });
+}
+
+function observeModalSelects() {
+  const modalContent = document.getElementById('walletModalContent');
+  if (!modalContent || typeof MutationObserver === 'undefined') return;
+  const observer = new MutationObserver(() => {
+    enhanceStyledSelects(modalContent);
+  });
+  observer.observe(modalContent, { childList: true, subtree: true });
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.kapita-custom-select')) {
+    closeAllCustomSelects();
+  }
+});
+
+/* --------------------------------------------------------------------------
+0. LIVE HYDRATION ENGINE & SKELETON RENDERERS
    -------------------------------------------------------------------------- */
 
 async function hydrateBalance() {
@@ -43,9 +237,9 @@ async function hydrateBalance() {
       balanceEl.textContent = getBalanceDisplay();
     }
     renderWalletLimits();
-  } catch (err) {
+  } catch {
     balanceEl.textContent = 'Unavailable';
-    if (window.showToast) window.showToast('Could not load live wallet balance from backend.', 'error');
+    notify('Could not load live wallet balance from backend.', 'error');
   }
 }
 
@@ -61,8 +255,11 @@ function renderWalletLimits() {
 
 const naira = (n) => `₦${Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const CHANNEL_STYLE = {
-  orders: ['eats', 'fastfood'], bills: ['bills', 'receipt_long'], rides: ['ride', 'directions_car'],
-  transfers: ['market', 'swap_horiz'], withdrawals: ['bills', 'account_balance'],
+  orders: ['eats', 'fastfood'],
+  bills: ['bills', 'receipt_long'],
+  rides: ['ride', 'directions_car'],
+  transfers: ['market', 'swap_horiz'],
+  withdrawals: ['bills', 'account_balance'],
 };
 
 function setText(id, text) {
@@ -139,7 +336,7 @@ function renderAnalytics(data) {
         const name = document.createElement('strong');
         name.textContent = c.label;
         const share = document.createElement('p');
-        share.textContent = `${Math.round((Number(c.amount) / spend) * 100)}% of this month's spend`;
+        share.textContent = `${spend > 0 ? Math.round((Number(c.amount) / spend) * 100) : 0}% of this month's spend`;
         text.append(name, share);
         info.append(iconBox, text);
         const amount = document.createElement('span');
@@ -163,112 +360,40 @@ async function hydrateWalletAnalytics() {
   }
 }
 
-function restoreStaticTransactions() {
-  const container = document.querySelector('.activity-timeline');
-  if (!container) return;
-
-  container.innerHTML = `
-    <div class="activity-row tx-item out" onclick="viewTxDetail('TX-990812', 'theKapita Eats', 'Food Payment', '8,500.00', 'Today, 1:42 PM')">
-      <div class="act-icon-wrapper eats">
-        <span class="material-symbols-outlined">restaurant</span>
-      </div>
-      <div class="act-details">
-        <p class="act-title"><strong>theKapita Eats:</strong> Bukka Hut Lunch</p>
-        <span class="act-time">Today, 1:42 PM • Food Payment</span>
-      </div>
-      <div class="act-right">
-        <span class="act-amount negative">-₦8,500</span>
-        <span class="tx-status-pill success">Successful</span>
-      </div>
-    </div>
-
-    <div class="activity-row tx-item in" onclick="viewTxDetail('TX-990811', 'Tech Firm Ltd', 'Bank Transfer', '850,000.00', 'Today, 9:15 AM')">
-      <div class="act-icon-wrapper pay">
-        <span class="material-symbols-outlined">payments</span>
-      </div>
-      <div class="act-details">
-        <p class="act-title"><strong>Salary Deposit:</strong> Tech Firm Ltd</p>
-        <span class="act-time">Today, 9:15 AM • Bank Transfer</span>
-      </div>
-      <div class="act-right">
-        <span class="act-amount positive">+₦850,000</span>
-        <span class="tx-status-pill success">Successful</span>
-      </div>
-    </div>
-
-    <div class="activity-row tx-item out" onclick="viewTxDetail('TX-990810', 'John Okafor', 'Peer Transfer', '20,000.00', 'Yesterday')">
-      <div class="act-icon-wrapper ride">
-        <span class="material-symbols-outlined">directions_car</span>
-      </div>
-      <div class="act-details">
-        <p class="act-title"><strong>Transfer to:</strong> John Okafor (@john)</p>
-        <span class="act-time">Yesterday • Peer Transfer</span>
-      </div>
-      <div class="act-right">
-        <span class="act-amount negative">-₦20,000</span>
-        <span class="tx-status-pill success">Successful</span>
-      </div>
-    </div>
-  `;
-}
-
-function renderTransactionsList(txs) {
-  const container = document.querySelector('.activity-timeline');
-  if (!container) return;
-
-  container.innerHTML = txs.map(tx => {
-    const isPositive = tx.amount > 0;
-    const formattedAmount = Math.abs(tx.amount).toLocaleString('en-NG', { minimumFractionDigits: 2 });
-    
-    return `
-      <div class="activity-row tx-item ${isPositive ? 'in' : 'out'}" onclick="viewTxDetail('${tx.id}', '${escapeJs(tx.description || tx.recipient)}', '${escapeJs(tx.category || 'Transfer')}', '${formattedAmount}', '${tx.created_at || 'Just Now'}')">
-        <div class="act-icon-wrapper ${isPositive ? 'pay' : 'eats'}">
-          <span class="material-symbols-outlined">${isPositive ? 'payments' : 'north_east'}</span>
-        </div>
-        <div class="act-details">
-          <p class="act-title"><strong>${isPositive ? 'Received:' : 'Paid:'}</strong> ${escapeHtml(tx.description || tx.recipient)}</p>
-          <span class="act-time">${tx.created_at || 'Recently'} • ${escapeHtml(tx.category || 'Wallet Transfer')}</span>
-        </div>
-        <div class="act-right">
-          <span class="act-amount ${isPositive ? 'positive' : 'negative'}">${isPositive ? '+' : '-'}₦${formattedAmount}</span>
-          <span class="tx-status-pill success">${tx.status || 'Successful'}</span>
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
-function escapeHtml(str) {
-  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-function escapeJs(str) {
-  return String(str ?? '').replace(/'/g, "\\'");
-}
-
 /* --------------------------------------------------------------------------
-   1. TAB NAVIGATION & HERO CARD CONTROLS
+1. TAB NAVIGATION & HERO CARD CONTROLS
    -------------------------------------------------------------------------- */
 
 function switchWalletTab(tabName, btnElement) {
-  document.querySelectorAll('.w-tab-pane').forEach(pane => pane.classList.remove('active'));
-  document.querySelectorAll('.w-tab-btn').forEach(btn => btn.classList.remove('active'));
+  document.querySelectorAll('.w-tab-pane').forEach((pane) => {
+    pane.classList.remove('active');
+    pane.setAttribute('hidden', '');
+  });
+
+  document.querySelectorAll('.w-tab-btn').forEach((btn) => {
+    btn.classList.remove('active');
+    btn.setAttribute('aria-selected', 'false');
+    btn.setAttribute('tabindex', '-1');
+  });
 
   const targetPaneId = `walletTab${tabName.charAt(0).toUpperCase() + tabName.slice(1)}`;
   const activePane = document.getElementById(targetPaneId);
 
-  if (activePane) activePane.classList.add('active');
+  if (activePane) {
+    activePane.classList.add('active');
+    activePane.removeAttribute('hidden');
+  }
 
-  if (btnElement) {
-    btnElement.classList.add('active');
-  } else {
-    const defaultBtn = document.querySelector(`.w-tab-btn[onclick*="'${tabName}'"]`);
-    if (defaultBtn) defaultBtn.classList.add('active');
+  const activeBtn = btnElement || document.querySelector(`.w-tab-btn[onclick*="'${tabName}'"]`);
+  if (activeBtn) {
+    activeBtn.classList.add('active');
+    activeBtn.setAttribute('aria-selected', 'true');
+    activeBtn.setAttribute('tabindex', '0');
   }
 
   const heroWrapper = document.getElementById('heroCardWrapper');
   if (heroWrapper) {
-    heroWrapper.style.display = (tabName === 'overview') ? 'block' : 'none';
+    heroWrapper.style.display = tabName === 'overview' ? 'block' : 'none';
   }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -291,10 +416,11 @@ function toggleWalletBalance() {
 }
 
 /* --------------------------------------------------------------------------
-   2. MODAL ENGINE (FUNDING, SENDING, RECEIVING, WITHDRAWING)
+2. MODAL ENGINE (FUNDING, SENDING, RECEIVING, WITHDRAWING, BENEFICIARY)
    -------------------------------------------------------------------------- */
 
 function openWalletModal(actionType, recipientId = '') {
+  closeAllCustomSelects();
   const modal = document.getElementById('walletActionModal');
   const title = document.getElementById('walletModalTitle');
   const subtitle = document.getElementById('walletModalSubtitle');
@@ -306,13 +432,13 @@ function openWalletModal(actionType, recipientId = '') {
     subtitle.textContent = 'Fund your wallet via Card, Bank Transfer, or USSD';
     content.innerHTML = `
       <div class="pending-ledger-notice">
-        <span class="material-symbols-outlined notice-icon">info</span>
+        <span class="material-symbols-outlined notice-icon" aria-hidden="true">info</span>
         <div>
           <strong>Backend Ledger Integration Active:</strong>
           <p>Top-ups are submitted as <em>Pending Verification</em> until final bank ledger settlement clears.</p>
         </div>
       </div>
-      <form class="wallet-modal-form" onsubmit="executeFunding(event)">
+      <form class="wallet-modal-form" id="fundingForm" onsubmit="executeFunding(event)" novalidate>
         <div class="form-group">
           <label for="fundAmount">Amount (₦)</label>
           <input type="number" id="fundAmount" name="amount" placeholder="0.00" class="form-control" min="${TOPUP_MIN}" max="${TOPUP_MAX}" step="0.01" inputmode="decimal" required />
@@ -337,7 +463,7 @@ function openWalletModal(actionType, recipientId = '') {
     title.textContent = 'Add Beneficiary';
     subtitle.textContent = 'Save a Kapita account for a future transfer';
     content.innerHTML = `
-      <form class="wallet-modal-form" id="beneficiaryForm" onsubmit="saveBeneficiary(event)">
+      <form class="wallet-modal-form" id="beneficiaryForm" onsubmit="saveBeneficiary(event)" novalidate>
         <div class="form-group">
           <label for="beneficiaryName">Beneficiary name</label>
           <input type="text" id="beneficiaryName" name="name" class="form-control" placeholder="Enter a name to recognize them" maxlength="80" autocomplete="name" required />
@@ -373,7 +499,7 @@ function openWalletModal(actionType, recipientId = '') {
           <p>${feeDescription} The recipient gets the full amount you enter.</p>
         </div>
       </div>
-      <form class="wallet-modal-form" onsubmit="executeSend(event)">
+      <form class="wallet-modal-form" id="sendMoneyForm" onsubmit="executeSend(event)" novalidate>
         <div class="form-group">
           <label for="sendRecipient">Recipient</label>
           <input type="text" id="sendRecipient" name="recipient" placeholder="Kapita ID, @handle, or email" class="form-control" autocomplete="off" required />
@@ -384,7 +510,7 @@ function openWalletModal(actionType, recipientId = '') {
         </div>
         <div class="form-group">
           <label for="sendNote">Note <span class="wallet-form-optional">Optional</span></label>
-          <input type="text" id="sendNote" name="note" placeholder="What’s this transfer for?" class="form-control" />
+          <input type="text" id="sendNote" name="note" placeholder="What’s this transfer for?" class="form-control" maxlength="160" />
         </div>
         <button type="submit" class="btn-primary w-full" id="sendSubmitBtn">Confirm &amp; Send</button>
       </form>
@@ -399,27 +525,34 @@ function openWalletModal(actionType, recipientId = '') {
         </div>
         <h4>${escapeHtml(getCurrentUser()?.full_name)}</h4>
         <p style="font-size: 13px; color: #666; margin-bottom: 16px;">${escapeHtml(getCurrentUser()?.handle ? '@' + getCurrentUser().handle + ' • ' : '')}${escapeHtml(getCurrentUser()?.kapita_id)}</p>
-        <button class="btn-secondary w-full" onclick="copyMyKapitaId()">Copy Kapita ID Tag</button>
+        <button type="button" class="btn-secondary w-full" onclick="copyMyKapitaId()">Copy Kapita ID Tag</button>
       </div>
     `;
     const qrCanvas = content.querySelector('[data-kapita-qr]');
     const user = getCurrentUser();
     if (user?.kapita_id) {
       renderKapitaQr(qrCanvas, user.kapita_id).catch(() => {
-        if (window.showToast) window.showToast('Could not create your Kapita ID QR code.', 'error');
+        notify('Could not create your Kapita ID QR code.', 'error');
       });
     } else {
       hydrateProfile()
         .then((profile) => renderKapitaQr(qrCanvas, profile?.kapita_id))
         .catch(() => {
-          if (window.showToast) window.showToast('Could not load your Kapita ID.', 'error');
+          notify('Could not load your Kapita ID.', 'error');
         });
     }
   } else if (actionType === 'withdraw') {
     title.textContent = 'Withdraw Funds';
     subtitle.textContent = 'Send money to your own bank account (1.5% fee + bank transfer fee)';
     content.replaceChildren();
-    renderWithdrawFlow(content, { onChange: () => { hydrateBalance(); hydrateTransactions(); hydrateWalletAnalytics(); }, onClose: closeWalletModal });
+    renderWithdrawFlow(content, {
+      onChange: () => {
+        hydrateBalance();
+        hydrateTransactions();
+        hydrateWalletAnalytics();
+      },
+      onClose: closeWalletModal,
+    });
   } else if (actionType === 'scan') {
     title.textContent = 'Scan & Pay QR';
     subtitle.textContent = 'Scan a Kapita ID to start a transfer';
@@ -428,11 +561,14 @@ function openWalletModal(actionType, recipientId = '') {
         <video id="kapitaQrVideo" playsinline style="width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; background: #111;"></video>
         <p id="kapitaQrStatus" role="status" aria-live="polite" style="margin: 12px 0 0;">Starting camera...</p>
       </div>
-      <button class="btn-secondary w-full" style="margin-top: 16px;" onclick="closeWalletModal()">Cancel</button>
+      <button type="button" class="btn-secondary w-full" style="margin-top: 16px;" onclick="closeWalletModal()">Cancel</button>
     `;
   }
 
+  enhanceStyledSelects(content);
   modal.classList.add('active');
+  modal.removeAttribute('aria-hidden');
+
   if (actionType === 'send' && recipientId) {
     const recipientInput = content.querySelector('#sendRecipient');
     if (recipientInput) {
@@ -445,10 +581,14 @@ function openWalletModal(actionType, recipientId = '') {
 
 function closeWalletModal(e) {
   if (e && e.target !== e.currentTarget) return;
+  closeAllCustomSelects();
   qrScannerControls?.stop();
   qrScannerControls = null;
   const modal = document.getElementById('walletActionModal');
-  if (modal) modal.classList.remove('active');
+  if (modal) {
+    modal.classList.remove('active');
+    modal.setAttribute('aria-hidden', 'true');
+  }
 }
 
 async function startKapitaQrScanner() {
@@ -479,36 +619,54 @@ async function startKapitaQrScanner() {
   }
 }
 
-/* 4. Transaction Detail Viewer */
-function viewTxDetail(txId) {
+/* --------------------------------------------------------------------------
+3. TRANSACTION DETAIL VIEWER
+   -------------------------------------------------------------------------- */
+
+function viewTxDetail(txId, fallbackRecipient, fallbackType, fallbackAmount, fallbackDate) {
   const tx = transactions.find((t) => t.id === txId);
   const modal = document.getElementById('txDetailModal');
-  if (!tx || !modal) return;
+  if (!modal) return;
   const set = (id, text) => {
     const el = document.getElementById(id);
-    if (el) el.textContent = text;
+    if (el && text != null) el.textContent = text;
   };
-  set('txDetailAmount', formatCurrency(tx.amount));
-  set('txDetailRecipient', tx.counterparty);
-  set('txDetailType', tx.status === 'pending' ? 'Wallet funding pending' : tx.kind === 'credit' ? 'Money received' : 'Money sent');
-  set('txDetailDate', formatTxDate(tx.created_at));
-  set('txDetailRef', tx.id);
+  if (tx) {
+    set('txDetailAmount', formatCurrency(tx.amount));
+    set('txDetailRecipient', tx.counterparty);
+    set('txDetailType', tx.status === 'pending' ? 'Wallet funding pending' : tx.kind === 'credit' ? 'Money received' : 'Money sent');
+    set('txDetailDate', formatTxDate(tx.created_at));
+    set('txDetailRef', tx.id);
+  } else {
+    set('txDetailAmount', fallbackAmount ? `₦${fallbackAmount}` : '—');
+    set('txDetailRecipient', fallbackRecipient || '—');
+    set('txDetailType', fallbackType || 'Transaction');
+    set('txDetailDate', fallbackDate || '—');
+    set('txDetailRef', txId || '—');
+  }
   modal.classList.add('active');
+  modal.removeAttribute('aria-hidden');
 }
 
 function closeTxModal(e) {
   if (e && e.target !== e.currentTarget) return;
   const modal = document.getElementById('txDetailModal');
-  if (modal) modal.classList.remove('active');
+  if (modal) {
+    modal.classList.remove('active');
+    modal.setAttribute('aria-hidden', 'true');
+  }
 }
 
 function setQuickAmount(val) {
   const input = document.getElementById('fundAmount');
-  if (input) input.value = val;
+  if (!input) return;
+  input.value = val;
+  setFieldInvalid(input, false);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 /* --------------------------------------------------------------------------
-   4. LIVE API EXECUTIONS (FUND, SEND, WITHDRAW)
+4. LIVE API EXECUTIONS (FUND, SEND, BENEFICIARY)
    -------------------------------------------------------------------------- */
 
 async function executeFunding(event) {
@@ -516,14 +674,17 @@ async function executeFunding(event) {
   const amountInput = document.getElementById('fundAmount');
   const channelSelect = document.getElementById('fundChannel');
   const submitBtn = document.getElementById('fundSubmitBtn');
-  const amount = parseFloat(amountInput?.value);
+  const rawVal = amountInput?.value?.trim();
+  const amount = rawVal ? Number(rawVal) : NaN;
 
-  const invalid = validateTopupAmount(amount);
+  const invalid = Number.isNaN(amount) ? 'Enter a valid top-up amount.' : validateTopupAmount(amount);
   if (invalid) {
-    if (window.showToast) window.showToast(invalid, 'error');
-    else alert(invalid);
+    setFieldInvalid(amountInput, true);
+    amountInput?.focus();
+    notify(invalid, 'error');
     return;
   }
+  setFieldInvalid(amountInput, false);
 
   if (submitBtn) {
     submitBtn.disabled = true;
@@ -531,22 +692,20 @@ async function executeFunding(event) {
   }
 
   try {
-    // Flutterwave is configured: hand the customer over to the hosted checkout. The wallet is credited only
-    // after the server verifies the payment (see handleFundingReturn), never from this redirect.
-    showToast('Redirecting you to secure checkout…', 'info');
+    notify('Redirecting you to secure checkout…', 'info');
     const { redirected } = await startTopup(amount, channelSelect?.value ?? 'bank_transfer');
     if (redirected) return;
 
-    if (window.showToast) window.showToast('Funding request recorded. Funds will appear after provider confirmation.', 'info');
-    else alert('Funding request recorded. Funds will appear after provider confirmation.');
-
+    notify('Funding request recorded. Funds will appear after provider confirmation.', 'info');
     closeWalletModal();
-    document.getElementById('mainWalletBalance').textContent = getBalanceDisplay();
+    const balanceEl = document.getElementById('mainWalletBalance');
+    if (balanceEl && !isWalletBalanceMasked) {
+      balanceEl.textContent = getBalanceDisplay();
+    }
     hydrateTransactions();
   } catch (err) {
     const errorMsg = err instanceof ApiError ? err.message : 'Could not complete top-up request. Check server connection.';
-    if (window.showToast) window.showToast(errorMsg, 'error');
-    else alert(errorMsg);
+    notify(errorMsg, 'error');
   } finally {
     if (submitBtn) {
       submitBtn.disabled = false;
@@ -559,18 +718,28 @@ async function executeSend(event) {
   event?.preventDefault();
   const recipientInput = document.getElementById('sendRecipient');
   const amountInput = document.getElementById('sendAmount');
+  const noteInput = document.getElementById('sendNote');
   const submitBtn = document.getElementById('sendSubmitBtn');
 
-  const recipient = recipientInput?.value.trim();
-  const amount = parseFloat(amountInput?.value);
+  const recipient = recipientInput?.value.trim() || '';
+  const rawAmount = amountInput?.value?.trim() || '';
+  const amount = rawAmount ? Number(rawAmount) : NaN;
+  const note = noteInput?.value.trim() || '';
+
+  setFieldInvalid(recipientInput, false);
+  setFieldInvalid(amountInput, false);
 
   if (!recipient) {
-    alert('Enter a Kapita ID, @handle or email.');
+    setFieldInvalid(recipientInput, true);
+    recipientInput?.focus();
+    notify('Enter a Kapita ID, @handle, or email.', 'error');
     return;
   }
-  if (!amount || amount <= 0) {
-    if (window.showToast) window.showToast('Enter a valid amount greater than zero.', 'error');
-    else alert('Enter a valid amount greater than zero.');
+
+  if (Number.isNaN(amount) || amount <= 0) {
+    setFieldInvalid(amountInput, true);
+    amountInput?.focus();
+    notify('Enter a valid amount greater than zero.', 'error');
     return;
   }
 
@@ -580,15 +749,15 @@ async function executeSend(event) {
   }
 
   try {
-    const result = await sendMoney(recipient, amount);
+    const result = await sendMoney(recipient, amount, note || undefined);
     closeWalletModal();
     showTransferReceipt(result);
     await hydrateBalance();
     await hydrateTransactions();
+    await hydrateWalletAnalytics();
   } catch (err) {
     const errorMsg = err instanceof ApiError ? err.message : 'Transfer failed. Check recipient or balance.';
-    if (window.showToast) window.showToast(errorMsg, 'error');
-    else alert(errorMsg);
+    notify(errorMsg, 'error');
   } finally {
     if (submitBtn) {
       submitBtn.disabled = false;
@@ -602,9 +771,25 @@ async function saveBeneficiary(event) {
   const nameInput = document.getElementById('beneficiaryName');
   const recipientInput = document.getElementById('beneficiaryRecipient');
   const submitBtn = document.getElementById('saveBeneficiaryBtn');
-  const name = nameInput?.value.trim();
-  const recipient = recipientInput?.value.trim();
-  if (!name || !recipient) return;
+  const name = nameInput?.value.trim() || '';
+  const recipient = recipientInput?.value.trim() || '';
+
+  setFieldInvalid(nameInput, false);
+  setFieldInvalid(recipientInput, false);
+
+  if (!name) {
+    setFieldInvalid(nameInput, true);
+    nameInput?.focus();
+    notify('Enter a beneficiary name.', 'error');
+    return;
+  }
+
+  if (!recipient) {
+    setFieldInvalid(recipientInput, true);
+    recipientInput?.focus();
+    notify('Enter a Kapita ID or @handle.', 'error');
+    return;
+  }
 
   if (submitBtn) {
     submitBtn.disabled = true;
@@ -616,13 +801,12 @@ async function saveBeneficiary(event) {
       method: 'POST',
       body: { name, recipient },
     });
-    if (window.showToast) window.showToast(`${beneficiary.full_name} saved as a beneficiary.`, 'success');
+    notify(`${beneficiary.full_name} saved as a beneficiary.`, 'success');
     closeWalletModal();
     await hydrateBeneficiaries();
   } catch (err) {
     const message = err instanceof ApiError ? err.message : 'Could not save this beneficiary.';
-    if (window.showToast) window.showToast(message, 'error');
-    else alert(message);
+    notify(message, 'error');
   } finally {
     if (submitBtn) {
       submitBtn.disabled = false;
@@ -636,33 +820,38 @@ async function removeBeneficiary(beneficiaryId) {
     await authorizedRequest(`${ENDPOINTS.wallet.beneficiaries}/${beneficiaryId}`, { method: 'DELETE' });
     recipientsData = recipientsData.filter((item) => item.id !== beneficiaryId);
     renderRecipients();
-    if (window.showToast) window.showToast('Beneficiary removed.', 'success');
+    notify('Beneficiary removed.', 'success');
   } catch (err) {
     const message = err instanceof ApiError ? err.message : 'Could not remove this beneficiary.';
-    if (window.showToast) window.showToast(message, 'error');
-    else alert(message);
+    notify(message, 'error');
   }
 }
 
 /* --------------------------------------------------------------------------
-   5. UTILITIES & RECIPIENT DIRECTORY ENGINE
+5. UTILITIES & RECIPIENT DIRECTORY ENGINE
    -------------------------------------------------------------------------- */
 
 function filterTx(type, btnElement) {
   const scope = btnElement?.closest('.filter-pills');
-  scope?.querySelectorAll('.pill').forEach((p) => p.classList.remove('active'));
-  if (btnElement) btnElement.classList.add('active');
+  scope?.querySelectorAll('.pill').forEach((p) => {
+    p.classList.remove('active');
+    p.setAttribute('aria-pressed', 'false');
+  });
+  if (btnElement) {
+    btnElement.classList.add('active');
+    btnElement.setAttribute('aria-pressed', 'true');
+  }
   txFilter = type;
   renderTransactions();
 }
 
-/* ---- Transactions (GET /wallet/transactions) ---- */
-let transactions = [];
-let txFilter = 'all';
-
 function formatTxDate(iso) {
   return new Date(iso).toLocaleString('en-NG', {
-    day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
   });
 }
 
@@ -731,9 +920,9 @@ async function hydrateTransactions() {
   }
   try {
     transactions = await loadTransactions();
-  } catch (err) {
+  } catch {
     transactions = [];
-    if (window.showToast) window.showToast('Could not load your transactions.', 'error');
+    notify('Could not load your transactions.', 'error');
   }
   renderTransactions();
 }
@@ -745,9 +934,9 @@ async function hydrateBeneficiaries() {
       ...item,
       avatar: item.full_name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase(),
     }));
-  } catch (err) {
+  } catch {
     recipientsData = [];
-    if (window.showToast) window.showToast('Could not load your saved beneficiaries.', 'error');
+    notify('Could not load your saved beneficiaries.', 'error');
   }
   renderRecipients();
 }
@@ -799,7 +988,7 @@ function renderWalletBillBeneficiaries(container, beneficiaries) {
 
 function openSavedBillPay(beneficiary) {
   if (!billKindForCategory(beneficiary.category)) {
-    showToast('This saved bill category is not available right now.', 'error');
+    notify('This saved bill category is not available right now.', 'error');
     return;
   }
   window.location.assign(`bills.html?billBeneficiary=${encodeURIComponent(beneficiary.id)}`);
@@ -808,12 +997,19 @@ function openSavedBillPay(beneficiary) {
 function copyMyKapitaId() {
   const id = getCurrentUser()?.kapita_id;
   if (!id) return;
-  navigator.clipboard.writeText(id);
-  alert('ID Copied!');
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(id).then(() => notify('Kapita ID copied.', 'success')).catch(() => notify('Could not copy Kapita ID.', 'error'));
+  } else {
+    notify(`Kapita ID: ${id}`, 'info');
+  }
 }
 
-// Quick utilities hand over to the live Bills page, which opens the matching payment form.
-const BILL_KINDS = { 'Airtime & Data': 'airtime', Electricity: 'utilities', 'Cable TV': 'cable', Internet: 'internet' };
+const BILL_KINDS = {
+  'Airtime & Data': 'airtime',
+  Electricity: 'utilities',
+  'Cable TV': 'cable',
+  Internet: 'internet',
+};
 
 function openBillPay(label) {
   const kind = BILL_KINDS[label];
@@ -821,7 +1017,7 @@ function openBillPay(label) {
     window.location.assign(`bills.html?pay=${kind}`);
     return;
   }
-  if (window.showToast) window.showToast(`${label} payments are not available yet.`, 'info');
+  notify(`${label} payments are not available yet.`, 'info');
 }
 
 function initRecipientsEngine() {
@@ -836,11 +1032,14 @@ function initRecipientsEngine() {
   const filterPills = document.querySelectorAll('#walletTabRecipients .filter-pills .pill');
   filterPills.forEach((pill, idx) => {
     pill.addEventListener('click', function () {
-      filterPills.forEach(p => p.classList.remove('active'));
+      filterPills.forEach((p) => {
+        p.classList.remove('active');
+        p.setAttribute('aria-pressed', 'false');
+      });
       this.classList.add('active');
+      this.setAttribute('aria-pressed', 'true');
 
       activeCategoryFilter = idx === 0 ? 'all' : 'internal';
-
       renderRecipients();
     });
   });
@@ -853,9 +1052,8 @@ function renderRecipients() {
   const railContainer = document.querySelector('.quick-send-rail');
   if (!gridContainer) return;
 
-  const filtered = recipientsData.filter(item => {
+  const filtered = recipientsData.filter((item) => {
     const matchesCategory = activeCategoryFilter === 'all' || item.type === activeCategoryFilter;
-
     const matchesSearch =
       item.full_name.toLowerCase().includes(currentSearchQuery) ||
       item.handle.toLowerCase().includes(currentSearchQuery) ||
@@ -873,7 +1071,7 @@ function renderRecipients() {
       </div>
     `;
   } else {
-    gridContainer.innerHTML = filtered.map(item => `
+    gridContainer.innerHTML = filtered.map((item) => `
       <article class="recipient-card" id="card-${item.id}">
         <div class="rec-card-top">
           <span class="network-badge internal">
@@ -909,7 +1107,7 @@ function renderRecipients() {
         </div>
         <span>New Payee</span>
       </button>
-    ` + recipientsData.map(item => `
+    ` + recipientsData.map((item) => `
       <button type="button" class="rail-item" onclick="quickSendTo('${escapeJs(item.handle)}')">
         <div class="rail-avatar">
           ${item.avatar}
@@ -931,7 +1129,6 @@ function quickSendTo(handle) {
   }, 50);
 }
 
-// Add this small helper to hydrate the cardholder's name dynamically from user session profile
 function updateCardholderName() {
   const user = getCurrentUser();
   const nameEl = document.getElementById('cardHolderNameDisplay');
@@ -940,37 +1137,30 @@ function updateCardholderName() {
   }
 }
 
-// Inside your existing DOMContentLoaded or initialization function, make sure it triggers:
-/** Only ever follow https links on Flutterwave's own domain. */
-/** Flutterwave redirects back with ?status=...&tx_ref=...&transaction_id=... Ask the server what really happened. */
 async function handleFundingReturn() {
   const params = new URLSearchParams(window.location.search);
   const txRef = params.get('tx_ref');
   if (!txRef) return;
   const flwStatus = params.get('status');
   const transactionId = params.get('transaction_id');
-  window.history.replaceState({}, '', window.location.pathname); // never re-verify on refresh
+  window.history.replaceState({}, '', window.location.pathname);
 
   if (flwStatus === 'cancelled') {
-    showToast('Payment cancelled. You have not been charged.', 'info');
+    notify('Payment cancelled. You have not been charged.', 'info');
     return;
   }
   try {
     const state = await verifyFunding(txRef, transactionId);
-    if (state === 'confirmed') showToast('Payment received. Your wallet has been funded.', 'success');
-    else if (state === 'pending') showToast('Your payment is still processing. Your balance will update shortly.', 'info', 6000);
-    else showToast('We could not confirm this payment. If you were charged, contact support with your reference.', 'error', 8000);
+    if (state === 'confirmed') notify('Payment received. Your wallet has been funded.', 'success');
+    else if (state === 'pending') notify('Your payment is still processing. Your balance will update shortly.', 'info', 6000);
+    else notify('We could not confirm this payment. If you were charged, contact support with your reference.', 'error', 8000);
   } catch (err) {
-    showToast(err instanceof ApiError ? err.message : 'Could not confirm your payment yet.', 'error', 6000);
+    notify(err instanceof ApiError ? err.message : 'Could not confirm your payment yet.', 'error', 6000);
   }
   hydrateBalance();
   hydrateTransactions();
 }
 
-/**
- * A customer can pay and never come back (closed tab, lost connection). Ask the server to settle their
- * newest open top-ups; it verifies each with Flutterwave and credits the wallet at most once.
- */
 async function recoverPendingTopups() {
   const KEY = 'kapita.topup.recovery';
   try {
@@ -983,25 +1173,28 @@ async function recoverPendingTopups() {
       try {
         if (await verifyFunding(t.reference, null) === 'confirmed') credited = true;
       } catch {
-        /* still unsettled; the next visit or the server's reconcile job will pick it up */
+        // still unsettled
       }
     }
     if (credited) {
-      showToast('A recent top-up has been confirmed and added to your wallet.', 'success', 6000);
+      notify('A recent top-up has been confirmed and added to your wallet.', 'success', 6000);
       hydrateBalance();
       hydrateTransactions();
     }
   } catch {
-    /* recovery is best-effort */
+    // recovery is best-effort
   }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  observeModalSelects();
+  enhanceStyledSelects(document);
   handleFundingReturn().then(recoverPendingTopups);
   hydrateWalletAnalytics();
   hydrateBalance();
   hydrateTransactions();
   hydrateBillBeneficiaries();
+  hydrateBeneficiaries();
   initRecipientsEngine();
   updateCardholderName();
 });
