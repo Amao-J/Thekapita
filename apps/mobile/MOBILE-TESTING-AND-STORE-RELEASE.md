@@ -6,9 +6,9 @@ This guide covers local development, device testing, and publishing theKapita's 
 
 - The mobile app is an Expo SDK 57 / React Native app in the `apps/mobile` workspace. The npm lockfile is at the repository root.
 - The Expo app configuration already sets the Android package and iOS bundle identifier to `com.thekapita.app`, and the display version to `0.1.0`. Confirm you control this identifier and want to keep it before creating store records; changing it after publishing means creating a different app.
-- `apps/mobile/app.json` sets `extra.apiBaseUrl` to `https://api.thekapita.com/api`. Mobile test builds will therefore call the production API unless that configuration is deliberately changed. Prefer a staging API with test accounts and test data. Do not test payments or other write actions with real users, accounts, or funds.
+- All EAS profiles in `apps/mobile/eas.json` set `API_BASE_URL` to `https://api.thekapita.com/api`; development, preview, and production builds all call the production API. Use designated test accounts. Do not test payments or other write actions with real users, accounts, or funds.
 - The app uses `react-native-bottom-tabs`, a native dependency. Expo Go does not include every third-party native module, so it may not run this app correctly. Use a **development build** for dependable testing.
-- There is no `apps/mobile/eas.json` or configured app icon in the current project snapshot. EAS build configuration and store-ready artwork still need to be prepared.
+- `apps/mobile/eas.json` and the app icons are configured. Confirm the production API URL and use designated test accounts before building.
 - This computer is Windows. Android can be built locally with Android Studio; iOS cloud builds can be created with EAS, but running an iOS Simulator or using Xcode locally requires macOS.
 
 ## 1. Install dependencies and check the project
@@ -140,7 +140,7 @@ JavaScript and screen changes normally appear through Fast Refresh without rebui
 
 ## 3. Manual mobile smoke-test checklist
 
-Use a staging backend and test account where possible. Test on at least one physical Android device and one physical iPhone before release.
+All configured builds use the production backend. Use designated test accounts and avoid real payments or other write actions. Test on at least one physical Android device and one physical iPhone before release.
 
 1. **First launch and authentication**
    - Fresh install opens the landing screen for a signed-out user.
@@ -153,11 +153,11 @@ Use a staging backend and test account where possible. Test on at least one phys
    - Exercise foreground/background and resume, rotate only if orientation support is intended, and verify no blank screen or crash.
 3. **Backend-dependent screens**
    - Test wallet balance/history and other account data using designated test accounts.
-   - Test food and ride flows only as far as the staging setup safely permits; confirm loading, empty, error, and success states.
+   - Test food and ride flows with designated test accounts; confirm loading, empty, error, and success states without creating real-world transactions.
    - Verify network loss, slow responses, expired sessions, and API errors do not silently appear as successful transactions.
 4. **Release-like installation**
    - Install a preview build on a clean device and test without Metro.
-   - Check permissions, app name/icon, links, and that API requests use the intended staging/production environment.
+   - Check permissions, app name/icon, links, and that API requests use `https://api.thekapita.com/api`.
    - Verify an upgrade over the previous version preserves expected account/session behavior.
 
 ## 4. Prepare store accounts and app metadata
@@ -168,7 +168,7 @@ Before creating release builds:
 2. Enroll in the relevant developer programs. Google Play requires a Play Developer account; Apple requires Apple Developer Program membership for App Store releases.
 3. Add a production app icon and any launch/splash artwork to Expo app configuration. Prepare store screenshots, descriptions, support contact, age/content ratings, and release notes.
 4. Publish a privacy policy and accurately complete each store's privacy/data-safety disclosures. The app has account, wallet, ride, and food functionality: disclose actual data collection/sharing, permissions, and retention rather than relying on assumptions. Provide any account deletion and reviewer test-account details required by the stores.
-5. Separate staging and production API settings. Confirm the production endpoint, TLS, logging, operational monitoring, and test-account access are ready. Never put passwords, API keys, or signing credentials in the app bundle or source control.
+5. Confirm the production endpoint, TLS, logging, operational monitoring, and designated test-account access are ready. Never put passwords, API keys, or signing credentials in the app bundle or source control.
 6. Confirm versioning. The current user-facing version is `0.1.0`. The suggested EAS configuration uses remote auto-increment for store build numbers so repeat uploads do not reuse an Android `versionCode` or iOS `buildNumber`.
 
 Google Play registration may require a one-time fee; Apple Developer Program membership is paid and typically renewed annually. Confirm current terms and pricing on the official store sites.
@@ -233,7 +233,7 @@ Store submissions can also be performed manually from the Play Console and App S
 
 ## Recommendation
 
-Use **EAS development builds** for day-to-day phone testing, **EAS preview builds** for stakeholder acceptance, and **EAS production builds plus internal testing/TestFlight** before public release. Because this project includes native bottom tabs and the current API configuration points at production, do not rely on Expo Go or use real accounts/transactions as test data. First establish a staging API and complete the icon, privacy, and store-listing work; then build and test Android and iOS through EAS from Windows.
+Use **EAS development builds** for day-to-day phone testing, **EAS preview builds** for stakeholder acceptance, and **EAS production builds plus internal testing/TestFlight** before public release. Because all profiles use the production API and this project includes native bottom tabs, do not rely on Expo Go or use real accounts/transactions as test data. Complete the privacy and store-listing work, then build and test Android and iOS through EAS from Windows.
 
 ## Official references
 

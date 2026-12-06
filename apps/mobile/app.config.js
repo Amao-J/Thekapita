@@ -11,9 +11,9 @@ module.exports = () => {
     ]);
   }
 
-  // eas.json sets API_BASE_URL per build profile (staging for preview, production for store builds).
+  // eas.json sets API_BASE_URL per build profile; all profiles currently use production.
   const apiBaseUrl = process.env.API_BASE_URL;
   const extra = apiBaseUrl ? { ...staticConfig.extra, apiBaseUrl } : staticConfig.extra;
 
-  return { ...staticConfig, extra, plugins };
+  return { ...staticConfig, owner: 'nanobot112s-team', extra, plugins };
 };

@@ -23,7 +23,10 @@
       }
     },
     "extra": {
-      "apiBaseUrl": "https://api.thekapita.com/api"
+      "apiBaseUrl": "https://api.thekapita.com/api",
+      "eas": {
+        "projectId": "8d223fca-d806-46ba-8e63-9ff5e9c59db8"
+      }
     },
     "plugins": [
       "expo-secure-store",
