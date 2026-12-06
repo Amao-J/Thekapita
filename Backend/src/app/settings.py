@@ -342,10 +342,10 @@ WITHDRAWAL_MIN_KYC_TIER = int(_env("WITHDRAWAL_MIN_KYC_TIER", default="1"))
 WITHDRAWAL_REQUIRE_NAME_MATCH = _env("WITHDRAWAL_REQUIRE_NAME_MATCH", default="true").lower() != "false"
 
 # ---- Notifications ---------------------------------------------------------------------
-# Email via Resend (https://resend.com). EMAIL_FROM must be on a domain verified in Resend,
-# e.g. "theKapita <notify@mail.yourdomain.com>". Without the key, emails are recorded as "skipped".
+# Email via Resend (https://resend.com). The default sender's domain must be verified in Resend;
+# EMAIL_FROM can override it. Without the API key, emails are recorded as "skipped".
 RESEND_API_KEY = _env("RESEND_API_KEY", default="")
-EMAIL_FROM = _env("EMAIL_FROM", default="")
+EMAIL_FROM = _env("EMAIL_FROM", default="theKapita <notifications@mail.thekapita.com>")
 EMAIL_REPLY_TO = _env("EMAIL_REPLY_TO", default="")
 # Base URL for links inside emails (the web app).
 APP_BASE_URL = _env("APP_BASE_URL", default="http://localhost:5173")
