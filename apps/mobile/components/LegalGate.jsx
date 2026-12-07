@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { acceptLegal, logout } from '../state/session.js';
 import { ApiError } from '../api/client.js';
 import { useTheme } from '../theme/ThemeProvider.jsx';
@@ -15,7 +16,7 @@ export default function LegalGate({ legal }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const open = (url) => /^https?:\/\//.test(url || '') && Linking.openURL(url).catch(() => {});
+  const open = (url) => /^https?:\/\//.test(url || '') && WebBrowser.openBrowserAsync(url).catch(() => {});
 
   const accept = async () => {
     setBusy(true);

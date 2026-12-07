@@ -15,7 +15,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { goBack, openModule, webUrl } from '../../navigation/routes.js';
+import { goBack, openModule } from '../../navigation/routes.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { buildDirectoryQuery, DIRECTORY_PAGE_SIZE } from '@thekapita/shared/directoryQuery';
 import { request } from '../../api/client.js';
@@ -1168,4 +1168,4 @@ function createStyles(C) {
   quantity: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: C.border, borderRadius: 10, overflow: 'hidden' },
   qtyBtn: { width: 38, height: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
 });
-}
+}

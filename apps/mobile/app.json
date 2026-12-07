@@ -13,14 +13,21 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.thekapita.app",
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Allow theKapita to use Face ID to sign you in."
+      }
     },
     "android": {
       "package": "com.thekapita.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#00D084"
-      }
+      },
+      "permissions": [
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT"
+      ]
     },
     "extra": {
       "apiBaseUrl": "https://api.thekapita.com/api",
@@ -31,6 +38,13 @@
     },
     "plugins": [
       "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow theKapita to use Face ID to sign you in."
+        }
+      ],
+      "expo-web-browser",
       "@react-native-vector-icons/ionicons",
       "react-native-bottom-tabs",
       "expo-router",

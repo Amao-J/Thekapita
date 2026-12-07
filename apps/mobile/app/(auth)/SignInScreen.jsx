@@ -9,6 +9,7 @@ import {
 
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -27,6 +28,14 @@ import {
   loginWithGoogle,
   register,
 } from '../../state/session.js';
+import {
+  declineBiometric,
+  enableBiometric,
+  getBiometricInfo,
+  isBiometricEnabled,
+  signInWithBiometric,
+  wasBiometricDeclined,
+} from '../../state/biometric.js';
 import { LANDING } from '../../navigation/routes.js';
 import { radii, spacing, typography } from '../../theme/tokens.js';
 import { useTheme } from '../../theme/ThemeProvider.jsx';
@@ -53,6 +62,7 @@ export default function SignInScreen() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [appleAvailable, setAppleAvailable] = useState(false);
+  const [bio, setBio] = useState({ available: false, label: 'Fingerprint', enabled: false });
 
   const [tabsWidth, setTabsWidth] = useState(0);
 
@@ -77,6 +87,51 @@ useEffect(() => {
 const indicatorStyle = useAnimatedStyle(() => ({
   transform: [{ translateX: indicatorX.value }],
 }));
+
+  async function handleBiometricSignIn() {
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await signInWithBiometric();
+    } catch (err) {
+      setError(err.message);
+      setBio((b) => ({ ...b, enabled: false }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Returning people with biometric sign-in on are asked for their fingerprint as soon as this screen opens.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const [info, enabled] = await Promise.all([getBiometricInfo(), isBiometricEnabled()]);
+      if (!active) return;
+      setBio({ ...info, enabled: info.available && enabled });
+      if (info.available && enabled && params.mode !== 'signup') handleBiometricSignIn();
+    })();
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** After a password sign-in or sign-up, offer to use the fingerprint next time (once; "Not now" is remembered). */
+  async function offerBiometric(id, pwd) {
+    try {
+      const [info, enabled, declined] = await Promise.all([getBiometricInfo(), isBiometricEnabled(), wasBiometricDeclined()]);
+      if (!info.available || enabled || declined) return;
+      Alert.alert(
+        `Use ${info.label.toLowerCase()} to sign in?`,
+        'Next time you can sign in to theKapita with a touch instead of typing your password. You can turn this off in Profile.',
+        [
+          { text: 'Not now', style: 'cancel', onPress: () => declineBiometric() },
+          { text: 'Turn on', onPress: () => enableBiometric(id, pwd).catch(() => {}) },
+        ],
+      );
+    } catch {
+      // never block sign-in on this
+    }
+  }
 
   async function handleGoogleSignIn() {
     setError(null);
@@ -159,8 +214,10 @@ const indicatorStyle = useAnimatedStyle(() => ({
           phone: phone.trim(),
           password,
         });
+        offerBiometric(email.trim(), password);
       } else {
         await login(identifier.trim(), password);
+        offerBiometric(identifier.trim(), password);
       }
     } catch (err) {
       console.log(err)
@@ -381,6 +438,18 @@ const indicatorStyle = useAnimatedStyle(() => ({
               </Text>
             )}
             </Pressable>
+            {authMode === 'signin' && bio.enabled ? (
+              <Pressable
+                style={[styles.bioButton, busy && styles.buttonDisabled]}
+                onPress={handleBiometricSignIn}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel={`Sign in with ${bio.label}`}
+              >
+                <Ionicons name="finger-print" size={22} color={colors.emeraldDark} />
+                <Text style={styles.bioButtonText}>Sign in with {bio.label}</Text>
+              </Pressable>
+            ) : null}
             {Platform.OS !== 'web' ? (
               <View style={styles.alternateConnectBoxesContainer}>
                 {Platform.OS === 'ios' && appleAvailable ? (
@@ -555,6 +624,22 @@ function createStyles(colors) {
     fontSize: 15,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 2,
+  },
+  bioButton: {
+    alignItems: 'center',
+    borderColor: colors.emerald,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'center',
+    marginTop: spacing.md,
+    minHeight: 48,
+  },
+  bioButtonText: {
+    color: colors.emeraldDark,
+    fontSize: 15,
+    fontWeight: '700',
   },
   forgotLink: {
     alignSelf: 'flex-end',

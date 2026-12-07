@@ -10,7 +10,6 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
 import {
   Alert,
-  Linking,
   Modal,
   ScrollView,
   StatusBar,
@@ -23,7 +22,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { goBack, openModule, webUrl } from '../../navigation/routes.js';
+import { goBack, openModule, openWeb } from '../../navigation/routes.js';
 import { useTheme } from '../../theme/ThemeProvider.jsx';
 
 /**
@@ -601,7 +600,7 @@ export default function Rides() {
               <AppButton
                 title="Learn more"
                 secondary
-                onPress={() => Linking.openURL(webUrl('logistics_business_api_dashboard.html'))}
+                onPress={() => openWeb('logistics_business_api_dashboard.html')}
               />
             </View>
 
@@ -1753,4 +1752,4 @@ function createStyles(colors) {
     fontWeight: '700',
   },
 });
-}
+}

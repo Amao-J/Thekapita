@@ -1,9 +1,11 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import ScreenHeader from '../../components/ScreenHeader.jsx';
-import { getCurrentUser, logout } from '../../state/session.js';
-import { openModule, webUrl } from '../../navigation/routes.js';
+import { Btn, ErrorBox, Field, Sheet } from '../../components/ui.jsx';
+import { getCurrentUser, login, logout } from '../../state/session.js';
+import { openModule, openWeb } from '../../navigation/routes.js';
+import { disableBiometric, enableBiometric, getBiometricInfo, isBiometricEnabled } from '../../state/biometric.js';
 import { radii, spacing } from '../../theme/tokens.js';
 import { useTheme } from '../../theme/ThemeProvider.jsx';
 
@@ -32,6 +34,37 @@ export default function ProfileScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const user = getCurrentUser() || {};
   const [themeError, setThemeError] = useState('');
+  const [bio, setBio] = useState({ available: false, label: 'Fingerprint', enabled: false });
+
+  useEffect(() => {
+    Promise.all([getBiometricInfo(), isBiometricEnabled()]).then(([info, enabled]) => setBio({ ...info, enabled: info.available && enabled }));
+  }, []);
+
+  const [askPassword, setAskPassword] = useState(false);
+  const [password, setPassword] = useState('');
+  const [bioError, setBioError] = useState('');
+  const [bioBusy, setBioBusy] = useState(false);
+
+  function toggleBiometric() {
+    if (bio.enabled) {
+      disableBiometric().then(() => setBio((b) => ({ ...b, enabled: false })));
+      return;
+    }
+    setPassword(''); setBioError(''); setAskPassword(true);
+  }
+
+  // The password is needed once, to keep it behind the fingerprint for the next sign-in on this device.
+  async function confirmBiometric() {
+    setBioError(''); setBioBusy(true);
+    try {
+      const identifier = user.email || user.kapita_id;
+      await login(identifier, password); // proves the password is right before it is stored
+      const ok = await enableBiometric(identifier, password);
+      if (ok) { setBio((b) => ({ ...b, enabled: true })); setAskPassword(false); }
+    } catch (err) {
+      setBioError(err?.status === 401 || err?.status === 400 ? 'That password is not right.' : 'Could not turn it on. Please try again.');
+    } finally { setBioBusy(false); }
+  }
 
   async function changeTheme(nextPreference) {
     setThemeError('');
@@ -83,17 +116,35 @@ export default function ProfileScreen() {
           {themeError ? <Text style={styles.themeError}>{themeError}</Text> : null}
         </View>
 
+        {bio.available ? (
+          <View style={styles.card}>
+            <Pressable style={styles.link} onPress={toggleBiometric} accessibilityRole="switch" accessibilityState={{ checked: bio.enabled }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.linkText}>{bio.label} sign-in</Text>
+                <Text style={styles.themeDescription}>{bio.enabled ? 'On. Sign in with a touch.' : 'Sign in without typing your password.'}</Text>
+              </View>
+              <Text style={[styles.linkText, { color: bio.enabled ? colors.emeraldDark : colors.muted }]}>{bio.enabled ? 'On' : 'Off'}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <View style={styles.card}>
           <LinkRow styles={styles} label="Notifications" onPress={() => openModule(router, 'notifications')} />
           <LinkRow styles={styles} label="Wallet" onPress={() => openModule(router, 'wallet')} />
-          <LinkRow styles={styles} label="Terms of Service" onPress={() => Linking.openURL(webUrl('terms.html'))} />
-          <LinkRow styles={styles} label="Manage account on the web" onPress={() => Linking.openURL(webUrl('profile.html'))} />
+          <LinkRow styles={styles} label="Terms of Service" onPress={() => openWeb('terms.html')} />
+          <LinkRow styles={styles} label="Privacy Policy" onPress={() => openWeb('privacy.html')} />
         </View>
 
         <Pressable style={styles.signOut} onPress={() => logout()} accessibilityRole="button">
           <Text style={styles.signOutText}>Sign out</Text>
         </Pressable>
       </ScrollView>
+      <Sheet visible={askPassword} title={`Turn on ${bio.label.toLowerCase()} sign-in`} onClose={() => setAskPassword(false)}
+        footer={<Btn title="Turn on" onPress={confirmBiometric} busy={bioBusy} disabled={!password} />}>
+        <Text style={styles.themeDescription}>Enter your password once. After that you can sign in on this device with a touch.</Text>
+        <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
+        <ErrorBox message={bioError} />
+      </Sheet>
     </View>
   );
 }

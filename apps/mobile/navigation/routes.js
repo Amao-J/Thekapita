@@ -11,6 +11,7 @@
  *   soon    announced but not built anywhere yet; opens the "coming soon" screen
  */
 import Constants from 'expo-constants';
+import * as WebBrowser from 'expo-web-browser';
 
 export const HOME = '/(tabs)/HomeScreen';
 export const LANDING = '/(auth)/LandingScreen';
@@ -63,4 +64,12 @@ export const WEB_BASE_URL = (Constants.expoConfig?.extra?.webBaseUrl || 'https:/
 
 export function webUrl(page = '') {
   return `${WEB_BASE_URL}/${String(page).replace(/^\/+/, '')}`;
+}
+
+/**
+ * Legal pages and a few business tools only exist as web pages. They open in an in-app browser sheet
+ * (SFSafariViewController / Chrome Custom Tabs) so the person never leaves theKapita.
+ */
+export function openWeb(page) {
+  return WebBrowser.openBrowserAsync(webUrl(page), { presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET }).catch(() => {});
 }
