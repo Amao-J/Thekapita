@@ -30,4 +30,16 @@ describe('profile page sign out', () => {
     expect(mocks.logout).toHaveBeenCalledOnce();
     expect(window.location.href).toBe('auth.html');
   });
+
+  it('exposes every handler the wallet buttons and dialogs in profile.html call', async () => {
+    vi.stubGlobal('window', { location: { href: '' } });
+    vi.stubGlobal('document', { addEventListener: vi.fn() });
+
+    await import('../profile.js');
+
+    // These were missing once, which left Top up and Withdraw doing nothing.
+    for (const name of ['openTopupModal', 'closeTopupModal', 'submitTopup', 'openWithdrawModal', 'closeWithdrawModal', 'toggleBalanceVisibility']) {
+      expect(typeof window[name], name).toBe('function');
+    }
+  });
 });

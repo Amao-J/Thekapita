@@ -1137,6 +1137,17 @@ function updateCardholderName() {
   }
 }
 
+/** Other pages link here with ?action=send (or receive / scan) to land straight in that dialog. */
+function openRequestedAction() {
+  const params = new URLSearchParams(window.location.search);
+  const action = params.get('action');
+  if (!['send', 'receive', 'scan'].includes(action)) return;
+  params.delete('action');
+  const rest = params.toString();
+  window.history.replaceState({}, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`);
+  openWalletModal(action);
+}
+
 async function handleFundingReturn() {
   const params = new URLSearchParams(window.location.search);
   const txRef = params.get('tx_ref');
@@ -1190,6 +1201,7 @@ document.addEventListener('DOMContentLoaded', () => {
   observeModalSelects();
   enhanceStyledSelects(document);
   handleFundingReturn().then(recoverPendingTopups);
+  openRequestedAction();
   hydrateWalletAnalytics();
   hydrateBalance();
   hydrateTransactions();

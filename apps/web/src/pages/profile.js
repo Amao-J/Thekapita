@@ -3,6 +3,9 @@
    ========================================== */
 import { refreshBalance, getBalanceDisplay } from '../state/ledger.js';
 import { isAuthenticated, hydrateProfile, updateProfile, closeAccount, getCurrentUser, logout } from '../state/session.js';
+import { ApiError } from '../api/client.js';
+import { startTopup, topupLimitsHint, validateTopupAmount, TOPUP_MAX, TOPUP_MIN } from '../ui/topup.js';
+import { renderWithdrawFlow } from './withdraw.js';
 
 if (!isAuthenticated()) {
   window.location.href = 'auth.html';
@@ -80,21 +83,93 @@ function toggleBalanceVisibility() {
   const toggleBtn = document.querySelector('.eye-toggle');
   if (!balanceEl || !toggleBtn) return;
 
-  const eyeOpenPaths = toggleBtn.querySelectorAll('.eye-open');
-  const eyeClosedPath = toggleBtn.querySelector('.eye-closed');
-
-  if (isBalanceMasked) {
-    balanceEl.textContent = getBalanceDisplay();
-    isBalanceMasked = false;
-    eyeOpenPaths.forEach(path => path.style.display = 'block');
-    if (eyeClosedPath) eyeClosedPath.style.display = 'none';
-  } else {
-    balanceEl.textContent = '••••••••';
-    isBalanceMasked = true;
-    eyeOpenPaths.forEach(path => path.style.display = 'none');
-    if (eyeClosedPath) eyeClosedPath.style.display = 'block';
-  }
+  isBalanceMasked = !isBalanceMasked;
+  balanceEl.textContent = isBalanceMasked ? '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022' : getBalanceDisplay();
+  const icon = document.getElementById('balanceEyeIcon');
+  if (icon) icon.textContent = isBalanceMasked ? 'visibility_off' : 'visibility';
+  toggleBtn.setAttribute('aria-pressed', String(isBalanceMasked));
+  toggleBtn.setAttribute('aria-label', isBalanceMasked ? 'Show balance' : 'Hide balance');
 }
+
+/* ---- Wallet actions: Top up and Withdraw open dialogs right here on the profile page ---- */
+const toast = (message, type = 'info') => (window.showToast ? window.showToast(message, type) : window.alert(message));
+
+function setModalOpen(id, open) {
+  const modal = document.getElementById(id);
+  if (!modal) return null;
+  modal.classList.toggle('active', open);
+  modal.setAttribute('aria-hidden', String(!open));
+  return modal;
+}
+
+function openTopupModal() {
+  const amount = document.getElementById('topupAmount');
+  const hint = document.getElementById('topupHint');
+  document.getElementById('topupForm')?.reset();
+  if (amount) {
+    amount.min = String(TOPUP_MIN);
+    amount.max = String(TOPUP_MAX);
+    amount.removeAttribute('aria-invalid');
+  }
+  if (hint) hint.textContent = topupLimitsHint();
+  setModalOpen('topupModal', true);
+  amount?.focus();
+}
+
+function closeTopupModal(event) {
+  if (event && event.target !== event.currentTarget) return; // a click inside the card must not close it
+  setModalOpen('topupModal', false);
+}
+
+async function submitTopup(event) {
+  event.preventDefault();
+  const amountInput = document.getElementById('topupAmount');
+  const channel = document.getElementById('topupChannel')?.value || 'bank_transfer';
+  const submit = document.getElementById('topupSubmit');
+  const amount = Number(amountInput?.value?.trim());
+  const invalid = !amountInput?.value?.trim() ? 'Enter the amount you want to add.' : validateTopupAmount(amount);
+  if (invalid) {
+    amountInput?.setAttribute('aria-invalid', 'true');
+    amountInput?.focus();
+    toast(invalid, 'error');
+    return;
+  }
+  amountInput.removeAttribute('aria-invalid');
+
+  submit.disabled = true;
+  submit.textContent = 'Opening checkout\u2026';
+  try {
+    const { redirected } = await startTopup(amount, channel);
+    if (redirected) return; // off to Flutterwave; the wallet page confirms the payment when you come back
+    toast('Top-up request recorded. Your balance updates once the payment is confirmed.', 'info');
+    closeTopupModal();
+    hydrateBalance();
+  } catch (err) {
+    toast(err instanceof ApiError ? err.message : 'Could not start your top-up. Check your connection and try again.', 'error');
+  }
+  submit.disabled = false;
+  submit.textContent = 'Continue to pay';
+}
+
+function openWithdrawModal() {
+  const content = document.getElementById('withdrawContent');
+  if (!content) return;
+  setModalOpen('withdrawModal', true);
+  content.replaceChildren();
+  renderWithdrawFlow(content, { onChange: hydrateBalance, onClose: closeWithdrawModal });
+}
+
+function closeWithdrawModal(event) {
+  if (event && event.target !== event.currentTarget) return;
+  setModalOpen('withdrawModal', false);
+  document.getElementById('withdrawContent')?.replaceChildren(); // the next opening starts a fresh form
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  closeTopupModal();
+  closeWithdrawModal();
+});
 
 /* Clipboard Copy */
 function copyKapitaId() {
@@ -303,6 +378,11 @@ window.toggleBalanceVisibility = toggleBalanceVisibility;
 window.openEditModal = openEditModal;
 window.closeEditModal = closeEditModal;
 window.saveProfileChanges = saveProfileChanges;
+window.openTopupModal = openTopupModal;
+window.closeTopupModal = closeTopupModal;
+window.submitTopup = submitTopup;
+window.openWithdrawModal = openWithdrawModal;
+window.closeWithdrawModal = closeWithdrawModal;
 window.openQrModal = openQrModal;
 window.closeQrModal = closeQrModal;
 window.copyKapitaId = copyKapitaId;
