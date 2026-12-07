@@ -1,8 +1,10 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { useTheme } from '../../theme/ThemeProvider.jsx';
 
 export default function TabLayout() {
+  const { colors } = useTheme();
   return (
-    <NativeTabs tintColor="#2563eb" labelVisibilityMode="labeled">
+    <NativeTabs tintColor={colors.emerald} labelVisibilityMode="labeled">
       <NativeTabs.Trigger name="HomeScreen">
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon

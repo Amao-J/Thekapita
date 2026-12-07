@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@react-native-vector-icons/ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -15,7 +15,8 @@ import {
 import { passwordIssues } from '@thekapita/shared/validators';
 import { ApiError } from '../../api/client.js';
 import { requestPasswordReset, resetPassword, verifyResetCode } from '../../state/session.js';
-import { colors, radii, spacing, typography } from '../../theme/tokens.js';
+import { radii, spacing, typography } from '../../theme/tokens.js';
+import { useTheme } from '../../theme/ThemeProvider.jsx';
 
 const CODE_LENGTH = 6;
 const RESEND_SECONDS = 60; // matches the server's resend cooldown
@@ -31,6 +32,8 @@ const COPY = {
 };
 
 export default function ForgotPasswordScreen() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const params = useLocalSearchParams();
   const [step, setStep] = useState('request');
@@ -181,7 +184,7 @@ export default function ForgotPasswordScreen() {
           <View style={styles.card}>
             {step === 'done' ? (
               <View style={styles.successIcon}>
-                <Ionicons name="checkmark" size={32} color={colors.white} />
+                <Ionicons name="checkmark" size={32} color={colors.onPrimary} />
               </View>
             ) : null}
             <Text style={styles.title} accessibilityRole="header">{copy.title}</Text>
@@ -316,6 +319,8 @@ export default function ForgotPasswordScreen() {
 }
 
 function PrimaryButton({ label, onPress, busy = false }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   return (
     <Pressable
       style={[styles.button, busy && styles.buttonDisabled]}
@@ -323,19 +328,20 @@ function PrimaryButton({ label, onPress, busy = false }) {
       disabled={busy}
       accessibilityRole="button"
     >
-      {busy ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonText}>{label}</Text>}
+      {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.buttonText}>{label}</Text>}
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface },
+function createStyles(colors) {
+  return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
   content: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl },
   wrapper: { width: '100%', maxWidth: 440, alignSelf: 'center' },
   back: { alignItems: 'center', alignSelf: 'flex-start', flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.lg },
   backText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   card: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderColor: colors.border,
     borderRadius: radii.lg,
     borderWidth: 1,
@@ -349,7 +355,7 @@ const styles = StyleSheet.create({
   successIcon: {
     alignItems: 'center',
     alignSelf: 'center',
-    backgroundColor: colors.emerald,
+    backgroundColor: colors.primary,
     borderRadius: radii.pill,
     height: 64,
     justifyContent: 'center',
@@ -360,6 +366,7 @@ const styles = StyleSheet.create({
   subtitle: { ...typography.body, color: colors.muted, marginBottom: spacing.sm, marginTop: spacing.xs },
   label: { ...typography.label, color: colors.ink, marginBottom: spacing.xs, marginTop: spacing.md },
   input: {
+    backgroundColor: colors.field,
     borderColor: colors.border,
     borderRadius: radii.md,
     borderWidth: 1,
@@ -373,7 +380,7 @@ const styles = StyleSheet.create({
   eye: { position: 'absolute', right: spacing.md, top: 0, bottom: 0, justifyContent: 'center' },
   button: {
     alignItems: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.primary,
     borderRadius: radii.md,
     justifyContent: 'center',
     marginTop: spacing.xl,
@@ -382,13 +389,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: colors.white, fontSize: 15, fontWeight: '700' },
+  buttonText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
   textButton: { alignItems: 'center', marginTop: spacing.lg, paddingVertical: spacing.xs },
   textButtonLabel: { color: colors.emeraldDark, fontSize: 14, fontWeight: '700' },
   textButtonDisabled: { color: colors.muted },
   errorBanner: {
-    backgroundColor: '#fef2f2',
-    borderColor: '#fecaca',
+    backgroundColor: colors.errorSurface,
+    borderColor: colors.errorBorder,
     borderRadius: radii.sm,
     borderWidth: 1,
     marginTop: spacing.md,
@@ -396,8 +403,8 @@ const styles = StyleSheet.create({
   },
   errorText: { color: colors.danger, fontSize: 13 },
   infoBanner: {
-    backgroundColor: '#f0fdf4',
-    borderColor: '#bbf7d0',
+    backgroundColor: colors.successSurface,
+    borderColor: colors.successBorder,
     borderRadius: radii.sm,
     borderWidth: 1,
     marginTop: spacing.md,
@@ -405,3 +412,4 @@ const styles = StyleSheet.create({
   },
   infoText: { color: colors.emeraldDark, fontSize: 13 },
 });
+}

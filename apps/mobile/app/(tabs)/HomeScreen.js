@@ -76,8 +76,9 @@
 
 
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import {
   View,
   Text,
@@ -89,16 +90,12 @@ import {
   Keyboard,
 } from 'react-native';
 
-import { getCurrentUser, logout } from '../../state/session.js';
-import { colors, spacing, radii, typography } from '../../theme/tokens.js';
+import { authorizedRequest, getCurrentUser, logout } from '../../state/session.js';
+import { HOME, openModule } from '../../navigation/routes.js';
+import { spacing, radii, typography } from '../../theme/tokens.js';
+import { useTheme } from '../../theme/ThemeProvider.jsx';
 
-const EMERALD = '#00D084';
-const EMERALD_DARK = '#008755';
 const INK = '#121212';
-const MUTED = '#64748B';
-const BORDER = '#CBD5E1';
-const SOFT = '#F8FAFC';
-
 const PLACEHOLDERS = [
   "Search 'Ride to Airport'...",
   "Search 'Order Jollof'...",
@@ -108,7 +105,7 @@ const PLACEHOLDERS = [
 
 const QUICK_ACTIONS = [
   { id: 'wallet', title: 'Kapita Pay', icon: '💳' },
-  // { id: 'bills', title: 'Pay Bills', icon: '⚡' },
+  { id: 'bills', title: 'Pay Bills', icon: '⚡' },
   { id: 'rides', title: 'Book Ride', icon: '🚗' },
   { id: 'eats', title: 'Order Chow', icon: '🍔' },
   { id: 'market', title: 'Marketplace', icon: '🛍️' },
@@ -201,13 +198,9 @@ const MODULES = [
   },
 ];
 
-const APP_LINKS = {
-  wallet: '/(tabs)/WalletScreen',
-  rides:"/(tabs)/Rides",
-  eats:"/(tabs)/Food"
-};
+// Where each module id goes lives in navigation/routes.js (one registry for Home, the inbox and push taps).
 
-function IconButton({ icon, label, onPress, badge }) {
+function IconButton({ styles, icon, label, onPress, badge }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -229,6 +222,8 @@ function IconButton({ icon, label, onPress, badge }) {
 }
 
 export default function HomeScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const user = getCurrentUser();
   const firstName = user?.full_name?.trim().split(/\s+/)[0];
@@ -236,6 +231,18 @@ export default function HomeScreen() {
   const [search, setSearch] = useState('');
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [activeMenu, setActiveMenu] = useState(null);
+  const [unread, setUnread] = useState(0);
+
+  // Real unread count for the bell; refreshed every time Home comes back into view (e.g. after reading the inbox).
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      authorizedRequest(`${ENDPOINTS.notifications.inbox}?limit=1`)
+        .then((inbox) => live && setUnread(inbox.unread || 0))
+        .catch(() => {});   // the badge is cosmetic; offline just hides it
+      return () => { live = false; };
+    }, []),
+  );
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -248,20 +255,13 @@ export default function HomeScreen() {
   function openApp(id) {
     setActiveMenu(null);
 
-    const route = APP_LINKS[id];
-
-    if (route) {
-      router.push(route);
-      return;
-    }
-
     if (id === 'all') {
       setActiveMenu('apps');
       return;
     }
 
-    // Routes not registered in this navigator are not navigated to.
-    // Add their screens when those modules are ready.
+    // Every module id resolves through navigation/routes.js; modules without a native screen open their hub screen.
+    openModule(router, id);
   }
 
   function handleSearch() {
@@ -293,7 +293,7 @@ export default function HomeScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="theKapita home"
-            onPress={() => router.replace('/(tabs)/HomeScreen')}
+            onPress={() => router.replace(HOME)}
           >
             <Text style={styles.brand}>
               <Text style={styles.brandPrefix}>the</Text>
@@ -303,13 +303,15 @@ export default function HomeScreen() {
 
           <View style={styles.headerActions}>
             <IconButton
+              styles={styles}
               icon="♧"
               label="Notifications"
-              badge="0"
-              onPress={() => setActiveMenu('notifications')}
+              badge={unread > 0 ? (unread > 99 ? '99+' : String(unread)) : ''}
+              onPress={() => openApp('notifications')}
             />
 
             <IconButton
+              styles={styles}
               icon="▦"
               label="Open apps"
               onPress={() => setActiveMenu('apps')}
@@ -426,7 +428,7 @@ export default function HomeScreen() {
                 <View
                   style={[
                     styles.moduleIcon,
-                    { backgroundColor: item.tint },
+                    { backgroundColor: isDark ? colors.surface : item.tint },
                     item.id === 'all' && styles.allAppsIcon,
                   ]}
                 >
@@ -536,6 +538,14 @@ export default function HomeScreen() {
                 </Text>
 
                 <Pressable
+                  onPress={() => openApp('profile')}
+                  style={styles.profileButton}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.profileButtonText}>View profile</Text>
+                </Pressable>
+
+                <Pressable
                   onPress={handleLogout}
                   style={styles.modalSignOut}
                 >
@@ -550,10 +560,31 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors) {
+  const INK = colors.ink;
+  const MUTED = colors.muted;
+  const BORDER = colors.border;
+  const SOFT = colors.surface;
+  const EMERALD = colors.emerald;
+  const EMERALD_DARK = colors.emeraldDark;
+
+  return StyleSheet.create({
+  profileButton: {
+    marginTop: spacing.md,
+    alignItems: 'center',
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: BORDER,
+    paddingVertical: 13,
+  },
+  profileButtonText: {
+    color: INK,
+    fontSize: 14,
+    fontWeight: '700',
+  },
   container: {
     flex: 1,
-    backgroundColor: colors.white || '#FFFFFF',
+    backgroundColor: colors.background,
     //  paddingTop:"8%"
   },
 
@@ -617,14 +648,14 @@ const styles = StyleSheet.create({
     minWidth: 15,
     height: 15,
     borderRadius: 8,
-    backgroundColor: EMERALD_DARK,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
   },
 
   badgeText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 9,
     fontWeight: '800',
   },
@@ -633,7 +664,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 20,
-    backgroundColor: INK,
+    backgroundColor: EMERALD,
     borderWidth: 2,
     borderColor: EMERALD_DARK,
     justifyContent: 'center',
@@ -642,7 +673,7 @@ const styles = StyleSheet.create({
   },
 
   avatarText: {
-    color: EMERALD,
+    color: colors.onPrimary,
     fontSize: 15,
     fontWeight: '800',
   },
@@ -661,7 +692,7 @@ const styles = StyleSheet.create({
 
   heroSubtitle: {
     fontSize: 15,
-    color: '#475569',
+    color: MUTED,
     marginTop: 5,
     marginBottom: 22,
     fontWeight: '500',
@@ -677,7 +708,7 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     paddingLeft: 15,
     paddingRight: 6,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     gap: 7,
   },
 
@@ -691,6 +722,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     color: INK,
+    backgroundColor: colors.field,
     fontSize: 12,
     paddingVertical: 10,
   },
@@ -711,7 +743,7 @@ const styles = StyleSheet.create({
   },
 
   aiButtonText: {
-    color: INK,
+    color: colors.onPrimary,
     fontSize: 12,
     fontWeight: '800',
   },
@@ -767,14 +799,14 @@ const styles = StyleSheet.create({
   },
 
   countTag: {
-    backgroundColor: '#E4F8EF',
+    backgroundColor: colors.successSurface,
     paddingHorizontal: 9,
     paddingVertical: 6,
     borderRadius: 12,
   },
 
   countTagText: {
-    color: '#007A4D',
+    color: EMERALD_DARK,
     fontSize: 10,
     fontWeight: '800',
   },
@@ -798,7 +830,7 @@ const styles = StyleSheet.create({
   },
 
   moduleCardPressed: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     borderColor: EMERALD_DARK,
     opacity: 0.85,
   },
@@ -826,15 +858,15 @@ const styles = StyleSheet.create({
   moduleDescription: {
     fontSize: 10,
     lineHeight: 15,
-    color: '#525252',
+    color: MUTED,
   },
 
   allAppsIcon: {
-    backgroundColor: INK,
+    backgroundColor: colors.primary,
   },
 
   allAppsText: {
-    color: EMERALD,
+    color: colors.onPrimary,
     fontWeight: '800',
     fontSize: 21,
   },
@@ -866,7 +898,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     alignSelf: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     borderRadius: 22,
     padding: 20,
     borderWidth: 1,
@@ -961,10 +993,11 @@ const styles = StyleSheet.create({
 
   modalSignOut: {
     marginTop: 20,
-    backgroundColor: '#E4F8EF',
+    backgroundColor: colors.successSurface,
     alignSelf: 'flex-start',
     paddingVertical: 10,
     paddingHorizontal: 15,
     borderRadius: 12,
   },
 });
+}

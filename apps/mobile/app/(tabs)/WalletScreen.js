@@ -198,7 +198,7 @@
 // });
 
 
-import React, { useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import {
 
   ScrollView,
@@ -213,22 +213,36 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { goBack } from '../../navigation/routes.js';
+import { useTheme } from '../../theme/ThemeProvider.jsx';
 
+const WalletThemeContext = createContext(null);
 
-const C = {
-  background: '#F5F7FA',
-  surface: '#FFFFFF',
-  ink: '#151922',
-  muted: '#788292',
-  line: '#E8ECF1',
-  dark: '#121212',
-  green: '#00B879',
-  greenSoft: '#E8F8F1',
-  red: '#E05252',
-  redSoft: '#FCEEEE',
-  blue: '#4778E8',
-  purple: '#8A63D2',
-};
+function useWalletTheme() {
+  const context = useContext(WalletThemeContext);
+  if (!context) throw new Error('Wallet components must be rendered inside WalletThemeContext.');
+  return context;
+}
+
+function createWalletColors(themeColors, isDark) {
+  return {
+    background: themeColors.background,
+    surface: themeColors.card,
+    actionSurface: themeColors.surface,
+    ink: themeColors.ink,
+    muted: themeColors.muted,
+    line: themeColors.border,
+    dark: isDark ? '#080B0E' : '#121212',
+    green: themeColors.emerald,
+    greenSoft: themeColors.successSurface,
+    onPrimary: themeColors.onPrimary,
+    red: themeColors.danger,
+    redSoft: themeColors.errorSurface,
+    blue: '#4778E8',
+    purple: '#8A63D2',
+  };
+}
 
 const TABS = [
   ['overview', 'Overview'],
@@ -261,10 +275,12 @@ const money = (value) =>
   })}`;
 
 function SectionCard({ children, style }) {
+  const { styles } = useWalletTheme();
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
 function SectionTitle({ title, action, onAction }) {
+  const { styles } = useWalletTheme();
   return (
     <View style={styles.sectionTitleRow}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -278,6 +294,7 @@ function SectionTitle({ title, action, onAction }) {
 }
 
 function ActionButton({ icon, label, onPress, primary }) {
+  const { styles } = useWalletTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -295,6 +312,7 @@ function ActionButton({ icon, label, onPress, primary }) {
 }
 
 function TransactionRow({ item, onPress }) {
+  const { styles, C } = useWalletTheme();
   const incoming = item.amount > 0;
   return (
     <Pressable style={styles.transactionRow} onPress={onPress}>
@@ -316,6 +334,10 @@ function TransactionRow({ item, onPress }) {
 }
 
 export default function WalletScreen() {
+  const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const C = useMemo(() => createWalletColors(colors, isDark), [colors, isDark]);
+  const styles = useMemo(() => createStyles(C), [C]);
   const [activeTab, setActiveTab] = useState('overview');
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [transactionFilter, setTransactionFilter] = useState('all');
@@ -614,11 +636,12 @@ export default function WalletScreen() {
   };
 
   return (
+    <WalletThemeContext.Provider value={{ styles, C }}>
     <SafeAreaView style={styles.safeArea}  edges={[]}>
-      <StatusBar barStyle="dark-content" backgroundColor={C.background} />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={C.background} />
       <ScrollView contentContainerStyle={styles.screen} showsVerticalScrollIndicator={false}>
         <View style={styles.topBar}>
-          <Pressable style={styles.backButton} onPress={() => {}}>
+          <Pressable style={styles.backButton} onPress={() => goBack(router)}>
             <Text style={styles.backText}>‹</Text>
           </Pressable>
           <View style={styles.topBarRight}>
@@ -683,8 +706,6 @@ export default function WalletScreen() {
                   <Detail label="Reference ID" value={selectedTransaction.id} />
                   <Detail label="Payment Method" value="theKapita Pay Wallet" />
                 </View>
-                <Pressable style={styles.secondaryButton} onPress={() => {}}><Text style={styles.secondaryButtonText}>Download receipt</Text></Pressable>
-                <Pressable style={styles.secondaryButton} onPress={() => {}}><Text style={styles.secondaryButtonText}>Share receipt</Text></Pressable>
               </>
             ) : modalType === 'receive' ? (
               <>
@@ -720,10 +741,12 @@ export default function WalletScreen() {
         </Pressable>
       </Modal>
     </SafeAreaView>
+    </WalletThemeContext.Provider>
   );
 }
 
 function Detail({ label, value }) {
+  const { styles } = useWalletTheme();
   return (
     <View style={styles.detailRow}>
       <Text style={styles.mutedSmall}>{label}</Text>
@@ -732,7 +755,8 @@ function Detail({ label, value }) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C) {
+  return StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: C.background },
   screen: { padding: 16, paddingBottom: 36, gap: 16,  },
   flex: { flex: 1 },
@@ -759,10 +783,10 @@ const styles = StyleSheet.create({
   eyeText: { color: '#D8DEE7', fontSize: 19 },
   quickActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 },
   quickAction: { width: '31%', alignItems: 'center', gap: 7, paddingVertical: 4 },
-  actionIcon: { width: 42, height: 42, borderRadius: 15, backgroundColor: '#F0F3F6', alignItems: 'center', justifyContent: 'center' },
+  actionIcon: { width: 42, height: 42, borderRadius: 15, backgroundColor: C.actionSurface, alignItems: 'center', justifyContent: 'center' },
   actionIconPrimary: { backgroundColor: C.green },
   actionIconText: { color: C.ink, fontSize: 21, fontWeight: '700' },
-  actionIconTextPrimary: { color: '#FFFFFF' },
+  actionIconTextPrimary: { color: C.onPrimary },
   quickActionLabel: { color: '#E7E9ED', fontSize: 10, fontWeight: '600', textAlign: 'center' },
   tabsScroller: { flexGrow: 0, marginHorizontal: -16 },
   tabsContent: { paddingHorizontal: 16, gap: 7 },
@@ -822,7 +846,7 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: 'center', paddingVertical: 28, gap: 9 },
   emptyIcon: { fontSize: 32, marginBottom: 4 },
   primaryButton: { backgroundColor: C.green, borderRadius: 12, paddingVertical: 13, paddingHorizontal: 18, alignItems: 'center', marginTop: 10 },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  primaryButtonText: { color: C.onPrimary, fontSize: 12, fontWeight: '800' },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 18 },
   kpiCard: { flex: 1, minWidth: '30%', backgroundColor: C.background, borderRadius: 12, padding: 11, gap: 7 },
   kpiValue: { color: C.ink, fontSize: 16, fontWeight: '800' },
@@ -849,3 +873,4 @@ const styles = StyleSheet.create({
   receiveBox: { backgroundColor: C.background, borderRadius: 12, padding: 16, marginTop: 16, gap: 7 },
   pressed: { opacity: 0.75 },
 });
+}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -14,22 +14,38 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { goBack, openModule, webUrl } from '../../navigation/routes.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { buildDirectoryQuery, DIRECTORY_PAGE_SIZE } from '@thekapita/shared/directoryQuery';
 import { request } from '../../api/client.js';
+import { useTheme } from '../../theme/ThemeProvider.jsx';
 
 
-const C = {
-  ink: '#101828',
-  muted: '#667085',
-  green: '#07966A',
-  darkGreen: '#067647',
-  pale: '#E8F7F1',
-  border: '#E5E7EB',
-  surface: '#F8FAFC',
-  white: '#FFFFFF',
-  orange: '#B54708',
-};
+const FoodThemeContext = createContext(null);
+
+function useFoodTheme() {
+  const context = useContext(FoodThemeContext);
+  if (!context) throw new Error('Food components must be rendered inside FoodThemeContext.');
+  return context;
+}
+
+function createFoodColors(themeColors) {
+  return {
+    ink: themeColors.ink,
+    muted: themeColors.muted,
+    green: themeColors.emerald,
+    darkGreen: themeColors.emeraldDark,
+    pale: themeColors.successSurface,
+    border: themeColors.border,
+    surface: themeColors.surface,
+    background: themeColors.background,
+    card: themeColors.card,
+    onPrimary: themeColors.onPrimary,
+    white: '#FFFFFF',
+    orange: '#B54708',
+  };
+}
 
 const vendors = [
   {
@@ -135,6 +151,7 @@ function directoryPlaceType(place) {
 const cash = n => `₦${Number(n).toLocaleString('en-NG')}`;
 
 function Button({ title, onPress, secondary = false, style }) {
+  const { s } = useFoodTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -148,6 +165,7 @@ function Button({ title, onPress, secondary = false, style }) {
 }
 
 function Heading({ title, subtitle, right }) {
+  const { s } = useFoodTheme();
   return (
     <View style={s.heading}>
       <View style={{ flex: 1 }}>
@@ -160,6 +178,7 @@ function Heading({ title, subtitle, right }) {
 }
 
 function Sheet({ visible, title, subtitle, close, children }) {
+  const { C, s } = useFoodTheme();
   return (
     <Modal
       visible={visible}
@@ -188,6 +207,10 @@ function Sheet({ visible, title, subtitle, close, children }) {
 }
 
 export default function FoodScreen() {
+  const { colors, isDark } = useTheme();
+  const C = useMemo(() => createFoodColors(colors), [colors]);
+  const s = useMemo(() => createStyles(C), [C]);
+  const router = useRouter();
   const [mode, setMode] = useState('all');
   const [cuisine, setCuisine] = useState('all');
   const [search, setSearch] = useState('');
@@ -348,18 +371,16 @@ export default function FoodScreen() {
   };
     return (
     // <SafeAreaView style={s.safe}>
+    <FoodThemeContext.Provider value={{ C, s }}>
     <SafeAreaView style={s.safe}  edges={[]}>
-    
-      <StatusBar barStyle="dark-content" backgroundColor={C.white} />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={C.background} />
 
       {/* Header */}
       <View style={s.headerContainer}>
         <View style={s.header}>
           <Pressable
             style={s.back}
-            onPress={() =>
-              Alert.alert('theKapita', 'Connect this action to your home route.')
-            }
+            onPress={() => goBack(router)}
           >
             <Text style={s.backText}>‹</Text>
           </Pressable>
@@ -397,9 +418,7 @@ export default function FoodScreen() {
         <View style={s.dropdown}>
           <Pressable
             style={s.balance}
-            onPress={() =>
-              Alert.alert('Escrow Wallet', 'Cleared balance: ₦48,500.00')
-            }
+            onPress={() => openModule(router, 'wallet')}
           >
             <Text style={s.sub}>Cleared Escrow Wallet</Text>
             <Text style={s.balanceValue}>₦48,500.00</Text>
@@ -446,7 +465,7 @@ export default function FoodScreen() {
               <Text
                 style={[
                   s.modeText,
-                  mode === key && { color: C.white },
+                  mode === key && { color: C.onPrimary },
                 ]}
               >
                 {label}
@@ -676,7 +695,7 @@ export default function FoodScreen() {
                   style={s.add}
                   onPress={() => openDish(d)}
                 >
-                  <Text style={{ color: C.white, fontSize: 24 }}>+</Text>
+                  <Text style={{ color: C.onPrimary, fontSize: 24 }}>+</Text>
                 </Pressable>
               </View>
             </View>
@@ -711,7 +730,7 @@ export default function FoodScreen() {
                   >
                     <Text
                       style={{
-                        color: i < 2 ? C.white : C.darkGreen,
+                        color: i < 2 ? C.onPrimary : C.darkGreen,
                       }}
                     >
                       {i < 2 ? '✓' : i === 2 ? '•' : '·'}
@@ -1054,13 +1073,15 @@ export default function FoodScreen() {
         </View>
       </Sheet>
     </SafeAreaView>
+    </FoodThemeContext.Provider>
   );
 }
-const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: C.white },
+function createStyles(C) {
+  return StyleSheet.create({
+  safe: { flex: 1, backgroundColor: C.background },
   header: { minHeight: 58, paddingHorizontal: 13, flexDirection: 'row',
      alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.border,
-      backgroundColor: C.white, zIndex: 5, },
+      backgroundColor: C.card, zIndex: 5, },
   headerContainer:{flexDirection:"row",height:"13%",alignItems:"flex-end"},
   back: { width: 34, height: 34, borderRadius: 18, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 30, lineHeight: 32, color: C.ink, marginTop: -4 },
@@ -1069,7 +1090,7 @@ const s = StyleSheet.create({
   locationPill: { maxWidth: 145, minHeight: 34, borderRadius: 18, backgroundColor: C.surface, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 3 },
   locationText: { fontSize: 10, color: C.ink, fontWeight: '700', flexShrink: 1 },
   account: { marginLeft: 6, padding: 9, borderRadius: 18, backgroundColor: C.surface },
-  dropdown: { position: 'absolute', right: 12, top: 62, width: 245, backgroundColor: C.white, borderRadius: 14, padding: 10, zIndex: 20, elevation: 8 },
+  dropdown: { position: 'absolute', right: 12, top: 62, width: 245, backgroundColor: C.card, borderRadius: 14, padding: 10, zIndex: 20, elevation: 8 },
   balance: { backgroundColor: C.pale, padding: 12, borderRadius: 10, marginBottom: 6 },
   balanceValue: { fontSize: 19, fontWeight: '900', color: C.darkGreen },
   dropItem: { paddingVertical: 11, borderBottomWidth: 1, borderColor: C.border },
@@ -1078,17 +1099,17 @@ const s = StyleSheet.create({
   modeBtn: { flex: 1, minHeight: 42, paddingHorizontal: 4, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   modeActive: { backgroundColor: C.green },
   modeText: { fontSize: 10, fontWeight: '800', color: C.muted, textAlign: 'center' },
-  ai: { backgroundColor: '#F0FBF6', borderColor: '#D2F0E2', borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 15 },
+  ai: { backgroundColor: C.pale, borderColor: C.border, borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 15 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   aiTitle: { color: C.darkGreen, fontWeight: '900', fontSize: 12 },
-  aiBody: { backgroundColor: C.white, borderRadius: 10, padding: 12, marginTop: 9, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  aiBody: { backgroundColor: C.card, borderRadius: 10, padding: 12, marginTop: 9, flexDirection: 'row', alignItems: 'center', gap: 8 },
   body: { color: C.ink, fontSize: 12, lineHeight: 18 },
   price: { color: C.darkGreen, fontWeight: '900', fontSize: 15 },
   locationCard: { padding: 13, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, marginBottom: 13 },
   label: { fontSize: 10, fontWeight: '900', letterSpacing: 0.6, color: C.muted, marginTop: 10, marginBottom: 6 },
-  input: { minHeight: 43, borderWidth: 1, borderColor: C.border, backgroundColor: C.white, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 9, color: C.ink, fontSize: 13, marginBottom: 4 },
+  input: { minHeight: 43, borderWidth: 1, borderColor: C.border, backgroundColor: C.card, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 9, color: C.ink, fontSize: 13, marginBottom: 4 },
   chips: { flexDirection: 'row', gap: 8, paddingBottom: 15 },
-  chip: { paddingVertical: 9, paddingHorizontal: 13, borderRadius: 20, borderWidth: 1, borderColor: C.border, backgroundColor: C.white },
+  chip: { paddingVertical: 9, paddingHorizontal: 13, borderRadius: 20, borderWidth: 1, borderColor: C.border, backgroundColor: C.card },
   chipActive: { backgroundColor: C.pale, borderColor: C.green },
   chipText: { color: C.muted, fontSize: 11, fontWeight: '800' },
   vendorBanner: { backgroundColor: '#101828', borderRadius: 14, padding: 15, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 22 },
@@ -1099,7 +1120,7 @@ const s = StyleSheet.create({
   h2: { fontSize: 17, fontWeight: '900', color: C.ink, letterSpacing: -0.3 },
   sub: { fontSize: 11, color: C.muted, lineHeight: 16, marginTop: 3 },
   count: { fontSize: 10, fontWeight: '900', color: C.darkGreen, backgroundColor: C.pale, padding: 7, borderRadius: 18 },
-  vendorCard: { borderRadius: 14, overflow: 'hidden', backgroundColor: C.white, borderWidth: 1, borderColor: C.border, marginBottom: 12 },
+  vendorCard: { borderRadius: 14, overflow: 'hidden', backgroundColor: C.card, borderWidth: 1, borderColor: C.border, marginBottom: 12 },
   directoryPlaceholder: { height: 74, backgroundColor: C.pale, alignItems: 'center', justifyContent: 'center' },
   directoryImage: { width: '100%', height: 74 },
   directoryInitials: { color: C.darkGreen, fontSize: 24, fontWeight: '900' },
@@ -1120,7 +1141,7 @@ const s = StyleSheet.create({
   shipment: { borderWidth: 1, borderColor: C.border, borderRadius: 14, padding: 14 },
   live: { fontSize: 10, fontWeight: '900', color: C.darkGreen, backgroundColor: C.pale, padding: 7, borderRadius: 18, overflow: 'hidden' },
   timeline: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 20 },
-  timelineDot: { width: 27, height: 27, borderRadius: 14, backgroundColor: '#F2F4F7', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
+  timelineDot: { width: 27, height: 27, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
   done: { backgroundColor: C.green, borderColor: C.green },
   current: { backgroundColor: C.pale, borderColor: C.green, borderWidth: 2 },
   timelineText: { fontSize: 9, color: C.muted, marginTop: 6, textAlign: 'center' },
@@ -1129,11 +1150,11 @@ const s = StyleSheet.create({
   call: { width: 38, height: 38, borderRadius: 20, backgroundColor: C.pale, alignItems: 'center', justifyContent: 'center' },
   pin: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 11, borderRadius: 10, backgroundColor: C.surface },
   button: { minHeight: 46, borderRadius: 11, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 11, marginTop: 12 },
-  buttonText: { color: C.white, fontSize: 13, fontWeight: '900', textAlign: 'center' },
+  buttonText: { color: C.onPrimary, fontSize: 13, fontWeight: '900', textAlign: 'center' },
   buttonSecondary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border },
   buttonSecondaryText: { color: C.ink },
   overlay: { flex: 1, backgroundColor: 'rgba(16,24,40,.52)', justifyContent: 'flex-end' },
-  sheet: { maxHeight: '92%', backgroundColor: C.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 28 },
+  sheet: { maxHeight: '92%', backgroundColor: C.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 28 },
   sheetHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 12 },
   sheetTitle: { fontSize: 19, fontWeight: '900', color: C.ink },
   close: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
@@ -1147,3 +1168,4 @@ const s = StyleSheet.create({
   quantity: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: C.border, borderRadius: 10, overflow: 'hidden' },
   qtyBtn: { width: 38, height: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
 });
+}

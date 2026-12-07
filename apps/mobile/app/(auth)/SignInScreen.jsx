@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@react-native-vector-icons/ionicons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import {
@@ -27,7 +27,9 @@ import {
   loginWithGoogle,
   register,
 } from '../../state/session.js';
-import { colors, radii, spacing, typography } from '../../theme/tokens.js';
+import { LANDING } from '../../navigation/routes.js';
+import { radii, spacing, typography } from '../../theme/tokens.js';
+import { useTheme } from '../../theme/ThemeProvider.jsx';
 import Animated, {
   FadeInDown,
   FadeOutUp,
@@ -38,9 +40,11 @@ import Animated, {
 } from 'react-native-reanimated';
 
 export default function SignInScreen() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const params = useLocalSearchParams();   // ForgotPasswordScreen hands back the identifier after a reset
-  const [authMode, setAuthMode] = useState('signin');
+  const [authMode, setAuthMode] = useState(params.mode === 'signup' ? 'signup' : 'signin');
   const [identifier, setIdentifier] = useState(typeof params.identifier === 'string' ? params.identifier : '');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -176,6 +180,15 @@ const indicatorStyle = useAnimatedStyle(() => ({
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.wrapper}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to welcome"
+            hitSlop={10}
+            style={styles.backLink}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace(LANDING))}
+          >
+            <Text style={styles.backLinkText}>‹ Back</Text>
+          </Pressable>
           <View style={styles.header}>
             <Text style={styles.brandTitle}>
               <Text style={styles.brandPrefix}>the</Text>Kapita
@@ -361,7 +374,7 @@ const indicatorStyle = useAnimatedStyle(() => ({
               accessibilityRole="button"
             >
             {busy ? (
-              <ActivityIndicator color={colors.white} />
+              <ActivityIndicator color={colors.onPrimary} />
             ) : (
               <Text style={styles.buttonText}>
                 {authMode === 'signup' ? 'Create Account' : 'Sign In'}
@@ -409,10 +422,21 @@ const indicatorStyle = useAnimatedStyle(() => ({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors) {
+  return StyleSheet.create({
+  backLink: {
+    alignSelf: 'flex-start',
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  backLinkText: {
+    color: colors.ink,
+    fontSize: 15,
+    fontWeight: '700',
+  },
   screen: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
   },
   content: {
     flexGrow: 1,
@@ -447,7 +471,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   card: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderColor: colors.border,
     borderRadius: radii.lg,
     borderWidth: 1,
@@ -482,7 +506,7 @@ const styles = StyleSheet.create({
   left: spacing.xs,
   top: spacing.xs,
   bottom: spacing.xs,
-  backgroundColor: colors.white,
+  backgroundColor: colors.card,
   borderRadius: radii.sm,
   elevation: 2,
   shadowColor: colors.ink,
@@ -491,7 +515,7 @@ const styles = StyleSheet.create({
   shadowRadius: 3,
 },
   authTabActive: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     elevation: 2,
     shadowColor: colors.ink,
     shadowOffset: { width: 0, height: 1 },
@@ -523,6 +547,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   input: {
+    backgroundColor: colors.field,
     borderColor: colors.border,
     borderRadius: radii.md,
     borderWidth: 1,
@@ -542,7 +567,7 @@ const styles = StyleSheet.create({
   },
   button: {
     alignItems: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.primary,
     borderRadius: radii.md,
     justifyContent: 'center',
     marginTop: spacing.xl,
@@ -554,13 +579,13 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   buttonText: {
-    color: colors.white,
+    color: colors.onPrimary,
     fontSize: 15,
     fontWeight: '700',
   },
   errorBanner: {
-    backgroundColor: '#fef2f2',
-    borderColor: '#fecaca',
+    backgroundColor: colors.errorSurface,
+    borderColor: colors.errorBorder,
     borderRadius: radii.sm,
     borderWidth: 1,
     marginBottom: spacing.md,
@@ -603,3 +628,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
+}

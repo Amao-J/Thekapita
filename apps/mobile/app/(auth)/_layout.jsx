@@ -1,5 +1,4 @@
 import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import React from "react";
 
 export default function TabLayout() {
@@ -16,8 +15,6 @@ export default function TabLayout() {
         <Stack.Screen name="SignInScreen" />
         <Stack.Screen name="ForgotPasswordScreen" />
       </Stack>
-
-      <StatusBar backgroundColor="#161622" style="dark" />
     </>
 
   );

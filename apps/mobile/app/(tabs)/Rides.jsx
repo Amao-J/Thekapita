@@ -7,9 +7,10 @@
 // </View>)
 // }
 
-import React, { useMemo, useState } from 'react';
+import React, { createContext, useContext, useMemo, useState } from 'react';
 import {
   Alert,
+  Linking,
   Modal,
   ScrollView,
   StatusBar,
@@ -21,6 +22,9 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { goBack, openModule, webUrl } from '../../navigation/routes.js';
+import { useTheme } from '../../theme/ThemeProvider.jsx';
 
 /**
  * theKapita Ride & Courier
@@ -31,11 +35,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
  * and live tracking to your API.
  */
 
-const GREEN = '#008a57';
-const DARK = '#121a17';
-const MUTED = '#748078';
-const BORDER = '#e5ebe7';
-const BG = '#f5f8f6';
+const RideThemeContext = createContext(null);
+
+function useRideTheme() {
+  const context = useContext(RideThemeContext);
+  if (!context) throw new Error('Ride components must be rendered inside RideThemeContext.');
+  return context;
+}
 
 const RIDE_OPTIONS = [
   { name: 'Kapita Go', passengers: 4, description: 'Affordable compact everyday rides', eta: '3 mins away', price: 2200, arrival: '11:42 AM', icon: '' },
@@ -58,6 +64,7 @@ const CONTACTS = [
 const money = (amount) => `₦${Number(amount).toLocaleString('en-NG')}`;
 
 function AppButton({ title, onPress, secondary = false, disabled = false, style }) {
+  const { styles } = useRideTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -79,6 +86,7 @@ function AppButton({ title, onPress, secondary = false, disabled = false, style 
 }
 
 function SectionHeading({ title, subtitle }) {
+  const { styles } = useRideTheme();
   return (
     <View style={styles.sectionHeading}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -96,12 +104,13 @@ function Field({
   multiline = false,
   keyboardType,
 }) {
+  const { styles, colors } = useRideTheme();
   return (
     <TextInput
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
-      placeholderTextColor="#9aa69f"
+      placeholderTextColor={colors.muted}
       multiline={multiline}
       keyboardType={keyboardType}
       style={[styles.field, multiline && styles.multilineField]}
@@ -110,6 +119,9 @@ function Field({
 }
 
 export default function Rides() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const router = useRouter();
   const [service, setService] = useState('ride');
   const [pickup, setPickup] = useState(
     'Current Location (Victoria Island, Lagos)'
@@ -196,18 +208,14 @@ export default function Rides() {
   };
 
   return (
+   <RideThemeContext.Provider value={{ styles, colors }}>
    <SafeAreaView style={styles.safe} edges={[]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
 
       <View style={styles.header}>
         <View style={styles.headerInnerContainer}>
             <Pressable
-            onPress={() =>
-                Alert.alert(
-                'Navigation',
-                'Connect this to your app home route.'
-                )
-            }
+            onPress={() => goBack(router)}
             style={styles.headerBack}
             >
             <Text style={styles.backGlyph}>‹</Text>
@@ -593,12 +601,7 @@ export default function Rides() {
               <AppButton
                 title="Learn more"
                 secondary
-                onPress={() =>
-                  Alert.alert(
-                    'Business courier',
-                    'Connect this to the Kapita Business Vendor Portal.'
-                  )
-                }
+                onPress={() => Linking.openURL(webUrl('logistics_business_api_dashboard.html'))}
               />
             </View>
 
@@ -856,10 +859,7 @@ export default function Rides() {
               style={styles.menuRow}
               onPress={() => {
                 setMenuVisible(false);
-                Alert.alert(
-                  'Wallet',
-                  'Navigate to your Kapita Pay wallet route here.'
-                );
+                openModule(router, 'wallet');
               }}
             >
               <Text style={styles.menuRowText}>
@@ -870,10 +870,18 @@ export default function Rides() {
         </Pressable>
       </Modal>
     </SafeAreaView>
+    </RideThemeContext.Provider>
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(colors) {
+  const GREEN = colors.emeraldDark;
+  const DARK = colors.ink;
+  const MUTED = colors.muted;
+  const BORDER = colors.border;
+  const BG = colors.background;
+
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: BG,
@@ -883,7 +891,7 @@ const styles = StyleSheet.create({
     minHeight: 62,
     height:"13%",
     paddingHorizontal: 16,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     flexDirection: 'row',
     alignItems: 'flex-end',
     borderBottomWidth: 1,
@@ -901,7 +909,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#f0f4f1',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -932,7 +940,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#f0f4f1',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -941,7 +949,7 @@ const styles = StyleSheet.create({
     color: DARK,
   },
   networkBanner: {
-    backgroundColor: '#fff1e8',
+    backgroundColor: colors.errorSurface,
     paddingHorizontal: 16,
     paddingVertical: 10,
     flexDirection: 'row',
@@ -949,11 +957,11 @@ const styles = StyleSheet.create({
   },
   networkText: {
     flex: 1,
-    color: '#9b4b18',
+    color: colors.danger,
     fontSize: 12,
   },
   dismiss: {
-    color: '#9b4b18',
+    color: colors.danger,
     fontSize: 22,
     paddingHorizontal: 5,
   },
@@ -963,7 +971,7 @@ const styles = StyleSheet.create({
   },
   topNav: {
     flexDirection: 'row',
-    backgroundColor: '#eaf0ec',
+    backgroundColor: colors.surface,
     padding: 4,
     borderRadius: 14,
     marginBottom: 14,
@@ -976,7 +984,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
   },
   topNavActive: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     shadowColor: '#15251c',
     shadowOpacity: 0.07,
     shadowRadius: 5,
@@ -984,7 +992,7 @@ const styles = StyleSheet.create({
   },
   topNavText: {
     fontSize: 11,
-    color: '#68756d',
+    color: MUTED,
     fontWeight: '700',
   },
   topNavTextActive: {
@@ -992,7 +1000,7 @@ const styles = StyleSheet.create({
   },
   modeToggle: {
     flexDirection: 'row',
-    backgroundColor: '#eaf0ec',
+    backgroundColor: colors.surface,
     borderRadius: 13,
     padding: 4,
     marginBottom: 16,
@@ -1004,7 +1012,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modeButtonActive: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
   },
   modeText: {
     color: MUTED,
@@ -1016,9 +1024,9 @@ const styles = StyleSheet.create({
   },
   aiBanner: {
     // backgroundColor: '#eaf7f0',
-    backgroundColor: '#000000',
+    backgroundColor: colors.card,
 
-    borderColor: '#ccebd9',
+    borderColor: BORDER,
     borderWidth: 1,
     borderRadius: 14,
     padding: 13,
@@ -1036,13 +1044,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   aiTitle: {
-    color: '#176b49',
+    color: DARK,
     fontSize: 12,
     fontWeight: '800',
     marginBottom: 3,
   },
   aiText: {
-    color: '#426b57',
+    color: MUTED,
     fontSize: 11,
     lineHeight: 16,
   },
@@ -1067,7 +1075,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   locationCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: BORDER,
@@ -1091,7 +1099,7 @@ const styles = StyleSheet.create({
   routeLine: {
     width: 1,
     height: 34,
-    backgroundColor: '#b7c6bc',
+    backgroundColor: BORDER,
     marginVertical: 3,
   },
   destinationDot: {
@@ -1100,7 +1108,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     borderWidth: 2,
     borderColor: GREEN,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
   },
   locationFields: {
     flex: 1,
@@ -1110,7 +1118,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: 51,
     borderBottomWidth: 1,
-    borderBottomColor: '#edf1ee',
+    borderBottomColor: BORDER,
   },
   fieldIcon: {
     width: 24,
@@ -1136,7 +1144,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 9,
-    backgroundColor: '#edf6f0',
+    backgroundColor: colors.successSurface,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 5,
@@ -1149,7 +1157,7 @@ const styles = StyleSheet.create({
   splitBanner: {
     // backgroundColor: '#fff',
 
-    backgroundColor: '#000000',
+    backgroundColor: colors.card,
 
     borderRadius: 15,
     padding: 13,
@@ -1164,7 +1172,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#eaf7f0',
+    backgroundColor: colors.successSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1185,7 +1193,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   saveBadge: {
-    backgroundColor: '#e5f7ec',
+    backgroundColor: colors.successSurface,
     color: GREEN,
     overflow: 'hidden',
     borderRadius: 6,
@@ -1195,7 +1203,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   optionCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: BORDER,
     borderRadius: 14,
@@ -1206,13 +1214,13 @@ const styles = StyleSheet.create({
   },
   optionSelected: {
     borderColor: GREEN,
-    backgroundColor: '#f3fbf6',
+    backgroundColor: colors.successSurface,
   },
   vehicleIcon: {
     width: 46,
     height: 46,
     borderRadius: 13,
-    backgroundColor: '#edf6f0',
+    backgroundColor: colors.successSurface,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 11,
@@ -1264,7 +1272,7 @@ const styles = StyleSheet.create({
     height: 17,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#bdc9c1',
+    borderColor: BORDER,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 7,
@@ -1280,7 +1288,7 @@ const styles = StyleSheet.create({
     backgroundColor: GREEN,
   },
   button: {
-    backgroundColor: GREEN,
+    backgroundColor: colors.primary,
     borderRadius: 13,
     minHeight: 49,
     paddingHorizontal: 16,
@@ -1288,12 +1296,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: 13,
     fontWeight: '800',
   },
   secondaryButton: {
-    backgroundColor: '#eaf5ee',
+    backgroundColor: colors.successSurface,
     minHeight: 36,
     paddingHorizontal: 10,
     borderRadius: 9,
@@ -1320,7 +1328,7 @@ const styles = StyleSheet.create({
   packageCard: {
     flex: 1,
     minHeight: 142,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: BORDER,
     borderRadius: 13,
@@ -1350,7 +1358,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   speedCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: BORDER,
     borderRadius: 13,
@@ -1371,8 +1379,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   speedBadge: {
-    color: '#637168',
-    backgroundColor: '#edf1ee',
+    color: MUTED,
+    backgroundColor: colors.surface,
     fontSize: 9,
     fontWeight: '900',
     paddingHorizontal: 7,
@@ -1380,11 +1388,11 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   expressBadge: {
-    color: '#a65b11',
-    backgroundColor: '#fff1dc',
+    color: colors.danger,
+    backgroundColor: colors.errorSurface,
   },
   vendorCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: BORDER,
@@ -1410,7 +1418,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   trackingCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: BORDER,
     borderRadius: 16,
@@ -1424,7 +1432,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   liveBadge: {
-    backgroundColor: '#e5f7ec',
+    backgroundColor: colors.successSurface,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 6,
@@ -1470,7 +1478,7 @@ const styles = StyleSheet.create({
     width: 31,
     height: 31,
     borderRadius: 16,
-    backgroundColor: '#e6f5ed',
+    backgroundColor: colors.successSurface,
     borderWidth: 2,
     borderColor: GREEN,
     alignItems: 'center',
@@ -1480,12 +1488,12 @@ const styles = StyleSheet.create({
     width: 31,
     height: 31,
     borderRadius: 16,
-    backgroundColor: '#f0f3f1',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   timelineCheck: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontWeight: '900',
   },
   timelineTruck: {
@@ -1512,7 +1520,7 @@ const styles = StyleSheet.create({
   timelineConnector: {
     flex: 1,
     height: 2,
-    backgroundColor: '#dce4df',
+    backgroundColor: BORDER,
     marginBottom: 17,
   },
   driverCard: {
@@ -1527,7 +1535,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#e8f2ec',
+    backgroundColor: colors.successSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1554,7 +1562,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#eaf7f0',
+    backgroundColor: colors.successSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1563,7 +1571,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   otpCard: {
-    backgroundColor: '#f1f8f3',
+    backgroundColor: colors.successSurface,
     borderRadius: 12,
     padding: 12,
     marginTop: 16,
@@ -1606,7 +1614,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   modalCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 20,
     padding: 17,
     paddingBottom: 22,
@@ -1643,14 +1651,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 11,
     borderBottomWidth: 1,
-    borderBottomColor: '#edf1ee',
+    borderBottomColor: BORDER,
     gap: 10,
   },
   contactAvatar: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#eaf7f0',
+    backgroundColor: colors.successSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1674,15 +1682,15 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   addedContact: {
-    color: '#fff',
-    backgroundColor: GREEN,
+    color: colors.onPrimary,
+    backgroundColor: colors.primary,
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 7,
     overflow: 'hidden',
   },
   fareSummary: {
-    backgroundColor: '#f5f8f6',
+    backgroundColor: colors.surface,
     borderRadius: 11,
     padding: 12,
     marginVertical: 14,
@@ -1707,7 +1715,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   menuSheet: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 18,
     padding: 17,
     marginBottom: 20,
@@ -1737,7 +1745,7 @@ const styles = StyleSheet.create({
   menuRow: {
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#edf1ee',
+    borderBottomColor: BORDER,
   },
   menuRowText: {
     color: DARK,
@@ -1745,3 +1753,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
+}
