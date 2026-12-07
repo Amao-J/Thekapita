@@ -261,16 +261,25 @@ function switchAuthMode(mode) {
   const tabSignIn = document.getElementById('tabSignIn');
   const tabSignUp = document.getElementById('tabSignUp');
 
-  if (mode === 'signin') {
-    signInForm.classList.add('active');
-    signUpForm.classList.remove('active');
-    tabSignIn.classList.add('active');
-    tabSignUp.classList.remove('active');
-  } else {
-    signUpForm.classList.add('active');
-    signInForm.classList.remove('active');
-    tabSignUp.classList.add('active');
-    tabSignIn.classList.remove('active');
+  const isSignIn = mode === 'signin';
+
+  if (signInForm) {
+    signInForm.classList.toggle('active', isSignIn);
+    signInForm.hidden = !isSignIn;
+  }
+  if (signUpForm) {
+    signUpForm.classList.toggle('active', !isSignIn);
+    signUpForm.hidden = isSignIn;
+  }
+  if (tabSignIn) {
+    tabSignIn.classList.toggle('active', isSignIn);
+    tabSignIn.setAttribute('aria-selected', String(isSignIn));
+    tabSignIn.tabIndex = isSignIn ? 0 : -1;
+  }
+  if (tabSignUp) {
+    tabSignUp.classList.toggle('active', !isSignIn);
+    tabSignUp.setAttribute('aria-selected', String(!isSignIn));
+    tabSignUp.tabIndex = !isSignIn ? 0 : -1;
   }
 }
 
