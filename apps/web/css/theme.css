@@ -5372,3 +5372,22 @@ body.dark-theme .bill-split-strip-btn:hover {
   background: #34d399;
   color: #0f172a;
 }
+
+/* ==========================================
+   DIRECTORY INITIALS AVATAR — LIGHT & DARK THEME
+   ========================================== */
+.directory-body .entity-logo-box,
+#modalLogo.entity-logo-box {
+  background-color: #121212;
+  color: #ffffff;
+  border: 1.5px solid rgba(18, 18, 18, 0.16);
+}
+
+:root[data-theme="dark"] .directory-body .entity-logo-box,
+:root[data-theme="dark"] #modalLogo.entity-logo-box,
+body.dark-theme .entity-logo-box,
+body.dark-theme #modalLogo.entity-logo-box {
+  background-color: #1e293b;
+  color: #ffffff;
+  border: 1.5px solid rgba(0, 208, 132, 0.35);
+}
