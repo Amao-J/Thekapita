@@ -22,7 +22,7 @@
       "package": "com.thekapita.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#00D084"
+        "backgroundColor": "#000000"
       },
       "permissions": [
         "USE_BIOMETRIC",
