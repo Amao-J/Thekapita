@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "510a032c-30a6-45ac-ae4e-584e5e2d76c2"
+      }
+    },
+    "android": {
+      "package": "com.nanobot112.thekapita"
+    }
+  }
+}
