@@ -94,6 +94,7 @@ import { authorizedRequest, getCurrentUser, logout } from '../../state/session.j
 import { HOME, openModule } from '../../navigation/routes.js';
 import { spacing, radii, typography } from '../../theme/tokens.js';
 import { useTheme } from '../../theme/ThemeProvider.jsx';
+import ServiceIcon from '../../components/ServiceIcon.jsx';
 
 const INK = '#121212';
 const PLACEHOLDERS = [
@@ -104,11 +105,11 @@ const PLACEHOLDERS = [
 ];
 
 const QUICK_ACTIONS = [
-  { id: 'wallet', title: 'Kapita Pay', icon: '💳' },
-  { id: 'bills', title: 'Pay Bills', icon: '⚡' },
-  { id: 'rides', title: 'Book Ride', icon: '🚗' },
-  { id: 'eats', title: 'Order Chow', icon: '🍔' },
-  { id: 'market', title: 'Marketplace', icon: '🛍️' },
+  { id: 'wallet', title: 'Kapita Pay' },
+  { id: 'bills', title: 'Pay Bills' },
+  { id: 'rides', title: 'Book Ride' },
+  { id: 'eats', title: 'Order Chow' },
+  { id: 'market', title: 'Marketplace' },
 ];
 
 const MODULES = [
@@ -116,85 +117,62 @@ const MODULES = [
     id: 'rides',
     title: 'Rides',
     desc: 'Ride & Logistics',
-    icon: '🚗',
-    tint: '#E6FDF4',
   },
   {
     id: 'bills',
     title: 'Bills & Pay',
     desc: 'Utilities & Subs',
-    icon: '🧾',
-    tint: '#FFF7ED',
   },
   {
     id: 'eats',
     title: 'Eats',
     desc: 'Food & Bukka',
-    icon: '🍔',
-    tint: '#FEF3C7',
   },
   {
     id: 'haven',
     title: 'Haven',
     desc: 'Real Estate',
-    icon: '🏠',
-    tint: '#EFF6FF',
   },
   {
     id: 'care',
     title: 'Care',
     desc: 'Healthcare',
-    icon: '🩺',
-    tint: '#FDF2F8',
   },
   {
     id: 'counsel',
     title: 'Counsel',
     desc: 'Legal Directory',
-    icon: '⚖️',
-    tint: '#F5F3FF',
   },
   {
     id: 'talent',
     title: 'Talent',
     desc: 'Jobs & Hiring',
-    icon: '💼',
-    tint: '#F1F5F9',
   },
   {
     id: 'brain',
     title: 'Brain AI',
     desc: 'AI Assistant',
-    icon: '🤖',
-    tint: '#ECFEFF',
   },
   {
     id: 'stays',
     title: 'Stays',
     desc: 'Hospitality',
-    icon: '🏨',
-    tint: '#FFF7ED',
   },
   {
     id: 'handy',
     title: 'Handy',
     desc: 'Skilled Artisans',
-    icon: '🔧',
-    tint: '#F0FDF4',
   },
   {
     id: 'market',
     title: 'Market',
     desc: 'Buy & Sell',
-    icon: '🛍️',
-    tint: '#FDF4FF',
   },
   {
     id: 'all',
     title: 'All Apps',
     desc: 'View More',
     icon: '+12',
-    tint: INK,
   },
 ];
 
@@ -222,7 +200,7 @@ function IconButton({ styles, icon, label, onPress, badge }) {
 }
 
 export default function HomeScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const user = getCurrentUser();
@@ -388,9 +366,8 @@ export default function HomeScreen() {
                   pressed && styles.pressed,
                 ]}
               >
-                <Text style={styles.quickPillText}>
-                  {item.icon} {item.title}
-                </Text>
+                <ServiceIcon id={item.id} size={20} showBackground={false} />
+                <Text style={styles.quickPillText}>{item.title}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -425,22 +402,13 @@ export default function HomeScreen() {
                   pressed && styles.moduleCardPressed,
                 ]}
               >
-                <View
-                  style={[
-                    styles.moduleIcon,
-                    { backgroundColor: isDark ? colors.surface : item.tint },
-                    item.id === 'all' && styles.allAppsIcon,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.moduleEmoji,
-                      item.id === 'all' && styles.allAppsText,
-                    ]}
-                  >
-                    {item.icon}
-                  </Text>
-                </View>
+                {item.id === 'all' ? (
+                  <View style={[styles.moduleIcon, styles.allAppsIcon]}>
+                    <Text style={styles.allAppsText}>{item.icon}</Text>
+                  </View>
+                ) : (
+                  <ServiceIcon id={item.id} style={styles.moduleIconSpacing} />
+                )}
 
                 <Text style={styles.moduleTitle} numberOfLines={1}>
                   {item.title}
@@ -499,11 +467,11 @@ export default function HomeScreen() {
             {activeMenu === 'apps' ? (
               <View style={styles.launcherGrid}>
                 {[
-                  { id: 'wallet', title: 'PayS', icon: '' },
-                  { id: 'bills', title: 'Bills', icon: '' },
-                  { id: 'ride', title: 'Ride', icon: '' },
-                  { id: 'eats', title: 'Eats', icon: '' },
-                  { id: 'market', title: 'Market', icon: '' },
+                  { id: 'wallet', title: 'PayS', iconId: 'wallet' },
+                  { id: 'bills', title: 'Bills', iconId: 'bills' },
+                  { id: 'ride', title: 'Ride', iconId: 'rides' },
+                  { id: 'eats', title: 'Eats', iconId: 'eats' },
+                  { id: 'market', title: 'Market', iconId: 'market' },
                   { id: 'all', title: 'All Apps', icon: '＋' },
                 ].map((item) => (
                   <Pressable
@@ -511,7 +479,11 @@ export default function HomeScreen() {
                     style={styles.launcherItem}
                     onPress={() => openApp(item.id)}
                   >
-                    <Text style={styles.launcherEmoji}>{item.icon}</Text>
+                    {item.iconId ? (
+                      <ServiceIcon id={item.iconId} size={42} />
+                    ) : (
+                      <Text style={styles.launcherEmoji}>{item.icon}</Text>
+                    )}
                     <Text style={styles.launcherLabel}>
                       {item.title}
                     </Text>
@@ -756,6 +728,9 @@ function createStyles(colors) {
   },
 
   quickPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
     backgroundColor: SOFT,
     borderWidth: 1,
     borderColor: BORDER,
@@ -836,16 +811,16 @@ function createStyles(colors) {
   },
 
   moduleIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
+    width: 54,
+    height: 54,
+    borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 10,
   },
 
-  moduleEmoji: {
-    fontSize: 23,
+  moduleIconSpacing: {
+    marginBottom: 10,
   },
 
   moduleTitle: {
