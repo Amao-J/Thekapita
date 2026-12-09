@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Pressable, Text, View } from 'react-native';
+import { Alert, FlatList, Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { authorizedRequest, getCurrentUser } from '../../state/session.js';
+import { MAX_PHOTOS, pickPhotos, uploadPhoto } from '../../state/photos.js';
 import {
   Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Pills, Screen, Sheet, Tabs, errorMessage, naira, useLoad, useStyles,
 } from '../../components/ui.jsx';
@@ -47,7 +48,16 @@ function PropertyCard({ p, onOpen, onToggle }) {
   return (
     <Pressable onPress={() => onOpen(p)} accessibilityRole="button" accessibilityLabel={p.title}
       style={{ backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
-      {p.image_url ? <Image source={{ uri: p.image_url }} style={{ height: 170, backgroundColor: colors.surface }} resizeMode="cover" /> : <View style={{ height: 120, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 36 }}>🏠</Text></View>}
+      {p.image_url ? (
+        <View>
+          <Image source={{ uri: p.image_url }} style={{ height: 170, backgroundColor: colors.surface }} resizeMode="cover" />
+          {p.image_count > 1 ? (
+            <View style={{ position: 'absolute', right: 10, bottom: 10, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 100, paddingHorizontal: 10, paddingVertical: 4 }}>
+              <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>📷 {p.image_count}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : <View style={{ height: 120, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 36 }}>🏠</Text></View>}
       <View style={{ padding: spacing.lg, gap: 4 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md }}>
           <Text style={{ color: colors.ink, fontWeight: '800', fontSize: 17, flex: 1 }}>{price(p)}</Text>
@@ -66,13 +76,57 @@ function PropertyCard({ p, onOpen, onToggle }) {
   );
 }
 
+/** Swipeable photo gallery with a "2 / 5" counter. */
+function Gallery({ urls, height = 230 }) {
+  const { colors } = useStyles();
+  const { width: screen } = useWindowDimensions();
+  const width = screen - spacing.lg * 2; // the sheet's horizontal padding
+  const [index, setIndex] = useState(0);
+  if (!urls.length) return null;
+  return (
+    <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: colors.surface }}>
+      <FlatList
+        data={urls}
+        keyExtractor={(u) => u}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
+        getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+        renderItem={({ item, index: i }) => (
+          <Image source={{ uri: item }} style={{ width, height }} resizeMode="cover" accessibilityLabel={`Photo ${i + 1} of ${urls.length}`} />
+        )}
+      />
+      {urls.length > 1 ? (
+        <View style={{ position: 'absolute', right: 10, bottom: 10, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 100, paddingHorizontal: 10, paddingVertical: 4 }}>
+          <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{index + 1} / {urls.length}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function Detail({ p, onClose, onBook }) {
   const { colors } = useStyles();
+  const [full, setFull] = useState(null);
+  const id = p?.id;
+  const multi = (p?.image_count || 0) > 1;
+
+  // Lists carry only the cover photo; load the whole gallery for the listing that was opened.
+  useEffect(() => {
+    setFull(null);
+    if (!id || !multi) return undefined;
+    let live = true;
+    authorizedRequest(ENDPOINTS.haven.property(id)).then((d) => live && setFull(d)).catch(() => {});
+    return () => { live = false; };
+  }, [id, multi]);
+
   if (!p) return null;
+  const urls = full?.images?.length ? full.images.map((i) => i.url) : p.image_url ? [p.image_url] : [];
   return (
     <Sheet visible title={p.title} onClose={onClose}
       footer={p.is_mine ? null : <Btn title="Book an inspection" onPress={() => onBook(p)} />}>
-      {p.image_url ? <Image source={{ uri: p.image_url }} style={{ height: 220, borderRadius: 16, backgroundColor: colors.surface }} resizeMode="cover" /> : null}
+      <Gallery urls={urls} />
       <Text style={{ color: colors.ink, fontSize: 22, fontWeight: '800' }}>{price(p)}{p.negotiable ? '  · negotiable' : ''}</Text>
       <Text style={{ color: colors.muted }}>{p.address}, {p.city}</Text>
       {specs(p) ? <Text style={{ color: colors.ink, fontWeight: '600' }}>{specs(p)}</Text> : null}
@@ -155,7 +209,12 @@ function Saved({ onBook }) {
   );
 }
 
-const blank = { title: '', intent: 'rent', category: 'apartment', price: '', negotiable: false, address: '', city: '', bedrooms: '', bathrooms: '', parking: '', area_sqm: '', image_url: '', description: '', title_doc: 'cofo' };
+const uploadPhotoTo = (propertyId, photo) => uploadPhoto(photo, {
+  issue: (spec) => authorizedRequest(ENDPOINTS.haven.photoUploadUrl(propertyId), { method: 'POST', body: spec }),
+  confirm: (key) => authorizedRequest(ENDPOINTS.haven.photos(propertyId), { method: 'POST', body: { key } }),
+});
+
+const blank = { title: '', intent: 'rent', category: 'apartment', price: '', negotiable: false, address: '', city: '', bedrooms: '', bathrooms: '', parking: '', area_sqm: '', description: '', title_doc: 'cofo' };
 
 /** The add-listing form, shared by the header button and the "My listings" tab. New listings go live after review. */
 function AddListingSheet({ visible, onClose, onCreated }) {
@@ -163,10 +222,12 @@ function AddListingSheet({ visible, onClose, onCreated }) {
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [photos, setPhotos] = useState([]);
+  const [progress, setProgress] = useState('');
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   const digits = (k) => (t) => set(k)(t.replace(/[^0-9]/g, ''));
   const valid = form.title.trim().length >= 3 && Number(form.price) > 0 && form.address.trim().length >= 3 && form.city.trim().length >= 2
-    && (!form.image_url.trim() || /^https:\/\/\S+$/.test(form.image_url.trim()));
+;
 
   async function submit() {
     setError('');
@@ -176,17 +237,30 @@ function AddListingSheet({ visible, onClose, onCreated }) {
         title: form.title.trim(), intent: form.intent, category: form.category, price: Number(form.price), negotiable: form.negotiable,
         address: form.address.trim(), city: form.city.trim(), bedrooms: Number(form.bedrooms) || 0, bathrooms: Number(form.bathrooms) || 0,
         parking: Number(form.parking) || 0, ...(Number(form.area_sqm) > 0 ? { area_sqm: Number(form.area_sqm) } : {}),
-        image_url: form.image_url.trim(), description: form.description.trim(), title_doc: form.title_doc,
+        description: form.description.trim(), title_doc: form.title_doc,
       } });
-      setForm(blank);
-      Alert.alert(created.status === 'approved' ? 'Listing is live' : 'Listing submitted', created.status === 'approved' ? created.title : 'It will go live after title verification and review.');
+      // The listing exists now; add its photos one by one. A failed photo never loses the listing.
+      let failed = 0;
+      for (let i = 0; i < photos.length; i += 1) {
+        setProgress(`Uploading photo ${i + 1} of ${photos.length}…`);
+        try { await uploadPhotoTo(created.id, photos[i]); } catch { failed += 1; }
+      }
+      setForm(blank); setPhotos([]);
+      const note = failed ? `\n\n${failed} photo${failed === 1 ? '' : 's'} could not be uploaded. Add ${failed === 1 ? 'it' : 'them'} from Photos on your listing.` : '';
+      Alert.alert(created.status === 'approved' ? 'Listing is live' : 'Listing submitted', (created.status === 'approved' ? created.title : 'It will go live after title verification and review.') + note);
       onCreated(created);
     } catch (err) { setError(errorMessage(err, 'Could not add the listing.')); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setProgress(''); }
+  }
+
+  async function addPhotos() {
+    const { photos: picked, skipped } = await pickPhotos(MAX_PHOTOS - photos.length);
+    if (skipped) Alert.alert('Some photos were skipped', 'Only JPEG, PNG and WebP photos can be added.');
+    if (picked.length) setPhotos((cur) => [...cur, ...picked].slice(0, MAX_PHOTOS));
   }
 
   return (
-    <Sheet visible={visible} title="Add a listing" onClose={onClose} footer={<Btn title="Submit listing" onPress={submit} busy={busy} disabled={!valid} />}>
+    <Sheet visible={visible} title="Add a listing" onClose={onClose} footer={<Btn title={progress || 'Submit listing'} onPress={submit} busy={busy} disabled={!valid} />}>
       <Field label="Title" value={form.title} onChangeText={set('title')} placeholder="e.g. 3-bedroom flat in Surulere" />
       <Pills options={INTENTS.slice(1)} value={form.intent} onChange={set('intent')} />
       <Pills options={CATEGORIES.slice(1)} value={form.category} onChange={set('category')} />
@@ -202,7 +276,24 @@ function AddListingSheet({ visible, onClose, onCreated }) {
       <Field label="Size (sqm, optional)" value={form.area_sqm} onChangeText={digits('area_sqm')} keyboardType="number-pad" />
       <Text style={{ color: colors.ink, fontWeight: '600', fontSize: 13 }}>Title document</Text>
       <Pills options={TITLE_DOCS} value={form.title_doc} onChange={set('title_doc')} />
-      <Field label="Photo link (https, optional)" value={form.image_url} onChangeText={set('image_url')} autoCapitalize="none" keyboardType="url" placeholder="https://" />
+      <Text style={{ color: colors.ink, fontWeight: '600', fontSize: 13 }}>Photos ({photos.length}/{MAX_PHOTOS}): the first is the cover</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {photos.map((ph, i) => (
+          <View key={ph.uri}>
+            <Image source={{ uri: ph.uri }} style={{ width: 76, height: 76, borderRadius: 10, backgroundColor: colors.surface, borderWidth: i === 0 ? 2 : 0, borderColor: colors.emerald }} />
+            <Pressable onPress={() => setPhotos((cur) => cur.filter((x) => x.uri !== ph.uri))} accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`}
+              style={{ position: 'absolute', top: -6, right: -6, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#fff', fontSize: 12 }}>✕</Text>
+            </Pressable>
+          </View>
+        ))}
+        {photos.length < MAX_PHOTOS ? (
+          <Pressable onPress={addPhotos} accessibilityRole="button" accessibilityLabel="Add photos"
+            style={{ width: 76, height: 76, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: colors.muted, fontSize: 26 }}>＋</Text>
+          </Pressable>
+        ) : null}
+      </View>
       <Field label="Description" value={form.description} onChangeText={set('description')} multiline />
       <ErrorBox message={error} />
     </Sheet>
@@ -269,9 +360,65 @@ function InspectionSheet({ property, onClose }) {
   );
 }
 
+/** Add or remove the photos of one of your listings. */
+function PhotosSheet({ property, onClose, onChanged }) {
+  const { colors } = useStyles();
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  if (!property) return null;
+  const photos = property.images || [];
+  const left = MAX_PHOTOS - photos.length;
+
+  async function add() {
+    setError('');
+    const { photos: picked, skipped } = await pickPhotos(left);
+    if (skipped) setError('Some photos were skipped: only JPEG, PNG and WebP can be added.');
+    let failed = 0;
+    for (let i = 0; i < picked.length; i += 1) {
+      setBusy(`Uploading photo ${i + 1} of ${picked.length}…`);
+      try { await uploadPhotoTo(property.id, picked[i]); } catch (err) { failed += 1; setError(errorMessage(err, 'A photo could not be uploaded.')); }
+    }
+    setBusy('');
+    if (picked.length) onChanged();
+    if (failed === 0 && picked.length && !skipped) setError('');
+  }
+
+  function remove(img) {
+    Alert.alert('Remove this photo?', undefined, [
+      { text: 'Keep', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: async () => {
+        try { await authorizedRequest(ENDPOINTS.haven.photo(property.id, img.id), { method: 'DELETE' }); onChanged(); }
+        catch (err) { setError(errorMessage(err, 'Could not remove the photo.')); }
+      } },
+    ]);
+  }
+
+  return (
+    <Sheet visible title="Photos" onClose={onClose} footer={<Btn title={busy || (left > 0 ? `Add photos (${left} left)` : 'Photo limit reached')} onPress={add} busy={Boolean(busy)} disabled={left <= 0} />}>
+      <Text style={{ color: colors.muted, fontSize: 13 }}>{property.title} · {photos.length} of {MAX_PHOTOS}. The first photo is the cover.</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {photos.map((img, i) => (
+          <View key={img.id ?? 'cover'}>
+            <Image source={{ uri: img.url }} style={{ width: 96, height: 96, borderRadius: 10, backgroundColor: colors.surface, borderWidth: i === 0 ? 2 : 0, borderColor: colors.emerald }} />
+            {img.id != null ? (
+              <Pressable onPress={() => remove(img)} accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`}
+                style={{ position: 'absolute', top: -6, right: -6, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#fff', fontSize: 12 }}>✕</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+      </View>
+      {!photos.length ? <Text style={{ color: colors.muted }}>No photos yet. Listings with photos get far more enquiries.</Text> : null}
+      <ErrorBox message={error} />
+    </Sheet>
+  );
+}
+
 function Mine({ version, onAdd }) {
   const { colors } = useStyles();
   const mine = useLoad(() => authorizedRequest(ENDPOINTS.haven.mine), [version]);
+  const [photosId, setPhotosId] = useState(null);
 
   function archive(p) {
     Alert.alert('Remove this listing?', p.title, [
@@ -293,9 +440,11 @@ function Mine({ version, onAdd }) {
           <Text style={{ color: colors.ink, fontWeight: '800' }}>{p.title}</Text>
           <Text style={{ color: colors.muted, fontSize: 13 }}>{price(p)} · {p.city}</Text>
           <Badge text={p.status_label} tone={p.status === 'approved' ? 'good' : p.status === 'rejected' ? 'bad' : 'warn'} />
+          <Text onPress={() => setPhotosId(p.id)} style={{ color: colors.emeraldDark, fontWeight: '700' }} accessibilityRole="button">📷 Photos ({p.image_count}/{MAX_PHOTOS})</Text>
           <Text onPress={() => archive(p)} style={{ color: colors.danger, fontWeight: '700' }} accessibilityRole="button">Remove listing</Text>
         </Card>
       ))}
+      <PhotosSheet property={(mine.data || []).find((p) => p.id === photosId)} onClose={() => setPhotosId(null)} onChanged={mine.reload} />
     </>
   );
 }

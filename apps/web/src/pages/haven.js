@@ -2,6 +2,7 @@ import { request, ApiError } from '../api/client.js';
 import { authorizedRequest, getCurrentUser, isAuthenticated } from '../state/session.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { getReadNotificationIds, saveReadNotificationIds } from '../state/notificationRead.js';
+import { uploadPhoto } from '../ui/image.js';
 
 const NOTIFICATION_READ_KEY = 'kapita.notifications.haven.read.v1';
 
@@ -98,6 +99,8 @@ function toView(p) {
     featured: p.featured,
     img: images[0],
     images,
+    rawImages: (p.images || []).map((i) => ({ id: i.id ?? null, url: i.url })),
+    photoCount: p.image_count ?? images.length, // lists carry only the cover + a count; the full gallery loads when a listing opens
     videoUrl: p.video_url,
     bookmarked: p.bookmarked,
     vendorOwned: p.is_mine,
@@ -197,6 +200,9 @@ function renderDashboardListings() {
       </div>
       <div style="display: flex; gap: 12px; align-items: center;">
         <span class="listing-row-status ${live ? 'status-active' : 'status-pending'}">${esc(label)}</span>
+        <button onclick="openPhotosModal(${Number(prop.id)})" style="background: none; border: none; cursor: pointer; color: #64748b;" title="Manage photos (${Number(prop.photoCount)})">
+          <span class="material-symbols-outlined" style="font-size: 18px;">photo_library</span>
+        </button>
         <button onclick="openEditPropertyModal(${Number(prop.id)})" style="background: none; border: none; cursor: pointer; color: #64748b;" title="Edit Property">
           <span class="material-symbols-outlined" style="font-size: 18px;">edit</span>
         </button>
@@ -207,6 +213,73 @@ function renderDashboardListings() {
     `);
     container.appendChild(row);
   });
+}
+
+// =====================================
+// PHOTO MANAGER
+// =====================================
+let photosPropId = null;
+
+function setPhotosStatus(text) { document.getElementById("photosStatus").textContent = text; }
+
+function renderPhotosGrid() {
+  const prop = myProperties.find((p) => p.id === photosPropId);
+  const grid = document.getElementById("photosGrid");
+  if (!prop) return;
+  const real = prop.rawImages;
+  document.getElementById("photosModalHint").textContent = `${prop.photoCount} of ${MAX_PHOTOS} photos. The first is the cover.`;
+  grid.replaceChildren(...real.map((photo, i) => {
+    const cell = document.createElement("div");
+    cell.style.cssText = "position:relative;";
+    const img = document.createElement("img");
+    img.src = photo.url;
+    img.alt = `Photo ${i + 1}`;
+    img.style.cssText = "width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;";
+    cell.appendChild(img);
+    if (photo.id !== null) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "✕";
+      del.setAttribute("aria-label", `Remove photo ${i + 1}`);
+      del.style.cssText = "position:absolute;top:4px;right:4px;border:none;border-radius:50%;width:26px;height:26px;cursor:pointer;background:rgba(0,0,0,.65);color:#fff;";
+      del.onclick = () => handlePhotoDelete(photo.id);
+      cell.appendChild(del);
+    }
+    return cell;
+  }));
+  document.getElementById("photosAdd").disabled = prop.photoCount >= MAX_PHOTOS;
+}
+
+async function openPhotosModal(id) {
+  photosPropId = id;
+  setPhotosStatus("");
+  closeModal("vendorDashboardModal");
+  openModal("photosModal");
+  renderPhotosGrid();
+}
+
+async function handlePhotosAdd(input) {
+  const prop = myProperties.find((p) => p.id === photosPropId);
+  const files = [...input.files].slice(0, Math.max(0, MAX_PHOTOS - prop.photoCount));
+  input.value = "";
+  if (!files.length) return;
+  const failed = await uploadListingPhotos(photosPropId, files, (n, total) => setPhotosStatus(`Uploading photo ${n} of ${total}...`));
+  await loadMyProperties();
+  renderPhotosGrid();
+  setPhotosStatus(failed ? `${failed} photo${failed === 1 ? "" : "s"} could not be uploaded. Try again.` : "Photos added.");
+}
+
+async function handlePhotoDelete(imageId) {
+  if (!confirm("Remove this photo?")) return;
+  try {
+    await authorizedRequest(ENDPOINTS.haven.photo(photosPropId, imageId), { method: "DELETE" });
+  } catch (err) {
+    setPhotosStatus(errorMessage(err, "Could not remove the photo."));
+    return;
+  }
+  await loadMyProperties();
+  renderPhotosGrid();
+  setPhotosStatus("Photo removed.");
 }
 
 // =====================================
@@ -277,12 +350,49 @@ async function handleArchiveProperty(id) {
 // =====================================
 // ADD NEW PROPERTY LOGIC
 // =====================================
+const MAX_PHOTOS = 10;
+
+function handleNewPhotosChange(input) {
+  const files = [...input.files];
+  const box = document.getElementById("newPropPhotoPreview");
+  if (files.length > MAX_PHOTOS) {
+    alert(`You can add up to ${MAX_PHOTOS} photos. Only the first ${MAX_PHOTOS} will be used.`);
+  }
+  box.replaceChildren(...files.slice(0, MAX_PHOTOS).map((file, i) => {
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(file);
+    img.alt = `Photo ${i + 1}`;
+    img.style.cssText = `width:64px;height:64px;object-fit:cover;border-radius:8px;${i === 0 ? "outline:2px solid #00a86b;" : ""}`;
+    img.onload = () => URL.revokeObjectURL(img.src);
+    return img;
+  }));
+}
+
+/** Uploads files to a listing one by one. Returns how many failed (the listing itself already exists). */
+async function uploadListingPhotos(propertyId, files, onProgress) {
+  let failed = 0;
+  for (let i = 0; i < files.length; i += 1) {
+    onProgress?.(i + 1, files.length);
+    try {
+      await uploadPhoto(files[i], {
+        issue: (spec) => authorizedRequest(ENDPOINTS.haven.photoUploadUrl(propertyId), { method: "POST", body: spec }),
+        confirm: (key) => authorizedRequest(ENDPOINTS.haven.photos(propertyId), { method: "POST", body: { key } }),
+      });
+    } catch (err) {
+      failed += 1;
+      console.warn("Photo upload failed", err);
+    }
+  }
+  return failed;
+}
+
 async function handleAddProperty(e) {
   e.preventDefault();
   const form = e.target;
   const submit = form.querySelector('[type="submit"]');
   const value = (id) => document.getElementById(id).value;
 
+  const photos = [...document.getElementById("newPropPhotos").files].slice(0, MAX_PHOTOS);
   submit.disabled = true;
   let created;
   try {
@@ -305,19 +415,27 @@ async function handleAddProperty(e) {
   } catch (err) {
     alert(errorMessage(err, "Could not submit the property."));
     return;
+  }
+
+  let failedPhotos = 0;
+  try {
+    failedPhotos = await uploadListingPhotos(created.id, photos, (n, total) => { submit.textContent = `Uploading photo ${n} of ${total}...`; });
   } finally {
     submit.disabled = false;
+    submit.textContent = "Submit Listing for Title Audit & Publication";
   }
 
   form.reset();
+  document.getElementById("newPropPhotoPreview").replaceChildren();
   await Promise.all([loadProperties(), loadMyProperties()]);
   closeModal("addPropertyModal");
   switchDashTab('dashListings', document.querySelectorAll('.dash-tab')[1]);
   openModal("vendorDashboardModal");
 
-  alert(created.status === "approved"
+  const photoNote = failedPhotos ? ` ${failedPhotos} photo${failedPhotos === 1 ? "" : "s"} could not be uploaded: add ${failedPhotos === 1 ? "it" : "them"} from the Photos button on your listing.` : "";
+  alert((created.status === "approved"
     ? `Property '${created.title}' is now live.`
-    : `Property '${created.title}' submitted successfully. It is currently under Title Verification and will go live shortly.`);
+    : `Property '${created.title}' submitted successfully. It is currently under Title Verification and will go live shortly.`) + photoNote);
 }
 
 // Filter & Render Property Grid
@@ -339,7 +457,7 @@ function renderProperties(items) {
   items.forEach(item => {
     const card = document.createElement("div");
     card.className = `property-card ${item.featured ? 'featured' : ''}`;
-    const pillLabel = item.images.length > 1 ? `${item.images.length} Photos` : "View Gallery";
+    const pillLabel = item.photoCount > 1 ? `${item.photoCount} Photos` : "View Gallery";
 
     setHtml(card, `
       ${item.featured ? '<span class="featured-badge">FEATURED</span>' : ''}
@@ -601,6 +719,23 @@ function openDetailModal(id) {
   document.getElementById("modalPropTitleBadge").textContent = item.titleDoc;
 
   openModal("detailModal");
+  loadFullGallery(item);
+}
+
+// The list only carries the cover; fetch the whole gallery for the listing that was just opened.
+async function loadFullGallery(item) {
+  if (item.photoCount <= 1) return;
+  try {
+    const full = toView(await (isAuthenticated() ? authorizedRequest : request)(ENDPOINTS.haven.property(item.id)));
+    item.images = full.images;
+    if (scheduleTargetId === item.id) { // still looking at this listing
+      galleryImages = full.images;
+      galleryIndex = 0;
+      syncViewerMode();
+    }
+  } catch {
+    // keep showing the cover: a failed gallery fetch should not break the detail view
+  }
 }
 
 function pan360(offset) {
@@ -768,6 +903,7 @@ function restoreNotificationReadState() {
 Object.assign(window, {
   closeModal, executeAISearch, handleAddProperty, handleArchiveProperty, handleEditProperty,
   handleLegalCheckSubmit, handleScheduleSubmit, handleSearchKeyup, handleValuationCalculate,
+  handleNewPhotosChange, handlePhotoDelete, handlePhotosAdd, openPhotosModal,
   handleViewerNext, handleViewerPrev, loadProperties, markAllNotificationsRead,
   markNotificationRead, openDetailModal, openEditPropertyModal, openModal, openScheduleModal,
   pan360, selectPropertyImage, setIntent, showAllProperties, showBookmarkedProperties,

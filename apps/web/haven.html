@@ -584,10 +584,35 @@
             </select>
           </div>
 
+          <div class="form-group">
+            <label class="form-label" for="newPropPhotos">Photos (up to 10, the first is the cover)</label>
+            <input type="file" id="newPropPhotos" class="form-control" accept="image/jpeg,image/png,image/webp" multiple onchange="handleNewPhotosChange(this)">
+            <div id="newPropPhotoPreview" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
+          </div>
+
           <div style="margin-top: 24px;">
             <button type="submit" class="btn-submit-primary">Submit Listing for Title Audit & Publication</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- 6b. MANAGE PHOTOS MODAL -->
+    <div id="photosModal" class="modal-overlay">
+      <div class="modal-card large-form-modal">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title">Listing Photos</h2>
+            <p class="modal-subtitle" id="photosModalHint">Up to 10 photos.</p>
+          </div>
+          <button onclick="closeModal('photosModal')" class="close-modal-btn" aria-label="Close">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        <div id="photosGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin:16px 0;"></div>
+        <label class="form-label" for="photosAdd">Add photos</label>
+        <input type="file" id="photosAdd" class="form-control" accept="image/jpeg,image/png,image/webp" multiple onchange="handlePhotosAdd(this)">
+        <p id="photosStatus" style="font-size:12px;color:#64748b;margin-top:8px;" role="status"></p>
       </div>
     </div>
 

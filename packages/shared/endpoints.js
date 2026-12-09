@@ -130,6 +130,9 @@ export const ENDPOINTS = Object.freeze({
     bookmarks: '/haven/bookmarks',
     bookmark: (id) => `/haven/properties/${id}/bookmark`, // POST / DELETE
     inspection: (id) => `/haven/properties/${id}/inspection`, // POST (signed in): emails the agent a request to view
+    photoUploadUrl: (id) => `/haven/properties/${id}/images/upload-url`, // POST { filename, content_type, size } (owner)
+    photos: (id) => `/haven/properties/${id}/images`, // POST { key } after uploading (owner). Up to 10 photos per listing
+    photo: (id, imageId) => `/haven/properties/${id}/images/${imageId}`, // DELETE (owner)
   },
   logistics: {
     me: '/logistics/me', // GET company, counts, couriers

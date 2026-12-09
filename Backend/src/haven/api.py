@@ -4,6 +4,7 @@ Public:  GET  /properties, GET /properties/{id}
 Signed in: GET /mine, POST /properties, PATCH /properties/{id}, DELETE /properties/{id},
            GET /bookmarks, POST|DELETE /properties/{id}/bookmark,
            POST /properties/{id}/inspection  (emails the agent a request to view the property)
+           POST /properties/{id}/images/upload-url, POST /properties/{id}/images, DELETE /properties/{id}/images/{image_id}
 New listings start as "pending" and go live after staff approval (or immediately when
 HAVEN_AUTO_APPROVE=1, the default in DEBUG).
 """
@@ -21,15 +22,22 @@ from ninja.errors import HttpError
 from ninja.throttling import UserRateThrottle
 
 from app.auth import JWTAuth
+from app.throttles import user_throttle
+from directory import storage, uploads
 from directory.storage import stored_file_url
 from notifications import mail
 from notifications.templates import render_rows
 
-from .models import InspectionRequest, Property, PropertyBookmark
+from .models import MAX_PHOTOS, InspectionRequest, Property, PropertyBookmark, PropertyImage
 
 log = logging.getLogger(__name__)
 
 router = Router()
+
+
+class ImageOut(Schema):
+    id: int | None = None      # None for the legacy cover (a link or staff upload), which can't be removed by the owner
+    url: str
 
 
 class PropertyOut(Schema):
@@ -49,7 +57,9 @@ class PropertyOut(Schema):
     bathrooms: int
     parking: int
     area_sqm: int | None = None
-    image_url: str
+    image_url: str             # the cover photo ("" when the listing has none)
+    image_count: int = 0       # photos in the gallery, cover included
+    images: list[ImageOut] = []  # the whole gallery, cover first. Filled on detail / "mine", empty in lists
     video_url: str | None = None
     title_doc: str
     title_doc_label: str
@@ -111,7 +121,21 @@ def _user(request):
     return JWTAuth().authenticate(request, header[7:])
 
 
-def _out(p: Property, user=None, bookmarked_ids=frozenset(), request=None):
+def _photos(p: Property, request=None) -> list[dict]:
+    """Cover first (a pasted link or a staff upload), then the owner's uploaded gallery in order."""
+    photos = []
+    legacy = stored_file_url(p.image_file, request) or p.image_url
+    if legacy:
+        photos.append({"id": None, "url": legacy})
+    for img in p.gallery.all():  # prefetched in list views, so this is not one query per listing
+        url = img.url
+        if url:
+            photos.append({"id": img.id, "url": url})
+    return photos
+
+
+def _out(p: Property, user=None, bookmarked_ids=frozenset(), request=None, full_images=False):
+    photos = _photos(p, request)
     return {
         "id": p.id, "title": p.title, "description": p.description,
         "category": p.category, "category_label": p.get_category_display(),
@@ -119,7 +143,9 @@ def _out(p: Property, user=None, bookmarked_ids=frozenset(), request=None):
         "price": float(p.price), "price_period": p.price_period, "negotiable": p.negotiable,
         "address": p.address, "city": p.city,
         "bedrooms": p.bedrooms, "bathrooms": p.bathrooms, "parking": p.parking, "area_sqm": p.area_sqm,
-        "image_url": stored_file_url(p.image_file, request) or p.image_url,
+        "image_url": photos[0]["url"] if photos else "",
+        "image_count": len(photos),
+        "images": photos if full_images else [],
         "video_url": stored_file_url(p.video_file, request),
         "title_doc": p.title_doc, "title_doc_label": p.get_title_doc_display(),
         "title_verified": p.title_verified, "agent_verified": p.agent_verified,
@@ -152,7 +178,7 @@ def list_properties(request, intent: str | None = None, category: str | None = N
                     city: str | None = None, min_price: float | None = None, max_price: float | None = None,
                     bedrooms: int | None = None, featured: bool | None = None, limit: int = 60, offset: int = 0):
     """GET /api/haven/properties?intent=rent&max_price=5000000&bedrooms=2 - live listings only."""
-    qs = Property.objects.filter(status=Property.Status.APPROVED)
+    qs = Property.objects.filter(status=Property.Status.APPROVED).prefetch_related("gallery")
     if intent and intent != "all":
         qs = qs.filter(intent=intent)
     if category:
@@ -187,7 +213,7 @@ def get_property(request, property_id: int):
         raise HttpError(404, "Property not found.")
     if p.status == Property.Status.APPROVED and not (user and p.owner_id == user.id):
         Property.objects.filter(pk=p.pk).update(views=F("views") + 1)
-    return _out(p, user, _bookmarked_ids(user), request)
+    return _out(p, user, _bookmarked_ids(user), request, full_images=True)
 
 
 # ---- owner / agent -----------------------------------------------------------
@@ -196,8 +222,8 @@ def get_property(request, property_id: int):
 def my_properties(request):
     """Every property the caller listed, including pending and rejected ones."""
     marked = _bookmarked_ids(request.auth)
-    qs = Property.objects.filter(owner=request.auth).exclude(status=Property.Status.ARCHIVED)
-    return [_out(p, request.auth, marked, request) for p in qs.order_by("-created_at")]
+    qs = Property.objects.filter(owner=request.auth).exclude(status=Property.Status.ARCHIVED).prefetch_related("gallery")
+    return [_out(p, request.auth, marked, request, full_images=True) for p in qs.order_by("-created_at")]
 
 
 @router.post("/properties", response={201: PropertyOut}, auth=JWTAuth(), throttle=[UserRateThrottle("30/h")])
@@ -206,7 +232,7 @@ def create_property(request, payload: PropertyIn):
     data = payload.dict()
     _check_choices(data)
     p = Property.objects.create(owner=request.auth, status=_initial_status(), **data)
-    return 201, _out(p, request.auth, request=request)
+    return 201, _out(p, request.auth, request=request, full_images=True)
 
 
 @router.patch("/properties/{property_id}", response=PropertyOut, auth=JWTAuth())
@@ -221,7 +247,7 @@ def update_property(request, property_id: int, payload: PropertyPatch):
     if "title_doc" in changes:
         p.title_verified = False  # a different document needs a fresh audit
     p.save()
-    return _out(p, request.auth, _bookmarked_ids(request.auth), request)
+    return _out(p, request.auth, _bookmarked_ids(request.auth), request, full_images=True)
 
 
 @router.delete("/properties/{property_id}", response={204: None}, auth=JWTAuth())
@@ -233,11 +259,76 @@ def archive_property(request, property_id: int):
     return 204, None
 
 
+# ---- photo gallery -------------------------------------------------------------
+# Same secure flow as directory photos: (1) ask for a one-use signed upload, (2) the app sends the file straight to
+# private storage, (3) confirm the key: the server checks it was issued for this listing and that the bytes really are
+# a JPEG/PNG/WebP before it joins the gallery. A listing holds up to MAX_PHOTOS photos, cover included.
+
+class PhotoUploadIn(Schema):
+    filename: str = Field(min_length=1, max_length=200)
+    content_type: str = Field(min_length=1, max_length=50)
+    size: int = Field(gt=0, le=uploads.MAX_IMAGE_BYTES)
+
+
+class PhotoKeyIn(Schema):
+    key: str = Field(min_length=1, max_length=512)
+
+
+def _photo_prefix(p: Property) -> str:
+    return f"haven/properties/{p.id}"
+
+
+def _photo_slots_left(p: Property) -> int:
+    used = p.gallery.count() + (1 if (p.image_file or p.image_url) else 0)
+    return MAX_PHOTOS - used
+
+
+@router.post("/properties/{property_id}/images/upload-url", auth=JWTAuth(), throttle=[user_throttle("haven_photo_url", "60/h")])
+def create_photo_upload(request, property_id: int, payload: PhotoUploadIn):
+    p = _own(request, property_id)
+    if _photo_slots_left(p) <= 0:
+        raise HttpError(422, f"A listing can have up to {MAX_PHOTOS} photos. Remove one to add another.")
+    return uploads.issue_upload(_photo_prefix(p), payload.filename, payload.content_type, payload.size)
+
+
+@router.post("/properties/{property_id}/images", response={201: ImageOut}, auth=JWTAuth(),
+             throttle=[user_throttle("haven_photo_confirm", "60/h")])
+def confirm_photo_upload(request, property_id: int, payload: PhotoKeyIn):
+    _own(request, property_id)
+    # Verify first (network to storage, no lock held), then take the row lock for the count-and-insert.
+    p = Property.objects.get(pk=property_id)
+    key = uploads.verify_upload(_photo_prefix(p), payload.key)
+    with transaction.atomic():
+        p = Property.objects.select_for_update().get(pk=property_id)
+        if p.gallery.filter(image_key=key).exists():
+            img = p.gallery.get(image_key=key)  # a retried confirm: same photo, not a second copy
+        else:
+            if _photo_slots_left(p) <= 0:
+                storage.delete_object(key)
+                raise HttpError(422, f"A listing can have up to {MAX_PHOTOS} photos. Remove one to add another.")
+            last = p.gallery.order_by("-position").values_list("position", flat=True).first()
+            img = PropertyImage.objects.create(property=p, image_key=key, position=(last + 1) if last is not None else 0)
+    return 201, {"id": img.id, "url": img.url or ""}
+
+
+@router.delete("/properties/{property_id}/images/{image_id}", response={204: None}, auth=JWTAuth(),
+               throttle=[user_throttle("haven_photo_delete", "60/h")])
+def delete_photo(request, property_id: int, image_id: int):
+    p = _own(request, property_id)
+    img = p.gallery.filter(pk=image_id).first()
+    if img is None:
+        raise HttpError(404, "Photo not found.")
+    key = img.image_key
+    img.delete()
+    storage.delete_object(key)
+    return 204, None
+
+
 # ---- bookmarks ---------------------------------------------------------------
 
 @router.get("/bookmarks", response=list[PropertyOut], auth=JWTAuth())
 def my_bookmarks(request):
-    qs = Property.objects.filter(bookmarks__user=request.auth, status=Property.Status.APPROVED)
+    qs = Property.objects.filter(bookmarks__user=request.auth, status=Property.Status.APPROVED).prefetch_related("gallery")
     marked = _bookmarked_ids(request.auth)
     return [_out(p, request.auth, marked, request) for p in qs.order_by("-bookmarks__created_at")]
 

@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils.functional import cached_property
 
 
 class Property(models.Model):
@@ -114,3 +115,26 @@ class InspectionRequest(models.Model):
 
     def __str__(self):
         return f"{self.reference}: {self.name} -> {self.property_id} on {self.date}"
+
+
+MAX_PHOTOS = 10  # per listing, cover included
+
+
+class PropertyImage(models.Model):
+    """One photo in a listing's gallery. Stored privately; `image_key` is the object key (see directory/uploads.py)."""
+
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name="gallery")
+    image_key = models.CharField(max_length=512)
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    @cached_property  # not @property: the FK above is named `property`
+    def url(self):
+        from directory.storage import image_url_for
+        return image_url_for(self.image_key)
+
+    def __str__(self):
+        return f"{self.property_id} #{self.position}"

@@ -5,11 +5,28 @@ from directory.admin_upload import (
     MediaUploadForm, delete_replaced_file, delete_replaced_video,
     saved_file_name, saved_video_name, video_preview,
 )
-from .models import InspectionRequest, Property, PropertyBookmark
+from .models import InspectionRequest, Property, PropertyBookmark, PropertyImage
+
+
+class PropertyImageInline(admin.TabularInline):
+    """Photos uploaded by the owner. Staff can remove one (e.g. an inappropriate photo) but not add."""
+    model = PropertyImage
+    extra = 0
+    fields = ("preview", "position", "image_key")
+    readonly_fields = ("preview", "image_key")
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Photo")
+    def preview(self, obj):
+        url = obj.url if obj and obj.pk else None
+        return format_html('<img src="{}" alt="" style="max-height:80px">', url) if url else "-"
 
 
 @admin.register(Property)
 class PropertyAdmin(admin.ModelAdmin):
+    inlines = [PropertyImageInline]
     form = MediaUploadForm
     list_display = ("title", "intent", "category", "price", "city", "status", "title_verified", "agent_verified", "owner", "created_at")
     list_filter = ("status", "intent", "category", "title_verified", "agent_verified", "featured")

@@ -45,6 +45,12 @@
         }
       ],
       "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow theKapita to access your photos so you can add pictures to your listings."
+        }
+      ],
       "@react-native-vector-icons/ionicons",
       "react-native-bottom-tabs",
       "expo-router",
