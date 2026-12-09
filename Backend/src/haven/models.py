@@ -75,3 +75,42 @@ class PropertyBookmark(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "property"], name="haven_uniq_bookmark")]
+
+
+class InspectionRequest(models.Model):
+    """A request to view a property. The agent (the listing's owner) is emailed; staff can see every request here."""
+
+    class Slot(models.TextChoices):
+        MORNING = "morning", "Morning (10:00 AM - 12:00 PM)"
+        AFTERNOON = "afternoon", "Afternoon (2:00 PM - 4:00 PM)"
+        EVENING = "evening", "Evening (4:30 PM - 6:00 PM)"
+
+    class Kind(models.TextChoices):
+        PHYSICAL = "physical", "Physical on-site inspection"
+        VIRTUAL = "virtual", "Guided live video call inspection"
+
+    class EmailStatus(models.TextChoices):
+        SENT = "sent", "Sent to agent"
+        SKIPPED = "skipped", "Not sent (email not configured)"
+        FAILED = "failed", "Failed to send"
+
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name="inspections")
+    requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="haven_inspections")
+    reference = models.CharField(max_length=20, unique=True)
+    date = models.DateField()
+    time_slot = models.CharField(max_length=10, choices=Slot.choices)
+    viewing_type = models.CharField(max_length=10, choices=Kind.choices, default=Kind.PHYSICAL)
+    name = models.CharField(max_length=80)
+    phone = models.CharField(max_length=20)
+    note = models.CharField(max_length=500, blank=True, default="")
+    email_status = models.CharField(max_length=10, choices=EmailStatus.choices, default=EmailStatus.SKIPPED)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["requester", "property", "date", "time_slot"], name="haven_uniq_inspection"),
+        ]
+
+    def __str__(self):
+        return f"{self.reference}: {self.name} -> {self.property_id} on {self.date}"

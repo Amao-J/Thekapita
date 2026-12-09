@@ -76,7 +76,17 @@ def place_orders(user, items, delivery):
         except ledger.LedgerError as exc:
             raise MarketError(str(exc))
         orders.append(order)
+    _hand_to_logistics(orders)
     return orders
+
+
+def _hand_to_logistics(orders):
+    """Once the checkout commits, give each paid order to the logistics company that takes theKapita's work."""
+    def send():
+        from logistics.services import from_marketplace_order
+        for o in orders:
+            from_marketplace_order(o)
+    transaction.on_commit(send)
 
 
 @transaction.atomic

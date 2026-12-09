@@ -309,7 +309,22 @@
             </select>
           </div>
 
-          <button type="submit" class="btn-submit-primary">Confirm Viewing Appointment</button>
+          <div class="form-group">
+            <label class="form-label" for="inspectionName">Your Name *</label>
+            <input type="text" id="inspectionName" class="form-control" required minlength="2" maxlength="80" autocomplete="name">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inspectionPhone">Phone Number *</label>
+            <input type="tel" id="inspectionPhone" class="form-control" required minlength="7" maxlength="20" autocomplete="tel" placeholder="08012345678">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inspectionNote">Note to the agent (optional)</label>
+            <textarea id="inspectionNote" class="form-control" maxlength="500" rows="2"></textarea>
+          </div>
+
+          <button type="submit" class="btn-submit-primary">Send Viewing Request</button>
         </form>
       </div>
     </div>

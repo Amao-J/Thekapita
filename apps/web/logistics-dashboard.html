@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>theKapita Logistics — Company Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/logistics.css">
+</head>
+<body>
+  <header class="lg-top">
+    <a class="lg-back" href="index.html" aria-label="Back to theKapita">&larr;</a>
+    <div class="lg-title">
+      <h1 id="lgCompany">Logistics</h1>
+      <p id="lgSub">Loading your dashboard…</p>
+    </div>
+    <button class="lg-btn lg-btn-primary" id="lgNewOrder" type="button">+ New order</button>
+  </header>
+
+  <nav class="lg-tabs" id="lgTabs" role="tablist">
+    <button role="tab" data-tab="orders" class="active">Orders <span class="lg-badge" id="lgNewBadge" hidden>0</span></button>
+    <button role="tab" data-tab="pricing">Delivery fees</button>
+    <button role="tab" data-tab="customers">Customers</button>
+    <button role="tab" data-tab="developers">API &amp; alerts</button>
+  </nav>
+
+  <main class="lg-main" id="lgMain" aria-live="polite"></main>
+
+  <div class="lg-drawer-wrap" id="lgDrawerWrap" hidden>
+    <div class="lg-scrim" id="lgScrim"></div>
+    <aside class="lg-drawer" id="lgDrawer" role="dialog" aria-modal="true" aria-label="Order details"></aside>
+  </div>
+
+  <script type="module" src="src/pages/logistics.js"></script>
+</body>
+</html>

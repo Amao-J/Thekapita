@@ -34,6 +34,7 @@ export default defineConfig({
         driverSignup: resolve(__dirname, 'driver-signup.html'),
         directories: resolve(__dirname, 'directories.html'),
         haven: resolve(__dirname, 'haven.html'),
+        logistics: resolve(__dirname, 'logistics-dashboard.html'),
       },
     },
   },

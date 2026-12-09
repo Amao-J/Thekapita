@@ -1,5 +1,5 @@
 import { request, ApiError } from '../api/client.js';
-import { authorizedRequest, isAuthenticated } from '../state/session.js';
+import { authorizedRequest, getCurrentUser, isAuthenticated } from '../state/session.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { getReadNotificationIds, saveReadNotificationIds } from '../state/notificationRead.js';
 
@@ -377,7 +377,7 @@ function renderProperties(items) {
         </div>
         <div class="card-footer-actions">
           <button class="btn-card-primary" onclick="openDetailModal(${item.id})">Inspect & View</button>
-          <button class="btn-card-secondary" onclick="openScheduleModal()">Book Viewing</button>
+          <button class="btn-card-secondary" onclick="openScheduleModal(${item.id})">Book Viewing</button>
         </div>
       </div>
     `);
@@ -570,9 +570,12 @@ function selectPropertyImage(idx) {
   }
 }
 
+let scheduleTargetId = null; // the property the "Book" buttons act on
+
 function openDetailModal(id) {
   const item = propertiesDataset.find(p => p.id === id);
   if (!item) return;
+  scheduleTargetId = id;
 
   document.getElementById("modalPropTitle").textContent = item.title;
   document.getElementById("modalPropLocation").textContent = item.location;
@@ -650,16 +653,54 @@ function stopAutoRotate() {
   }
 }
 
-function openScheduleModal() {
+function openScheduleModal(id) {
+  if (id != null) scheduleTargetId = id;
+  const item = propertiesDataset.find(p => p.id === scheduleTargetId);
+  if (!item) return;
+  if (!isAuthenticated()) {
+    alert("Please sign in to book a viewing.");
+    return;
+  }
+  if (item.vendorOwned) {
+    alert("This is your own listing.");
+    return;
+  }
   closeModal("detailModal");
+  const user = getCurrentUser() || {};
+  const set = (id, v) => { const el = document.getElementById(id); if (el && !el.value) el.value = v || ""; };
+  set("inspectionName", user.full_name);
+  set("inspectionPhone", user.phone);
+  const dateInput = document.getElementById("inspectionDate");
+  const iso = (d) => d.toISOString().slice(0, 10);
+  dateInput.min = iso(new Date());
+  dateInput.max = iso(new Date(Date.now() + 60 * 86400000));
   openModal("scheduleModal");
 }
 
-function handleScheduleSubmit(e) {
+async function handleScheduleSubmit(e) {
   e.preventDefault();
-  const date = document.getElementById("inspectionDate").value;
-  alert(`Inspection appointment confirmed for ${date}! Assigned agent has been notified.`);
-  closeModal("scheduleModal");
+  const value = (id) => document.getElementById(id).value;
+  const submit = e.target.querySelector('[type="submit"]');
+  submit.disabled = true;
+  try {
+    const res = await authorizedRequest(ENDPOINTS.haven.inspection(scheduleTargetId), {
+      method: "POST",
+      body: {
+        date: value("inspectionDate"),
+        time_slot: value("inspectionTime"),
+        viewing_type: value("viewingTypeSelect"),
+        name: value("inspectionName").trim(),
+        phone: value("inspectionPhone").trim(),
+        note: value("inspectionNote").trim(),
+      },
+    });
+    closeModal("scheduleModal");
+    alert(`${res.message}\nReference: ${res.reference}`);
+  } catch (err) {
+    alert(errorMessage(err, "Could not send your viewing request."));
+  } finally {
+    submit.disabled = false;
+  }
 }
 
 function handleValuationCalculate(e) {

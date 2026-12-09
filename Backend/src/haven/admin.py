@@ -5,7 +5,7 @@ from directory.admin_upload import (
     MediaUploadForm, delete_replaced_file, delete_replaced_video,
     saved_file_name, saved_video_name, video_preview,
 )
-from .models import Property, PropertyBookmark
+from .models import InspectionRequest, Property, PropertyBookmark
 
 
 @admin.register(Property)
@@ -48,3 +48,12 @@ class PropertyAdmin(admin.ModelAdmin):
 
 
 admin.site.register(PropertyBookmark)
+
+
+@admin.register(InspectionRequest)
+class InspectionRequestAdmin(admin.ModelAdmin):
+    list_display = ("reference", "property", "name", "phone", "date", "time_slot", "viewing_type", "email_status", "created_at")
+    list_filter = ("email_status", "viewing_type", "time_slot")
+    search_fields = ("reference", "name", "phone", "property__title", "requester__email")
+    raw_id_fields = ("property", "requester")
+    readonly_fields = ("reference", "created_at")

@@ -19,11 +19,11 @@ def configured() -> bool:
     return bool(settings.RESEND_API_KEY and settings.EMAIL_FROM)
 
 
-def send(*, to: str, subject: str, html: str, text: str, idempotency_key: str) -> str:
+def send(*, to: str, subject: str, html: str, text: str, idempotency_key: str, reply_to: str = "") -> str:
     """Returns Resend's email id. Raises SendError(retry=bool)."""
     payload = {"from": settings.EMAIL_FROM, "to": [to], "subject": subject, "html": html, "text": text}
-    if settings.EMAIL_REPLY_TO:
-        payload["reply_to"] = settings.EMAIL_REPLY_TO
+    if reply_to or settings.EMAIL_REPLY_TO:
+        payload["reply_to"] = reply_to or settings.EMAIL_REPLY_TO
     req = urllib.request.Request(
         URL, data=json.dumps(payload).encode(), method="POST",
         headers={

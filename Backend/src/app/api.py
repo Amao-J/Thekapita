@@ -821,6 +821,8 @@ from haven.api import router as haven_router  # noqa: E402
 from bills.api import router as bills_router, flw_router, split_router, withdraw_router  # noqa: E402
 from notifications.api import router as notifications_router  # noqa: E402
 from notifications import events  # noqa: E402
+from logistics.api import router as logistics_router  # noqa: E402
+from logistics.public_api import public_router as logistics_public_router  # noqa: E402
 from .driver_api import driver_router  # noqa: E402
 from .routing_api import routing_router  # noqa: E402
 
@@ -835,3 +837,5 @@ api.add_router("/payments/flutterwave/", flw_router)
 api.add_router("/withdrawals/", withdraw_router)
 api.add_router("/splits/", split_router)
 api.add_router("/notifications/", notifications_router)
+api.add_router("/logistics/v1/", logistics_public_router)
+api.add_router("/logistics/", logistics_router)

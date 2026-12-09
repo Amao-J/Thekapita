@@ -129,5 +129,24 @@ export const ENDPOINTS = Object.freeze({
     mine: '/haven/mine',
     bookmarks: '/haven/bookmarks',
     bookmark: (id) => `/haven/properties/${id}/bookmark`, // POST / DELETE
+    inspection: (id) => `/haven/properties/${id}/inspection`, // POST (signed in): emails the agent a request to view
+  },
+  logistics: {
+    me: '/logistics/me', // GET company, counts, couriers
+    company: '/logistics/company', // PATCH {phone?, email?, webhook_url?, notify_email?, auto_assign_cheapest?}
+    orders: '/logistics/orders', // GET ?status&q&source&limit&offset / POST (new order from the dashboard)
+    order: (ref) => `/logistics/orders/${ref}`, // GET (with events)
+    assign: (ref) => `/logistics/orders/${ref}/assign`, // POST {courier_id, tracking_number?, fee?}
+    bulkAssign: '/logistics/orders/bulk-assign', // POST {references, courier_id}
+    tracking: (ref) => `/logistics/orders/${ref}/tracking`, // POST {tracking_number}
+    status: (ref) => `/logistics/orders/${ref}/status`, // POST {status, note?}
+    poll: '/logistics/poll', // GET ?after=<latest order id> -> {latest_id, new[], new_unseen}
+    quote: '/logistics/quote', // POST {state, city, weight_kg, service} -> {zone, options[]}
+    couriers: '/logistics/couriers', // POST / PATCH /{id}
+    pricing: '/logistics/pricing', // GET {zones, rates, couriers}
+    zones: '/logistics/zones', // POST / PUT /{id} / DELETE /{id}
+    rates: '/logistics/rates', // PUT {rates[]} bulk upsert
+    customers: '/logistics/customers', // GET ?q
+    keys: '/logistics/keys', // GET {keys, webhooks} / POST {label} -> {key} (shown once) / DELETE /{id}
   },
 });

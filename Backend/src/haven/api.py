@@ -2,22 +2,32 @@
 
 Public:  GET  /properties, GET /properties/{id}
 Signed in: GET /mine, POST /properties, PATCH /properties/{id}, DELETE /properties/{id},
-           GET /bookmarks, POST|DELETE /properties/{id}/bookmark
+           GET /bookmarks, POST|DELETE /properties/{id}/bookmark,
+           POST /properties/{id}/inspection  (emails the agent a request to view the property)
 New listings start as "pending" and go live after staff approval (or immediately when
 HAVEN_AUTO_APPROVE=1, the default in DEBUG).
 """
+import logging
+import secrets
+from datetime import date as date_type, timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.db.models import F, Q
+from django.utils import timezone
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 from ninja.throttling import UserRateThrottle
 
 from app.auth import JWTAuth
 from directory.storage import stored_file_url
+from notifications import mail
+from notifications.templates import render_rows
 
-from .models import Property, PropertyBookmark
+from .models import InspectionRequest, Property, PropertyBookmark
+
+log = logging.getLogger(__name__)
 
 router = Router()
 
@@ -246,3 +256,123 @@ def add_bookmark(request, property_id: int):
 def remove_bookmark(request, property_id: int):
     PropertyBookmark.objects.filter(user=request.auth, property_id=property_id).delete()
     return {"bookmarked": False}
+
+
+# ---- inspection requests -------------------------------------------------------
+
+class InspectionIn(Schema):
+    date: date_type
+    time_slot: str
+    viewing_type: str = InspectionRequest.Kind.PHYSICAL
+    name: str = Field(min_length=2, max_length=80)
+    phone: str = Field(min_length=7, max_length=20)
+    note: str = Field("", max_length=500)
+
+
+class InspectionOut(Schema):
+    reference: str
+    property_id: int
+    date: date_type
+    time_slot: str
+    time_slot_label: str
+    viewing_type: str
+    viewing_type_label: str
+    emailed: bool                 # False when the request is saved but the email could not be delivered
+    already_requested: bool = False
+    message: str
+
+
+def _inspection_out(r: InspectionRequest, already: bool = False) -> dict:
+    emailed = r.email_status == InspectionRequest.EmailStatus.SENT
+    if already:
+        message = "You already asked to view this property at that time. The agent has your request."
+    elif emailed:
+        message = "Request sent. The agent has been emailed and will contact you to confirm."
+    else:
+        message = "Your request is saved, but we could not email the agent right now. Please try again in a few minutes."
+    return {
+        "reference": r.reference, "property_id": r.property_id, "date": r.date, "time_slot": r.time_slot,
+        "time_slot_label": r.get_time_slot_display(), "viewing_type": r.viewing_type,
+        "viewing_type_label": r.get_viewing_type_display(), "emailed": emailed,
+        "already_requested": already, "message": message,
+    }
+
+
+def _send_inspection_emails(r: InspectionRequest, agent, requester) -> str:
+    """Emails the agent (reply-to = the enquirer) and a copy to the enquirer. Returns the new email_status.
+    The agent email decides the status; the confirmation copy is best-effort."""
+    if not mail.configured():
+        log.warning("Inspection %s not emailed: RESEND_API_KEY / EMAIL_FROM not set.", r.reference)
+        return InspectionRequest.EmailStatus.SKIPPED
+    p = r.property
+    when = f"{r.date.strftime('%A %d %B %Y')}, {r.get_time_slot_display()}"
+    agent_name = (agent.first_name or "").strip() or "there"
+    try:
+        html, text = render_rows(
+            "New inspection request",
+            f"Hi {agent_name}, someone wants to view your listing on theKapita. Reply to this email or call them to confirm.",
+            [("Property", p.title), ("Address", f"{p.address}, {p.city}"), ("Date and time", when),
+             ("Viewing type", r.get_viewing_type_display()), ("Name", r.name), ("Phone", r.phone),
+             ("Email", requester.email), ("Note", r.note), ("Reference", r.reference)],
+            "Meet at the property and never accept payment outside theKapita escrow for purchases.",
+        )
+        mail.send(to=agent.email, subject=f"Inspection request: {p.title}", html=html, text=text,
+                  idempotency_key=f"haven-inspect-{r.reference}", reply_to=requester.email or "")
+    except Exception:  # noqa: BLE001 - recorded as failed; the request itself is kept
+        log.exception("inspection email to agent failed (%s)", r.reference)
+        return InspectionRequest.EmailStatus.FAILED
+    if requester.email:
+        try:
+            html, text = render_rows(
+                "Inspection request sent",
+                f"We emailed the agent for {p.title}. They will contact you on {r.phone} to confirm.",
+                [("Date and time", when), ("Viewing type", r.get_viewing_type_display()), ("Reference", r.reference)],
+            )
+            mail.send(to=requester.email, subject=f"Your inspection request for {p.title}", html=html, text=text,
+                      idempotency_key=f"haven-inspect-ack-{r.reference}")
+        except Exception:  # noqa: BLE001
+            log.exception("inspection confirmation email failed (%s)", r.reference)
+    return InspectionRequest.EmailStatus.SENT
+
+
+@router.post("/properties/{property_id}/inspection", response={201: InspectionOut, 200: InspectionOut},
+             auth=JWTAuth(), throttle=[UserRateThrottle("10/h")])
+def request_inspection(request, property_id: int, payload: InspectionIn):
+    """Ask to view a property. The listing's agent is emailed with the details; replying reaches the enquirer."""
+    user = request.auth
+    try:
+        p = Property.objects.select_related("owner").get(pk=property_id, status=Property.Status.APPROVED)
+    except Property.DoesNotExist:
+        raise HttpError(404, "Property not found.")
+    if p.owner_id == user.pk:
+        raise HttpError(400, "This is your own listing.")
+    if payload.time_slot not in InspectionRequest.Slot.values:
+        raise HttpError(422, "Choose morning, afternoon or evening.")
+    if payload.viewing_type not in InspectionRequest.Kind.values:
+        raise HttpError(422, "Choose a physical or video inspection.")
+    today = timezone.localdate()
+    # UTC server clock: allow "yesterday" so someone in Lagos (UTC+1) just after midnight can still pick today.
+    if payload.date < today - timedelta(days=1) or payload.date > today + timedelta(days=60):
+        raise HttpError(422, "Pick a date within the next 60 days.")
+    if not (p.owner.email or "").strip():
+        raise HttpError(422, "This agent has no email on file yet. Please try again later.")
+
+    existing = InspectionRequest.objects.filter(requester=user, property=p, date=payload.date, time_slot=payload.time_slot).first()
+    if existing:
+        if existing.email_status != InspectionRequest.EmailStatus.SENT:  # the first attempt never reached the agent: retry it
+            existing.email_status = _send_inspection_emails(existing, p.owner, user)
+            existing.save(update_fields=["email_status"])
+            return 200, _inspection_out(existing)
+        return 200, _inspection_out(existing, already=True)
+    try:
+        with transaction.atomic():
+            r = InspectionRequest.objects.create(
+                property=p, requester=user, reference=f"INS-{secrets.token_hex(4).upper()}", date=payload.date,
+                time_slot=payload.time_slot, viewing_type=payload.viewing_type, name=payload.name.strip(),
+                phone=payload.phone.strip(), note=payload.note.strip(),
+            )
+    except IntegrityError:  # a double tap raced us
+        return 200, _inspection_out(InspectionRequest.objects.get(requester=user, property=p, date=payload.date, time_slot=payload.time_slot), already=True)
+    r.email_status = _send_inspection_emails(r, p.owner, user)
+    r.save(update_fields=["email_status"])
+    return 201, _inspection_out(r)

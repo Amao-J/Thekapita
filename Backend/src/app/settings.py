@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     'haven',
     'bills',
     'notifications',
+    'logistics',
  
     
 ]
