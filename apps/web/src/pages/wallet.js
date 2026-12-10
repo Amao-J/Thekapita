@@ -1,13 +1,13 @@
 /* ==========================================
    THEKAPITA PAY WALLET INTERACTION ENGINE
    ========================================== */
-import { refreshBalance, getBalance, getBalanceDisplay, verifyFunding, sendMoney, loadTransactions, loadWalletAnalytics } from '../state/ledger.js';
+import { refreshBalance, getBalance, getBalanceDisplay, verifyFunding, sendMoney, lookupRecipient, loadTransactions, loadWalletAnalytics } from '../state/ledger.js';
 import { isAuthenticated, getCurrentUser, hydrateProfile, authorizedRequest } from '../state/session.js';
 import { formatCurrency } from '@thekapita/shared/currency';
 import { renderKapitaQr } from '../ui/kapitaQr.js';
 import { showTransferReceipt } from '../ui/receipt.js';
 import { BrowserQRCodeReader } from '@zxing/browser';
-import { ApiError } from '../api/client.js';
+import { ApiError, newIdempotencyKey } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { showToast } from './app.js';
 import { renderWithdrawFlow } from './withdraw.js';
@@ -502,7 +502,8 @@ function openWalletModal(actionType, recipientId = '') {
       <form class="wallet-modal-form" id="sendMoneyForm" onsubmit="executeSend(event)" novalidate>
         <div class="form-group">
           <label for="sendRecipient">Recipient</label>
-          <input type="text" id="sendRecipient" name="recipient" placeholder="Kapita ID, @handle, or email" class="form-control" autocomplete="off" required />
+          <input type="text" id="sendRecipient" name="recipient" placeholder="Kapita ID, @handle, or email" class="form-control" autocomplete="off" required aria-describedby="sendRecipientCheck" oninput="scheduleRecipientCheck()" onblur="checkRecipient()" />
+          <p id="sendRecipientCheck" class="recipient-check" role="status" aria-live="polite"></p>
         </div>
         <div class="form-group">
           <label for="sendAmount">Amount (₦)</label>
@@ -512,9 +513,11 @@ function openWalletModal(actionType, recipientId = '') {
           <label for="sendNote">Note <span class="wallet-form-optional">Optional</span></label>
           <input type="text" id="sendNote" name="note" placeholder="What’s this transfer for?" class="form-control" maxlength="160" />
         </div>
-        <button type="submit" class="btn-primary w-full" id="sendSubmitBtn">Confirm &amp; Send</button>
+        <button type="submit" class="btn-primary w-full" id="reviewSendBtn">Review transfer</button>
       </form>
+      <div id="sendConfirm" class="send-confirm" hidden aria-live="polite"></div>
     `;
+    resetSendFlow();
   } else if (actionType === 'receive') {
     title.textContent = 'Receive Money';
     subtitle.textContent = 'Scan QR code or share your universal Kapita ID';
@@ -573,6 +576,7 @@ function openWalletModal(actionType, recipientId = '') {
     const recipientInput = content.querySelector('#sendRecipient');
     if (recipientInput) {
       recipientInput.value = recipientId;
+      checkRecipient(); // show whose account it is straight away (scanned QR / saved recipient)
       content.querySelector('#sendAmount')?.focus();
     }
   }
@@ -714,12 +718,135 @@ async function executeFunding(event) {
   }
 }
 
+// ---- send money: show the account owner's name and ask for a "yes" before any money moves ----
+const RECIPIENT_CHECK_DELAY_MS = 450;
+let recipientCheck = { query: '', result: null, seq: 0, timer: null };
+let pendingTransfer = null;
+
+function resetSendFlow() {
+  clearTimeout(recipientCheck.timer);
+  recipientCheck = { query: '', result: null, seq: recipientCheck.seq + 1, timer: null };
+  pendingTransfer = null;
+}
+
+function showRecipientCheck(kind, text) {
+  const el = document.getElementById('sendRecipientCheck');
+  if (!el) return;
+  el.className = `recipient-check${kind ? ` is-${kind}` : ''}`;
+  el.textContent = text;
+}
+
+/** Looks up whoever owns the ID in the Recipient box (reusing the last answer if it has not changed). */
+async function checkRecipient() {
+  const input = document.getElementById('sendRecipient');
+  if (!input) return null;
+  clearTimeout(recipientCheck.timer);
+  const query = input.value.trim();
+  if (!query) {
+    recipientCheck = { query: '', result: null, seq: recipientCheck.seq + 1, timer: null };
+    showRecipientCheck('', '');
+    return null;
+  }
+  if (recipientCheck.result && recipientCheck.query === query) {
+    showRecipientCheck('ok', `✓ ${recipientCheck.result.full_name} (${recipientCheck.result.kapita_id})`);
+    return recipientCheck.result;
+  }
+  const seq = recipientCheck.seq + 1;
+  recipientCheck = { query, result: null, seq, timer: null };
+  showRecipientCheck('busy', 'Checking account…');
+  try {
+    const result = await lookupRecipient(query);
+    if (seq !== recipientCheck.seq) return null; // the box changed while we were asking
+    recipientCheck = { query, result, seq, timer: null };
+    showRecipientCheck('ok', `✓ ${result.full_name} (${result.kapita_id})`);
+    return result;
+  } catch (err) {
+    if (seq !== recipientCheck.seq) return null;
+    showRecipientCheck('bad', err instanceof ApiError ? err.message : 'Could not check this account. Try again.');
+    return null;
+  }
+}
+
+function scheduleRecipientCheck() {
+  clearTimeout(recipientCheck.timer);
+  const query = document.getElementById('sendRecipient')?.value.trim() || '';
+  if (recipientCheck.query !== query) {
+    recipientCheck = { query: '', result: null, seq: recipientCheck.seq + 1, timer: null };
+    showRecipientCheck('', '');
+  }
+  if (query.length < 3) return;
+  recipientCheck.timer = setTimeout(checkRecipient, RECIPIENT_CHECK_DELAY_MS);
+}
+
+function showSendConfirm() {
+  const { recipient, amount } = pendingTransfer;
+  const box = document.getElementById('sendConfirm');
+  const make = (tag, className, text) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+  const back = make('button', 'btn-secondary', 'Back');
+  back.type = 'button';
+  back.onclick = backToSendForm;
+  const send = make('button', 'btn-primary', `Send ${formatCurrency(amount)}`);
+  send.type = 'button';
+  send.id = 'sendSubmitBtn';
+  send.onclick = confirmSend;
+  box.replaceChildren(
+    make('p', 'send-confirm-label', 'You are sending'),
+    make('p', 'send-confirm-amount', formatCurrency(amount)),
+    make('p', 'send-confirm-label', 'to'),
+    make('p', 'send-confirm-name', recipient.full_name),
+    make('p', 'send-confirm-id', [recipient.handle ? `@${recipient.handle}` : '', recipient.kapita_id].filter(Boolean).join(' · ')),
+    make('p', 'wallet-form-help', 'Check that this is the person you mean. Transfers cannot be undone.'),
+    (() => { const row = make('div', 'send-confirm-actions'); row.append(back, send); return row; })(),
+  );
+  document.getElementById('sendMoneyForm').hidden = true;
+  box.hidden = false;
+  send.focus();
+}
+
+function backToSendForm() {
+  document.getElementById('sendConfirm').hidden = true;
+  document.getElementById('sendMoneyForm').hidden = false;
+  document.getElementById('sendRecipient')?.focus();
+}
+
+async function confirmSend() {
+  if (!pendingTransfer) return;
+  const { recipient, amount, note, key } = pendingTransfer;
+  const sendBtn = document.getElementById('sendSubmitBtn');
+  if (sendBtn) {
+    sendBtn.disabled = true;
+    sendBtn.innerHTML = '<span class="btn-spinner"></span> Transferring...';
+  }
+  try {
+    // Pay the canonical ID that was confirmed, not whatever text was typed. The same key is reused on a retry.
+    const result = await sendMoney(recipient.kapita_id, amount, note || undefined, key);
+    pendingTransfer = null;
+    closeWalletModal();
+    showTransferReceipt(result);
+    await hydrateBalance();
+    await hydrateTransactions();
+    await hydrateWalletAnalytics();
+  } catch (err) {
+    notify(err instanceof ApiError ? err.message : 'Transfer failed. Check your connection and try again.', 'error');
+    if (sendBtn) {
+      sendBtn.disabled = false;
+      sendBtn.textContent = `Send ${formatCurrency(amount)}`;
+    }
+  }
+}
+
+/** Form submit = step 1: check the recipient and show who they are. Money only moves in confirmSend(). */
 async function executeSend(event) {
   event?.preventDefault();
   const recipientInput = document.getElementById('sendRecipient');
   const amountInput = document.getElementById('sendAmount');
   const noteInput = document.getElementById('sendNote');
-  const submitBtn = document.getElementById('sendSubmitBtn');
+  const reviewBtn = document.getElementById('reviewSendBtn');
 
   const recipient = recipientInput?.value.trim() || '';
   const rawAmount = amountInput?.value?.trim() || '';
@@ -743,27 +870,25 @@ async function executeSend(event) {
     return;
   }
 
-  if (submitBtn) {
-    submitBtn.disabled = true;
-    submitBtn.innerHTML = `<span class="btn-spinner"></span> Transferring...`;
+  if (reviewBtn) {
+    reviewBtn.disabled = true;
+    reviewBtn.textContent = 'Checking account...';
+  }
+  const found = await checkRecipient();
+  if (reviewBtn) {
+    reviewBtn.disabled = false;
+    reviewBtn.textContent = 'Review transfer';
+  }
+  if (!found) {
+    setFieldInvalid(recipientInput, true);
+    recipientInput?.focus();
+    notify('We could not find that account. Check the ID and try again.', 'error');
+    return;
   }
 
-  try {
-    const result = await sendMoney(recipient, amount, note || undefined);
-    closeWalletModal();
-    showTransferReceipt(result);
-    await hydrateBalance();
-    await hydrateTransactions();
-    await hydrateWalletAnalytics();
-  } catch (err) {
-    const errorMsg = err instanceof ApiError ? err.message : 'Transfer failed. Check recipient or balance.';
-    notify(errorMsg, 'error');
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Confirm & Send';
-    }
-  }
+  // One key per reviewed transfer: pressing Send again after a dropped connection cannot debit twice.
+  pendingTransfer = { recipient: found, amount, note, key: newIdempotencyKey() };
+  showSendConfirm();
 }
 
 async function saveBeneficiary(event) {
@@ -1124,6 +1249,7 @@ function quickSendTo(handle) {
     const recipientInput = document.querySelector('#sendRecipient');
     if (recipientInput) {
       recipientInput.value = handle;
+      checkRecipient();
       recipientInput.focus();
     }
   }, 50);
@@ -1221,6 +1347,8 @@ window.closeTxModal = closeTxModal;
 window.setQuickAmount = setQuickAmount;
 window.executeFunding = executeFunding;
 window.executeSend = executeSend;
+window.scheduleRecipientCheck = scheduleRecipientCheck;
+window.checkRecipient = checkRecipient;
 window.saveBeneficiary = saveBeneficiary;
 window.removeBeneficiary = removeBeneficiary;
 window.filterTx = filterTx;

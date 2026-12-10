@@ -62,7 +62,7 @@ function showReceipt(title, amount, rows) {
   overlay.querySelector('.rc-done').focus();
 }
 
-/** @param {{amount:string, recipient_name:string, reference:string, created_at:string, balance?:string}} receipt /wallet/send response */
+/** @param {{amount:string, recipient_name:string, reference:string, created_at:string, fee?:string, total?:string}} receipt /wallet/send response */
 export function showTransferReceipt(receipt) {
   const rows = [
     ['To', receipt.recipient_name || 'Recipient'],
@@ -71,7 +71,7 @@ export function showTransferReceipt(receipt) {
     ['Status', 'Successful'],
     Number(receipt.fee) > 0 ? ['Transfer fee', money(receipt.fee)] : null,
     receipt.total !== undefined ? ['Total debited', money(receipt.total)] : null,
-    receipt.balance !== undefined ? ['Wallet balance', money(receipt.balance)] : null,
+    // Deliberately no balance row: a receipt is shared and screenshotted, and must not reveal what is left in the wallet.
   ].filter(Boolean);
   showReceipt('Transfer successful', receipt.amount, rows);
 }

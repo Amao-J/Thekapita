@@ -198,7 +198,7 @@
 // });
 
 
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
 
   ScrollView,
@@ -214,6 +214,8 @@ import { Text, TextInput } from '../../components/Text.jsx';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { goBack } from '../../navigation/routes.js';
+import SendMoney from '../../components/SendMoney.jsx';
+import { getBalance, refreshBalance, subscribe } from '../../state/ledger.js';
 import { useTheme } from '../../theme/ThemeProvider.jsx';
 
 const WalletThemeContext = createContext(null);
@@ -348,8 +350,14 @@ export default function WalletScreen() {
   const [formAmount, setFormAmount] = useState('');
   const [formRecipient, setFormRecipient] = useState('');
 
-  // Replace these presentation placeholders with values from the wallet API.
-  const walletBalance = 0;
+  // The live balance (state/ledger.js is the single owner, as on the web). The rest stay presentation placeholders.
+  const [walletBalance, setWalletBalance] = useState(() => Number(getBalance().balance) || 0);
+  useEffect(() => {
+    const apply = (state) => { if (state.balance != null) setWalletBalance(Number(state.balance)); };
+    const unsubscribe = subscribe(apply);
+    refreshBalance().catch(() => {}); // offline or signed out: keep what we have
+    return unsubscribe;
+  }, []);
   const accountNumber = 'Unavailable';
   const filteredTransactions = useMemo(() => {
     if (transactionFilter === 'in') return transactions.filter((item) => item.amount > 0);
@@ -711,6 +719,8 @@ export default function WalletScreen() {
                 <Text style={styles.muted}>Your receiving account details will appear here once a virtual account is connected.</Text>
                 <View style={styles.receiveBox}><Text style={styles.fieldLabel}>Account number</Text><Text style={styles.fieldValue}>{accountNumber}</Text></View>
               </>
+            ) : modalType === 'send' ? (
+              <SendMoney onClose={closeModal} />
             ) : modalType === 'scan' ? (
               <View style={styles.emptyState}><Text style={styles.emptyIcon}>▦</Text><Text style={styles.fieldValue}>QR scanner</Text><Text style={styles.mutedSmall}>Connect a native camera and QR-scanning flow to enable Scan & Pay.</Text></View>
             ) : (

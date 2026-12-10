@@ -255,8 +255,10 @@ class ReceiptAndSplitAlertTests(TestCase):
                                      HTTP_IDEMPOTENCY_KEY="receipt-1", **headers).json()
             replay = self.client.post("/api/wallet/send", body, content_type="application/json",
                                       HTTP_IDEMPOTENCY_KEY="receipt-1", **headers).json()
-        for key in ("reference", "balance", "amount", "recipient_name", "created_at"):
+        for key in ("reference", "amount", "recipient_name", "created_at"):
             self.assertIn(key, first)
+        # A receipt is shared and screenshotted: it must never reveal what the sender has left.
+        self.assertNotIn("balance", first)
         self.assertEqual(first, replay)
         self.assertEqual(first["amount"], "120.00")
 

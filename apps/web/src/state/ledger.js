@@ -80,10 +80,22 @@ export async function verifyFunding(txRef, transactionId) {
   return result.status; // 'confirmed' | 'failed' | 'pending' | 'unknown'
 }
 
-export async function sendMoney(recipientKapitaId, amount) {
+/**
+ * Who does this ID / @handle / email belong to? Show the answer to the sender and get a "yes" before sending.
+ * @returns {Promise<{full_name: string, kapita_id: string, handle: string|null}>}
+ */
+export async function lookupRecipient(query) {
+  return authorizedRequest(`${ENDPOINTS.wallet.recipient}?q=${encodeURIComponent(query)}`);
+}
+
+/**
+ * Pass the canonical `kapita_id` that lookupRecipient returned, so the person who was confirmed is who gets paid.
+ * Reuse one `idempotencyKey` for every retry of the same transfer so a dropped connection can never debit twice.
+ */
+export async function sendMoney(recipientKapitaId, amount, _note, idempotencyKey = newIdempotencyKey()) {
   return authorizedRequest(ENDPOINTS.wallet.send, {
     method: 'POST',
     body: { recipient_kapita_id: recipientKapitaId, amount },
-    headers: { 'Idempotency-Key': newIdempotencyKey() },
+    headers: { 'Idempotency-Key': idempotencyKey },
   });
 }

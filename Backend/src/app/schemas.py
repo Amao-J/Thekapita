@@ -260,6 +260,13 @@ class WalletBeneficiaryOut(Schema):
     handle: str
 
 
+class RecipientLookupOut(Schema):
+    """Who an email / @handle / KPT- id belongs to, so the sender can check before paying. Nothing else about them."""
+    full_name: str
+    kapita_id: str
+    handle: str | None = None
+
+
 class TransactionOut(Schema):
     id: str
     kind: str  # "credit" | "debit"

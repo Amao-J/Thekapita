@@ -23,6 +23,7 @@ export const ENDPOINTS = Object.freeze({
     analytics: '/wallet/analytics',
     fund: '/wallet/fund',
     send: '/wallet/send',
+    recipient: '/wallet/recipient', // GET ?q=<KPT id | @handle | email> -> { full_name, kapita_id, handle }: who an ID belongs to
     transactions: '/wallet/transactions',
     beneficiaries: '/wallet/beneficiaries',
   },

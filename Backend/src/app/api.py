@@ -17,7 +17,7 @@ from ninja import NinjaAPI, Router
 from ninja.errors import HttpError
 
 from .auth import JWTAuth, decode_token, issue_token_pair
-from .throttles import anon_throttle
+from .throttles import anon_throttle, user_throttle
 from .idempotency import IdempotencyConflict, get_or_create_idempotent_response
 from . import ledger, legal, password_reset
 from .models import (
@@ -49,7 +49,7 @@ from .schemas import (
     TransactionOut,
     FundWalletIn, ForgotPasswordIn, LoginIn, MessageOut, ProfileOut, ResetPasswordIn, ResetTokenOut, VerifyResetCodeIn, ProfileUpdateIn, RefreshIn,
     RegisterIn, SendMoneyIn, TokenOut, WalletAnalyticsOut, WalletBalanceOut,
-    WalletBeneficiaryIn, WalletBeneficiaryOut,
+    RecipientLookupOut, WalletBeneficiaryIn, WalletBeneficiaryOut,
 )
 
 User = get_user_model()
@@ -565,6 +565,25 @@ def _wallet_beneficiary_out(record):
     }
 
 
+@wallet_router.get("/recipient", response=RecipientLookupOut, auth=JWTAuth(),
+                   throttle=[user_throttle("wallet_recipient", "20/m"), user_throttle("wallet_recipient_day", "300/d")])
+def lookup_recipient(request, q: str):
+    """Show the account owner's name for an email, @handle or KPT- id *before* money moves, so a mistyped ID is caught.
+
+    Returns the canonical KPT- id: clients should send to that id, so the person they confirmed is exactly who is paid
+    (an @handle could be changed or reused between the check and the transfer). Rate limited because it answers
+    "who owns this ID?" for any ID.
+    """
+    _profile(request.auth)
+    recipient = resolve_recipient(q) if q.strip() else None
+    if recipient is None:
+        raise HttpError(404, "No theKapita account found for that email, @handle or ID.")
+    if recipient.pk == request.auth.pk:
+        raise HttpError(422, "That is your own account. Enter someone else's ID to send money.")
+    profile = _profile(recipient)  # accounts made by createsuperuser/admin may have no profile yet
+    return {"full_name": events.display_name(recipient), "kapita_id": profile.kapita_id, "handle": profile.handle}
+
+
 @wallet_router.get("/beneficiaries", response=list[WalletBeneficiaryOut], auth=JWTAuth())
 def list_beneficiaries(request):
     _profile(request.auth)
@@ -669,12 +688,12 @@ def send_money(request, payload: SendMoneyIn):
             return 404, {"detail": "No theKapita account found for that email, @handle or ID."}
         _profile(request.auth)
         try:
-            ref, balance, fee = ledger.transfer(request.auth, recipient, payload.amount)
+            ref, _sender_balance, fee = ledger.transfer(request.auth, recipient, payload.amount)
         except ledger.LedgerError as exc:
             return 422, {"detail": str(exc)}
         events.transfer_received(recipient, request.auth, payload.amount, ref)
         return 200, {"status": "success", "message": "Transfer complete.",
-                     "reference": ref, "balance": str(balance), "fee": str(fee),
+                     "reference": ref, "fee": str(fee),  # never the sender's remaining balance: this is the receipt
                      "total": str(payload.amount + fee), "amount": f"{payload.amount:.2f}",
                      "recipient_name": events.display_name(recipient), "created_at": timezone.now().isoformat()}
 

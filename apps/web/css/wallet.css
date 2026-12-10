@@ -1641,3 +1641,71 @@
   color: #00d084;
   font-weight: 700;
 }
+
+/* ---- Send money: name check + confirmation (see wallet.js "send money" section) ---- */
+.recipient-check {
+  min-height: 18px;
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-muted, #475569);
+}
+
+.recipient-check.is-ok {
+  color: var(--emerald-dark, #008755);
+}
+
+.recipient-check.is-bad {
+  color: #b42318;
+}
+
+.send-confirm {
+  text-align: center;
+  padding: 8px 0 0;
+}
+
+.send-confirm[hidden] {
+  display: none;
+}
+
+.send-confirm p {
+  margin: 0;
+}
+
+.send-confirm-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted, #64748b);
+}
+
+.send-confirm-amount {
+  margin: 4px 0 10px !important;
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.send-confirm-name {
+  margin: 4px 0 2px !important;
+  font-size: 22px;
+  font-weight: 800;
+  word-break: break-word;
+}
+
+.send-confirm-id {
+  margin-bottom: 14px !important;
+  font-size: 13px;
+  color: var(--text-muted, #64748b);
+}
+
+.send-confirm-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.send-confirm-actions > button {
+  flex: 1;
+}
