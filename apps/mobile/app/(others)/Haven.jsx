@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, Image, Pressable, useWindowDimensions, View } from 'react-native';
+import { Text } from '../../components/Text.jsx';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { authorizedRequest, getCurrentUser } from '../../state/session.js';
 import { MAX_PHOTOS, pickPhotos, uploadPhoto } from '../../state/photos.js';

@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView,
-  StyleSheet, Text, TextInput, View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
 } from 'react-native';
+import { Text, TextInput } from './Text.jsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenHeader from './ScreenHeader.jsx';
 import { ApiError, request } from '../api/client.js';
 export { request };
-import { radii, spacing } from '../theme/tokens.js';
+import { fonts, radii, spacing } from '../theme/tokens.js';
 import { useTheme } from '../theme/ThemeProvider.jsx';
 
 /** Shared building blocks for the native module screens (Bills, Marketplace, Haven, Directories, Care). */
@@ -118,12 +126,20 @@ export function Tabs({ tabs, value, onChange }) {
   );
 }
 
-export function Field({ label, style, ...props }) {
+export function Field({ label, style, onFocus, onBlur, ...props }) {
   const { colors, s } = useStyles();
+  const [focused, setFocused] = useState(false);
   return (
     <View style={style}>
       {label ? <Text style={s.label}>{label}</Text> : null}
-      <TextInput style={s.input} placeholderTextColor={colors.muted} accessibilityLabel={label} {...props} />
+      <TextInput
+        style={[s.input, focused && { borderColor: colors.ink }]}
+        placeholderTextColor={colors.muted}
+        accessibilityLabel={label}
+        onFocus={(e) => { setFocused(true); onFocus?.(e); }}
+        onBlur={(e) => { setFocused(false); onBlur?.(e); }}
+        {...props}
+      />
     </View>
   );
 }
@@ -187,17 +203,17 @@ function createStyles(colors) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     content: { padding: spacing.lg, gap: spacing.lg },
-    card: { backgroundColor: colors.card, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: spacing.sm },
+    card: { backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: spacing.sm },
     pressed: { opacity: 0.8 },
     disabled: { opacity: 0.5 },
-    btn: { minHeight: 50, borderRadius: radii.pill, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl },
+    btn: { minHeight: 50, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl },
     btnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border },
     btnDanger: { backgroundColor: colors.errorSurface, borderWidth: 1, borderColor: colors.errorBorder },
-    btnText: { color: colors.onPrimary, fontWeight: '800', fontSize: 15 },
-    btnGhostText: { color: colors.ink, fontWeight: '700', fontSize: 15 },
-    btnDangerText: { color: colors.danger, fontWeight: '800', fontSize: 15 },
+    btnText: { color: colors.onPrimary, fontFamily: fonts.heading, fontWeight: '800', fontSize: 15 },
+    btnGhostText: { color: colors.ink, fontFamily: fonts.heading, fontWeight: '700', fontSize: 15 },
+    btnDangerText: { color: colors.danger, fontFamily: fonts.heading, fontWeight: '800', fontSize: 15 },
     pills: { gap: spacing.sm, paddingVertical: 2 },
-    pill: { paddingHorizontal: spacing.lg, paddingVertical: 9, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    pill: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
     pillOn: { backgroundColor: colors.primary, borderColor: colors.primary },
     pillText: { color: colors.ink, fontSize: 13, fontWeight: '700' },
     pillTextOn: { color: colors.onPrimary },
@@ -206,13 +222,13 @@ function createStyles(colors) {
     tabOn: { backgroundColor: colors.card, elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
     tabText: { color: colors.muted, fontWeight: '700', fontSize: 13 },
     tabTextOn: { color: colors.ink },
-    label: { color: colors.ink, fontSize: 13, fontWeight: '600', marginBottom: spacing.xs },
-    input: { backgroundColor: colors.field, borderColor: colors.border, borderWidth: 1, borderRadius: radii.md, color: colors.ink, fontSize: 15, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 3 },
+    label: { color: colors.ink, fontSize: 12, fontWeight: '600', marginBottom: spacing.xs },
+    input: { backgroundColor: colors.field, borderColor: colors.border, borderWidth: 1, borderRadius: 12, color: colors.ink, fontSize: 14, paddingHorizontal: 14, paddingVertical: 12 },
     error: { backgroundColor: colors.errorSurface, borderColor: colors.errorBorder, borderWidth: 1, borderRadius: radii.sm, padding: spacing.md, gap: 4 },
     errorText: { color: colors.danger, fontSize: 13 },
     retry: { color: colors.danger, fontSize: 13, fontWeight: '800' },
     empty: { alignItems: 'center', paddingVertical: spacing.xxl, gap: spacing.sm },
-    emptyTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
+    emptyTitle: { color: colors.ink, fontFamily: fonts.heading, fontSize: 17, fontWeight: '700' },
     emptyHint: { color: colors.muted, fontSize: 13, textAlign: 'center', maxWidth: 280 },
     badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill, backgroundColor: colors.successSurface },
     badgeWarn: { backgroundColor: '#FFF7ED' },
@@ -226,7 +242,7 @@ function createStyles(colors) {
     sheetWrap: { width: '100%' },
     sheet: { backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg, maxHeight: '90%' },
     sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md, gap: spacing.md },
-    sheetTitle: { flex: 1, color: colors.ink, fontSize: 18, fontWeight: '800' },
+    sheetTitle: { flex: 1, color: colors.ink, fontFamily: fonts.heading, fontSize: 19, fontWeight: '700' },
     close: { color: colors.muted, fontSize: 18, fontWeight: '700' },
   });
 }

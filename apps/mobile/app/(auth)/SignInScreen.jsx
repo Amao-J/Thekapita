@@ -15,10 +15,9 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
+import { Text, TextInput } from '../../components/Text.jsx';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { validateRegisterForm } from '@thekapita/shared/validators';
 import { ApiError } from '../../api/client.js';

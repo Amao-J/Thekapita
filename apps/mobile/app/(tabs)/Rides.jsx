@@ -8,17 +8,8 @@
 // }
 
 import React, { createContext, useContext, useMemo, useState } from 'react';
-import {
-  Alert,
-  Modal,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  Pressable,
-  View,
-} from 'react-native';
+import { Alert, Modal, ScrollView, StatusBar, StyleSheet, Pressable, View } from 'react-native';
+import { Text, TextInput } from '../../components/Text.jsx';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';

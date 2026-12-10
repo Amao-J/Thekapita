@@ -348,8 +348,9 @@ WITHDRAWAL_REQUIRE_NAME_MATCH = _env("WITHDRAWAL_REQUIRE_NAME_MATCH", default="t
 RESEND_API_KEY = _env("RESEND_API_KEY", default="")
 EMAIL_FROM = _env("EMAIL_FROM", default="theKapita <notifications@mail.thekapita.com>")
 EMAIL_REPLY_TO = _env("EMAIL_REPLY_TO", default="")
-# Base URL for links inside emails (the web app).
-APP_BASE_URL = _env("APP_BASE_URL", default="http://localhost:5173")
+# Base URL for links inside emails (the web app). Falls back to the live site when not in DEBUG, so a missing variable
+# can never put "http://localhost:5173" in a customer's receipt email. Set APP_BASE_URL if the web app lives elsewhere.
+APP_BASE_URL = _env("APP_BASE_URL", default="http://localhost:5173" if DEBUG else "https://thekapita.com").rstrip("/")
 # Push via Expo. The token is optional (only needed if you turn on "enhanced push security" in Expo).
 EXPO_PUSH_ACCESS_TOKEN = _env("EXPO_PUSH_ACCESS_TOKEN", default="")
 # Send in a background thread right after commit. Failures/retries are picked up by `manage.py send_notifications`.

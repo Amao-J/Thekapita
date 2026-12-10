@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/Text.jsx';
 import ScreenHeader from '../../components/ScreenHeader.jsx';
 import { HOME } from '../../navigation/routes.js';
 import { radii, spacing } from '../../theme/tokens.js';

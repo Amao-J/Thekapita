@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, View } from 'react-native';
+import { Text } from '../../components/Text.jsx';
+import { useLocalSearchParams } from 'expo-router';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { newIdempotencyKey } from '../../api/client.js';
 import { authorizedRequest } from '../../state/session.js';
@@ -19,8 +21,20 @@ const iconFor = (code) => ICONS[code] || (/internet|^INT/i.test(code) ? '🌐' :
 const tone = (status) => (status === 'successful' ? 'good' : status === 'pending' ? 'warn' : 'bad');
 
 export default function BillsScreen() {
+  const params = useLocalSearchParams();
   const [tab, setTab] = useState('pay');
   const [receipt, setReceipt] = useState(null);
+
+  // Opened from a notification or link for one payment: show that receipt straight away.
+  const linked = typeof params.receipt === 'string' && /^[\w-]{3,40}$/.test(params.receipt) ? params.receipt : '';
+  useEffect(() => {
+    if (!linked) return;
+    let live = true;
+    authorizedRequest(ENDPOINTS.bills.payment(linked))
+      .then((payment) => { if (live) { setTab('history'); setReceipt(payment); } })
+      .catch((err) => { if (live) Alert.alert('Could not open receipt', errorMessage(err, 'We could not find that payment on your account.')); });
+    return () => { live = false; };
+  }, [linked]);
 
   return (
     <Screen title="Bills & Pay">

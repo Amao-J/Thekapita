@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
+import { Text } from '../../components/Text.jsx';
 import { Badge, Btn, Card, Empty, Field, Pills, Screen, Sheet, Tabs, naira, useStyles } from '../../components/ui.jsx';
 import { spacing } from '../../theme/tokens.js';
 

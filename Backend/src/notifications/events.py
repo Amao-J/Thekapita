@@ -62,14 +62,14 @@ def _bill_label(p):
 def bill_successful(p):
     notify(p.user, "bill_successful", "Bill payment successful",
            f"Your {naira(p.amount)} payment to {_bill_label(p)} went through.",
-           data={"screen": "bills", "reference": p.reference, "path": "/bills.html", "cta": "View receipt"},
+           data={"screen": "bills", "reference": p.reference, "path": f"/bills.html?receipt={p.reference}", "cta": "View receipt"},
            dedupe_key=f"bill-ok-{p.reference}")
 
 
 def bill_failed(p):
     notify(p.user, "bill_failed", "Bill payment failed",
            f"Your payment to {_bill_label(p)} didn't go through. {naira(p.total)} was returned to your wallet.",
-           data={"screen": "bills", "reference": p.reference, "path": "/bills.html", "cta": "View wallet"},
+           data={"screen": "bills", "reference": p.reference, "path": f"/bills.html?receipt={p.reference}", "cta": "View details"},
            dedupe_key=f"bill-fail-{p.reference}")
 
 

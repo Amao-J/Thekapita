@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/Text.jsx';
 import ScreenHeader from '../../components/ScreenHeader.jsx';
 import { Btn, ErrorBox, Field, Sheet } from '../../components/ui.jsx';
 import { getCurrentUser, login, logout } from '../../state/session.js';

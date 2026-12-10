@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text.jsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack } from '../navigation/routes.js';
-import { radii, spacing } from '../theme/tokens.js';
+import { fonts, radii, spacing } from '../theme/tokens.js';
 import { useTheme } from '../theme/ThemeProvider.jsx';
 
 /** Back button + brand lockup + module name, shared by every screen in app/(others). */
@@ -46,9 +47,9 @@ function createStyles(colors) {
   pressed: { opacity: 0.7 },
   backGlyph: { fontSize: 26, lineHeight: 28, color: colors.ink, marginTop: -2 },
   titles: { flex: 1 },
-  brand: { fontSize: 17, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
-  brandPrefix: { fontSize: 11, fontWeight: '500' },
-  dot: { color: colors.emeraldDark },
+  brand: { fontFamily: fonts.heading, fontSize: 19, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
+  brandPrefix: { fontSize: 11, fontWeight: '400' },
+  dot: { color: colors.emerald },
   title: { fontSize: 12, fontWeight: '600', color: colors.muted },
 });
 }

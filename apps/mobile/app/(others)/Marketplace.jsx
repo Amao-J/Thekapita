@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Pressable, Text, View } from 'react-native';
+import { Alert, Image, Pressable, View } from 'react-native';
+import { Text } from '../../components/Text.jsx';
 import { newIdempotencyKey } from '../../api/client.js';
 import { authorizedRequest, getCurrentUser } from '../../state/session.js';
 import { addItem, cartTotal, clearCart, removeItem, setQty, useCart } from '../../state/marketCart.js';

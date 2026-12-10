@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, View } from 'react-native';
+import { Text } from '../../components/Text.jsx';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { authorizedRequest } from '../../state/session.js';
 import {

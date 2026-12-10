@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text.jsx';
 import { acceptLegal, logout } from '../state/session.js';
 import { ApiError } from '../api/client.js';
 import { useTheme } from '../theme/ThemeProvider.jsx';

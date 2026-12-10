@@ -6,31 +6,33 @@ import { colors as lightColors } from './tokens.js';
 const ThemeContext = createContext(null);
 const THEME_PREFERENCE_KEY = 'app-theme-preference';
 
+// The web's dark theme (apps/web/css/theme.css), so the app matches it when the phone is in dark mode.
 const darkColors = {
   ...lightColors,
-  background: '#101418',
-  surface: '#171D22',
-  card: '#20282F',
-  field: '#151B20',
-  ink: '#F3F5F7',
-  muted: '#A4AFBA',
-  border: '#354049',
-  emeraldDark: '#51DCA7',
-  primary: '#00D084',
-  onPrimary: '#10251B',
+  background: '#0b0f14',
+  surface: '#111822',
+  card: '#1a2432',
+  field: '#111822',
+  ink: '#f8fafc',
+  muted: '#94a3b8',
+  border: '#243042',
+  emeraldDark: '#34e5a2',
+  primary: '#00d084',
+  onPrimary: '#0b0f14',
   errorSurface: '#3B2024',
   errorBorder: '#67333A',
-  successSurface: '#18382D',
-  successBorder: '#286448',
+  successSurface: '#10281f',
+  successBorder: '#1f5a40',
 };
 
+// Light theme: the web's primary buttons are emerald with dark text (css/auth.css .btn-auth, haven.css .btn-submit-primary).
 const lightThemeColors = {
   ...lightColors,
   background: '#FFFFFF',
   card: '#FFFFFF',
   field: '#FFFFFF',
-  primary: lightColors.ink,
-  onPrimary: lightColors.white,
+  primary: lightColors.emerald,
+  onPrimary: lightColors.ink,
   errorSurface: '#FEF2F2',
   errorBorder: '#FECACA',
   successSurface: '#F0FDF4',

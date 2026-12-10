@@ -3,6 +3,21 @@ import { Stack, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { ActivityIndicator, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
+import {
+  BricolageGrotesque_400Regular,
+  BricolageGrotesque_500Medium,
+  BricolageGrotesque_600SemiBold,
+  BricolageGrotesque_700Bold,
+  BricolageGrotesque_800ExtraBold,
+} from '@expo-google-fonts/bricolage-grotesque';
+import {
+  Montserrat_400Regular,
+  Montserrat_500Medium,
+  Montserrat_600SemiBold,
+  Montserrat_700Bold,
+  Montserrat_800ExtraBold,
+} from '@expo-google-fonts/montserrat';
 import { getCurrentUser, isAuthenticated, restoreSession, subscribe } from '../state/session.js';
 import LegalGate from '../components/LegalGate.jsx';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider.jsx';
@@ -34,6 +49,12 @@ function RootContent() {
   const [authenticated, setAuthenticated] = useState(false);
   const [legal, setLegal] = useState(null);   // set while the user still owes a Terms/Privacy acceptance
   const { colors, isDark, ready: themeReady } = useTheme();
+  // The website's fonts. If they cannot load, carry on with the system font rather than blocking the app.
+  const [fontsLoaded, fontError] = useFonts({
+    BricolageGrotesque_400Regular, BricolageGrotesque_500Medium, BricolageGrotesque_600SemiBold,
+    BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold,
+    Montserrat_400Regular, Montserrat_500Medium, Montserrat_600SemiBold, Montserrat_700Bold, Montserrat_800ExtraBold,
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -67,7 +88,7 @@ function RootContent() {
     };
   }, []);
 
-  if (booting || !themeReady) {
+  if (booting || !themeReady || !(fontsLoaded || fontError)) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
         <ActivityIndicator size="large" color={colors.emerald} />

@@ -1,5 +1,5 @@
 // import { useEffect, useState, useCallback } from 'react';
-// import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, Modal, Alert } from 'react-native';
+// import { View, Text, Pressable, StyleSheet, ActivityIndicator, Modal, Alert } from 'react-native';
 // import { refreshBalance, getBalanceDisplay, fundWallet, sendMoney } from '../../state/ledger.js';
 // import { ApiError } from '../../api/client.js';
 // import { colors, spacing, radii, typography } from '../../theme/tokens.js';
@@ -203,14 +203,13 @@ import {
 
   ScrollView,
   View,
-  Text,
   Pressable,
   StyleSheet,
   Modal,
-  TextInput,
   Switch,
   StatusBar,
 } from 'react-native';
+import { Text, TextInput } from '../../components/Text.jsx';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';

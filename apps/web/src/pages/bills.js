@@ -3,7 +3,8 @@
    ========================================== */
 
 import { refreshBalance } from '../state/ledger.js';
-import { isAuthenticated } from '../state/session.js';
+import { authorizedRequest, isAuthenticated } from '../state/session.js';
+import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { ApiError } from '../api/client.js';
 import { showBillReceipt } from '../ui/receipt.js';
 import {
@@ -36,6 +37,15 @@ document.addEventListener('DOMContentLoaded', () => {
   } else if (pay && LIVE_KINDS.has(pay)) {
     openBillModal(pay);
   }
+  // Arrive from a receipt email (or a push) with ?receipt=KB-... to see that payment's receipt.
+  const receiptRef = params.get('receipt');
+  if (receiptRef && /^[\w-]{3,40}$/.test(receiptRef)) {
+    if (!isAuthenticated()) {
+      window.location.href = `auth.html?next=${encodeURIComponent(`bills.html?receipt=${receiptRef}`)}`;
+    } else {
+      void openReceiptFromLink(receiptRef);
+    }
+  }
   const splitRef = params.get('split');
   if (splitRef && /^[\w-]{3,40}$/.test(splitRef)) {
     if (!isAuthenticated()) {
@@ -46,6 +56,20 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 });
+
+async function openReceiptFromLink(reference) {
+  // Drop ?receipt= so a refresh does not pop the receipt up again.
+  const rest = new URLSearchParams(window.location.search);
+  rest.delete('receipt');
+  window.history.replaceState({}, '', `${window.location.pathname}${rest.toString() ? `?${rest}` : ''}`);
+  try {
+    showBillReceipt(await authorizedRequest(ENDPOINTS.bills.payment(reference)));
+  } catch (err) {
+    showErrorNotice(err instanceof ApiError && err.status === 404
+      ? 'We could not find that receipt on your account. Make sure you are signed in with the account that made the payment.'
+      : 'Could not load this receipt. Please try again.');
+  }
+}
 
 async function openSavedBillAccount(beneficiaryId) {
   if (!/^\d+$/.test(beneficiaryId)) {

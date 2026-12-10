@@ -52,10 +52,17 @@ export function goBack(router) {
   else router.replace(HOME);
 }
 
-/** Where a notification should take you, based on the module recorded in its data. */
+/**
+ * Where a notification should take you, based on the module recorded in its data. A bill notification also carries the
+ * payment reference, so the tap opens that receipt (same as the "View receipt" button in the email on the web).
+ */
 export function routeForNotification(data) {
   if (!data) return null;
-  return resolveModule(data.screen);
+  const href = resolveModule(data.screen);
+  if (href && String(data.screen).toLowerCase() === 'bills' && typeof data.reference === 'string') {
+    return { pathname: href, params: { receipt: data.reference } };
+  }
+  return href;
 }
 
 // ---- hand-off to the web app ---------------------------------------------------------------------------------------

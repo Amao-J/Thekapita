@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/Text.jsx';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import ScreenHeader from '../../components/ScreenHeader.jsx';
 import { authorizedRequest } from '../../state/session.js';

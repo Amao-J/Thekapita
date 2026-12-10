@@ -5,16 +5,17 @@ import {
   ImageBackground,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Text } from '../../components/Text.jsx';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@react-native-vector-icons/ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SIGN_IN, openWeb } from '../../navigation/routes.js';
+import { fonts } from '../../theme/tokens.js';
 
 /**
  * First screen before signing in. It is the website's mobile view (apps/web/landingpage.html, `.mobile-app`):
@@ -41,7 +42,7 @@ let splashPlayed = false;
 
 function Brand({ size, prefixSize, style }) {
   return (
-    <Text style={[{ color: '#fff', fontSize: size, fontWeight: '800', letterSpacing: -size / 30 }, style]}>
+    <Text style={[{ color: '#fff', fontFamily: fonts.heading, fontSize: size, fontWeight: '800', letterSpacing: -size / 30 }, style]}>
       <Text style={{ fontSize: prefixSize, fontWeight: '500' }}>the</Text>Kapita<Text style={{ color: EMERALD }}>.</Text>
     </Text>
   );
@@ -208,14 +209,14 @@ const styles = StyleSheet.create({
   chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.24)', paddingVertical: 6, paddingLeft: 6, paddingRight: 14, borderRadius: 100, marginBottom: 18 },
   chipIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: EMERALD, alignItems: 'center', justifyContent: 'center' },
   chipText: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  h2: { color: '#fff', fontSize: 38, lineHeight: 40, fontWeight: '800', letterSpacing: -1.2, marginBottom: 10 },
+  h2: { color: '#fff', fontFamily: fonts.heading, fontSize: 38, lineHeight: 40, fontWeight: '800', letterSpacing: -1.2, marginBottom: 10 },
   copy: { color: 'rgba(255,255,255,0.8)', fontSize: 15, lineHeight: 22, maxWidth: 320 },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 24 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 22 },
   dot: { width: 6, height: 6, borderRadius: 100, backgroundColor: 'rgba(255,255,255,0.3)' },
   dotActive: { width: 24, backgroundColor: EMERALD },
   next: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: EMERALD, borderRadius: 100, paddingVertical: 8, paddingLeft: 28, paddingRight: 8 },
-  nextText: { color: '#121212', fontSize: 16, fontWeight: '800' },
+  nextText: { color: '#121212', fontFamily: fonts.heading, fontSize: 16, fontWeight: '800' },
   nextArrow: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#121212', alignItems: 'center', justifyContent: 'center' },
   hint: { textAlign: 'center', marginTop: 14, fontSize: 12, fontWeight: '600', color: 'rgba(255,255,255,0.45)' },
   hintLink: { color: 'rgba(255,255,255,0.85)', fontWeight: '700' },

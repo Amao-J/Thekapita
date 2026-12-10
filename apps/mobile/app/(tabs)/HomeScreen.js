@@ -81,18 +81,17 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   Pressable,
-  TextInput,
   Modal,
   Keyboard,
 } from 'react-native';
+import { Text, TextInput } from '../../components/Text.jsx';
 
 import { authorizedRequest, getCurrentUser, logout } from '../../state/session.js';
 import { HOME, openModule } from '../../navigation/routes.js';
-import { spacing, radii, typography } from '../../theme/tokens.js';
+import { fonts, spacing, radii, typography } from '../../theme/tokens.js';
 import { useTheme } from '../../theme/ThemeProvider.jsx';
 import ServiceIcon from '../../components/ServiceIcon.jsx';
 
@@ -576,20 +575,20 @@ function createStyles(colors) {
   },
 
   brand: {
-    fontFamily: 'Bricolage Grotesque',
-    fontSize: 27,
+    fontFamily: fonts.heading,
+    fontSize: 30,
     fontWeight: '800',
     color: INK,
-    letterSpacing: -0.8,
+    letterSpacing: -0.5,
   },
 
   brandPrefix: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '400',
   },
 
   brandDot: {
-    color: EMERALD_DARK,
+    color: EMERALD,
   },
 
   headerActions: {
@@ -617,18 +616,18 @@ function createStyles(colors) {
     position: 'absolute',
     right: 1,
     top: 0,
-    minWidth: 15,
-    height: 15,
+    minWidth: 16,
+    height: 16,
     borderRadius: 8,
-    backgroundColor: colors.primary,
+    backgroundColor: EMERALD_DARK,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
   },
 
   badgeText: {
-    color: colors.onPrimary,
-    fontSize: 9,
+    color: colors.background,
+    fontSize: 10,
     fontWeight: '800',
   },
 
@@ -663,7 +662,8 @@ function createStyles(colors) {
   },
 
   heroSubtitle: {
-    fontSize: 15,
+    fontFamily: fonts.heading,
+    fontSize: 16,
     color: MUTED,
     marginTop: 5,
     marginBottom: 22,
@@ -675,13 +675,19 @@ function createStyles(colors) {
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: BORDER,
-    borderRadius: 30,
-    paddingLeft: 15,
+    borderRadius: 32,
+    paddingLeft: 18,
     paddingRight: 6,
     backgroundColor: colors.card,
-    gap: 7,
+    gap: 8,
+    // web: box-shadow 0 10px 30px rgba(0,0,0,.04)
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 15,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 2,
   },
 
   searchIcon: {
@@ -695,7 +701,7 @@ function createStyles(colors) {
     minWidth: 0,
     color: INK,
     backgroundColor: colors.field,
-    fontSize: 12,
+    fontSize: 14,
     paddingVertical: 10,
   },
 
@@ -734,14 +740,15 @@ function createStyles(colors) {
     backgroundColor: SOFT,
     borderWidth: 1,
     borderColor: BORDER,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    borderRadius: 22,
+    paddingLeft: 10,
+    paddingRight: 15,
+    paddingVertical: 7,
+    borderRadius: 20,
   },
 
   quickPillText: {
     color: INK,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
   },
 
@@ -764,7 +771,7 @@ function createStyles(colors) {
   sectionTitle: {
     ...typography.h2,
     color: INK,
-    fontSize: 20,
+    fontSize: 22,
   },
 
   sectionSubtitle: {
@@ -799,8 +806,8 @@ function createStyles(colors) {
     backgroundColor: SOFT,
     borderWidth: 1,
     borderColor: BORDER,
-    borderRadius: 18,
-    padding: 13,
+    borderRadius: 20,
+    padding: 16,
     justifyContent: 'center',
   },
 
@@ -824,15 +831,16 @@ function createStyles(colors) {
   },
 
   moduleTitle: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: fonts.heading,
+    fontSize: 16,
+    fontWeight: '700',
     color: INK,
     marginBottom: 4,
   },
 
   moduleDescription: {
-    fontSize: 10,
-    lineHeight: 15,
+    fontSize: 12,
+    lineHeight: 17,
     color: MUTED,
   },
 
