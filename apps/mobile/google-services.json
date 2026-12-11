@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "968327557244",
+    "project_id": "thekapita",
+    "storage_bucket": "thekapita.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:968327557244:android:07edd5b4e38ade9fb899f9",
+        "android_client_info": {
+          "package_name": "com.thekapita.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCVDO1Qcb2bCMlvcW-ieKWqe7z2PdcrpJA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

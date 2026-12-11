@@ -138,8 +138,19 @@ export async function acceptLegal(legal) {
   return hydrateProfile();
 }
 
+export async function closeAccount() {
+  await authorizedRequest(ENDPOINTS.profile.closeAccount, { method: 'DELETE' });
+  await logout();
+}
+
 export async function logout() {
-  if (state.accessToken) await unregisterPush(authorizedRequest);
+  if (state.accessToken) {
+    try {
+      await unregisterPush(authorizedRequest);
+    } catch (error) {
+      console.warn('Could not unregister this device from push notifications:', error);
+    }
+  }
   state = { accessToken: null, refreshToken: null, user: null };
   await Promise.all([SecureStore.deleteItemAsync(ACCESS_KEY), SecureStore.deleteItemAsync(REFRESH_KEY)]);
   notify();

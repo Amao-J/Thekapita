@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/Text.jsx';
 import ScreenHeader from '../../components/ScreenHeader.jsx';
 import { Btn, ErrorBox, Field, Sheet } from '../../components/ui.jsx';
-import { getCurrentUser, login, logout } from '../../state/session.js';
+import { closeAccount, getCurrentUser, login, logout } from '../../state/session.js';
 import { openModule, openWeb } from '../../navigation/routes.js';
 import { disableBiometric, enableBiometric, getBiometricInfo, isBiometricEnabled } from '../../state/biometric.js';
 import { radii, spacing } from '../../theme/tokens.js';
@@ -45,6 +45,7 @@ export default function ProfileScreen() {
   const [password, setPassword] = useState('');
   const [bioError, setBioError] = useState('');
   const [bioBusy, setBioBusy] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   function toggleBiometric() {
     if (bio.enabled) {
@@ -74,6 +75,28 @@ export default function ProfileScreen() {
     } catch (error) {
       console.error('Failed to save theme preference:', error);
       setThemeError('Could not save your appearance setting. Please try again.');
+    }
+  }
+
+  function confirmDeleteAccount() {
+    Alert.alert(
+      'Delete account?',
+      'Close and erase your profile? Your wallet must be empty. Your append-only financial ledger and transaction records will be retained. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete account', style: 'destructive', onPress: deleteAccount },
+      ],
+    );
+  }
+
+  async function deleteAccount() {
+    setDeleteBusy(true);
+    try {
+      await closeAccount();
+    } catch (error) {
+      Alert.alert('Could not delete account', error?.message || 'Please try again.');
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
@@ -136,6 +159,19 @@ export default function ProfileScreen() {
           <LinkRow styles={styles} label="Privacy Policy" onPress={() => openWeb('privacy.html')} />
         </View>
 
+        <View style={styles.card}>
+          <Text style={styles.deleteTitle}>Delete account</Text>
+          <Text style={styles.deleteDescription}>
+            Withdraw or transfer your wallet balance before closing your account. Your append-only financial records will be retained.
+          </Text>
+          <Btn
+            title="Delete account"
+            onPress={confirmDeleteAccount}
+            busy={deleteBusy}
+            variant="danger"
+          />
+        </View>
+
         <Pressable style={styles.signOut} onPress={() => logout()} accessibilityRole="button">
           <Text style={styles.signOutText}>Sign out</Text>
         </Pressable>
@@ -172,6 +208,8 @@ function createStyles(colors) {
   themeOptionText: { color: colors.ink, fontSize: 13, fontWeight: '700' },
   themeOptionTextSelected: { color: colors.onPrimary },
   themeError: { color: colors.danger, fontSize: 12, marginTop: spacing.sm },
+  deleteTitle: { color: colors.danger, fontSize: 15, fontWeight: '800' },
+  deleteDescription: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: spacing.xs, marginBottom: spacing.md },
   signOut: { borderRadius: radii.pill, paddingVertical: 16, alignItems: 'center', borderWidth: 1, borderColor: colors.errorBorder, backgroundColor: colors.errorSurface },
   signOutText: { color: colors.danger, fontWeight: '800', fontSize: 15 },
 });
