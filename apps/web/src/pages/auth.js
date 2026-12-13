@@ -341,8 +341,9 @@ async function initGoogleSignIn() {
     return;
   }
   window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onGoogleCredential });
+  const width = Math.min(400, Math.floor(holder.getBoundingClientRect().width || 280));
   window.google.accounts.id.renderButton(holder, {
-    theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width: holder.clientWidth || 280,
+    theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width,
   });
 }
 
