@@ -1,11 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@react-native-vector-icons/ionicons';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import {
-  GoogleSignin,
-  isCancelledResponse,
-  isSuccessResponse,
-} from '@react-native-google-signin/google-signin';
 
 import {
   ActivityIndicator,
@@ -134,6 +129,15 @@ const indicatorStyle = useAnimatedStyle(() => ({
 
   async function handleGoogleSignIn() {
     setError(null);
+    // Loaded lazily: the native module is missing in Expo Go, and a top-level import would crash this whole route.
+    let google;
+    try {
+      google = require('@react-native-google-signin/google-signin');
+    } catch {
+      setError('Google sign-in needs a development build and is not available in Expo Go.');
+      return;
+    }
+    const { GoogleSignin, isCancelledResponse, isSuccessResponse } = google;
     const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
     const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
     const iosUrlScheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME;

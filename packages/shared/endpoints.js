@@ -153,5 +153,8 @@ export const ENDPOINTS = Object.freeze({
     rates: '/logistics/rates', // PUT {rates[]} bulk upsert
     customers: '/logistics/customers', // GET ?q
     keys: '/logistics/keys', // GET {keys, webhooks} / POST {label} -> {key} (shown once) / DELETE /{id}
+    courier: (id) => `/logistics/couriers/${id}`, // PATCH / DELETE
+    refreshOrder: (ref) => `/logistics/orders/${ref}/refresh`, // POST: ask the courier now
+    refreshAll: '/logistics/track/refresh', // POST: check parcels on the road not checked in 10 min
   },
 });

@@ -11,14 +11,16 @@ import threading
 import urllib.error
 import urllib.request
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import urlparse
 
 from django.conf import settings
+from django.db.models import Q
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.utils import timezone
 
-from . import pricing
+from . import pricing, trackers
 from .models import Courier, Customer, LogisticsCompany, Shipment, ShipmentEvent, WebhookLog
 
 log = logging.getLogger(__name__)
@@ -175,6 +177,90 @@ def set_status(shipment, status, note="", actor=""):
     _event(s, status, note, actor)
     transaction.on_commit(lambda: announce_status(s.pk))
     return s
+
+
+ON_THE_ROAD = (Shipment.PROCESSING, Shipment.PICKED_UP, Shipment.IN_TRANSIT, Shipment.OUT_FOR_DELIVERY)
+
+
+def sync_tracking(shipment, actor="Courier tracking"):
+    """Ask the courier where the parcel is; record new scans and move the status forward when the courier says so.
+
+    Returns (shipment, problem). `problem` is "" on success, otherwise a readable reason (also saved on the parcel).
+    Never moves a status backwards and never raises for courier trouble.
+    """
+    s = Shipment.objects.select_related("courier").get(pk=shipment.pk)
+    if s.status not in ON_THE_ROAD or not s.courier_id or not s.tracking_number:
+        return s, "Needs a courier and a tracking number."
+    problem, events = "", []
+    try:
+        events = trackers.fetch(s.courier, s.tracking_number, public_url_problem)
+    except trackers.TrackingError as exc:
+        problem = str(exc)[:300]
+    now = timezone.now()
+    if problem:
+        Shipment.objects.filter(pk=s.pk).update(last_tracked_at=now, tracking_note=problem)
+        return s, problem
+
+    def note_for(e):
+        return (f"{s.courier.name}: {e['text']}" + (f" ({e['place']})" if e["place"] else ""))[:300]
+
+    known = set(ShipmentEvent.objects.filter(shipment=s).values_list("note", flat=True))
+    fresh = [e for e in events[-30:] if note_for(e) not in known]
+    for i, e in enumerate(fresh):
+        newest = i == len(fresh) - 1
+        target = trackers.map_status(e["text"])
+        if newest and target and target != s.status:
+            try:  # records its own history line, tells the team and the API client's webhook
+                s = set_status(s, target, note_for(e), actor)
+                continue
+            except LogisticsError:
+                pass  # e.g. the courier's step is behind ours: keep the scan, leave the status
+        ev = ShipmentEvent.objects.create(shipment=s, status=s.status, note=note_for(e), actor=actor)
+        ShipmentEvent.objects.filter(pk=ev.pk).update(created_at=e["at"])
+    Shipment.objects.filter(pk=s.pk).update(last_tracked_at=now, tracking_note="")
+    return Shipment.objects.select_related("courier").get(pk=s.pk), ""
+
+
+def sync_tracking_later(shipment):
+    """After a courier/tracking number is saved, check the courier without making the dashboard wait."""
+    if not (shipment.courier_id and shipment.tracking_number and trackers.available(shipment.courier)):
+        return
+    pk = shipment.pk
+
+    def run():
+        try:
+            sync_tracking(Shipment.objects.get(pk=pk))
+        except Exception:  # noqa: BLE001
+            log.exception("tracking sync failed")
+        finally:
+            close_old_connections()
+            connection.close()
+
+    if getattr(settings, "NOTIFICATIONS_ASYNC", False):
+        transaction.on_commit(lambda: threading.Thread(target=run, daemon=True).start())
+
+
+def sync_company(company, *, older_than_minutes=10, limit=10):
+    """Check the company's parcels on the road that haven't been checked lately. Returns {checked, updated, problems}."""
+    cutoff = timezone.now() - timedelta(minutes=older_than_minutes)
+    qs = (Shipment.objects.filter(company=company, status__in=ON_THE_ROAD).exclude(tracking_number="")
+          .filter(Q(last_tracked_at__isnull=True) | Q(last_tracked_at__lt=cutoff)).select_related("courier")
+          .order_by("last_tracked_at", "id"))
+    checked = updated = 0
+    problems = []
+    for s in qs[:limit * 3]:
+        if not trackers.available(s.courier):
+            continue
+        if checked >= limit:
+            break
+        checked += 1
+        before = (s.status, s.events.count())
+        after, problem = sync_tracking(s)
+        if problem:
+            problems.append({"reference": s.reference, "reason": problem})
+        elif (after.status, after.events.count()) != before:
+            updated += 1
+    return {"checked": checked, "updated": updated, "problems": problems}
 
 
 def mark_seen(company, shipment_ids):

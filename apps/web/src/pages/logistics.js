@@ -188,12 +188,23 @@ async function showOrder(o) {
           showOrder(fresh); loadMe(); if (S.tab === 'orders') render();
         } catch (e) { err.textContent = errorMessage(e); }
       } }, o.courier_id ? 'Update courier & fee' : 'Assign courier')],
+    o.courier_id && o.tracking_number && !done && h('div', { style: 'margin-top:10px' },
+      o.live_tracking ? h('button', { class: 'lg-btn lg-btn-sm', type: 'button', onclick: () => refreshOrder(o) }, 'Check with courier now')
+        : h('span', { class: 'lg-sub' }, 'Live tracking is off for this courier. Set it up under Delivery fees › Couriers.'),
+      o.last_tracked_at && h('div', { class: 'lg-sub', style: 'margin-top:4px' }, `Checked ${when(o.last_tracked_at)}${o.tracking_note ? `: ${o.tracking_note}` : ''}`)),
     o.tracking_url && h('p', { style: 'margin-top:10px' }, h('a', { href: o.tracking_url, target: '_blank', rel: 'noopener noreferrer' }, `Track on ${o.courier} ↗`)),
     actions.length && [h('h3', {}, 'Progress'), h('div', { class: 'lg-row' }, ...actions.filter(Boolean))],
     h('h3', {}, 'History'),
     h('ul', { class: 'lg-tl' }, ...[...o.events].reverse().map((e) => h('li', {}, h('b', {}, e.note || e.status), h('div', { class: 'lg-sub' }, `${when(e.at)}${e.actor ? ` · ${e.actor}` : ''}`))))].flat().filter(Boolean));
   $('lgScrim').onclick = closeDrawer;
   loadMe();
+}
+
+async function refreshOrder(o) {
+  const r = await guard(() => post(E.logistics.refreshOrder(o.reference), {}));
+  if (!r) return;
+  toast(r.refresh_problem ? `Couldn't check: ${r.refresh_problem}` : 'Updated from the courier', r.refresh_problem ? 'error' : 'success');
+  showOrder(r); if (S.tab === 'orders') render();
 }
 
 async function setStatus(o, status) {
@@ -298,8 +309,13 @@ async function renderPricing(main) {
       h('div', { class: 'lg-pad' }, ...couriers.map((c) => h('div', { class: 'lg-switch' },
         h('input', { type: 'checkbox', checked: c.is_active || null, 'aria-label': `${c.name} active`,
           onchange: async (e) => { await guard(() => post(`${E.logistics.couriers}/${c.id}`, { name: c.name, code: c.code, tracking_url: c.tracking_url, is_active: e.target.checked }, 'PATCH')); render(); } }),
-        h('div', {}, h('b', {}, c.name), h('div', { class: 'lg-sub' }, c.tracking_url || 'No tracking link set'))))),
-      h('div', { class: 'lg-pad' }, h('button', { class: 'lg-btn lg-btn-sm', type: 'button', onclick: courierForm }, '+ Add another courier'))));
+        h('div', { class: 'lg-grow' }, h('b', {}, c.name), h('div', { class: 'lg-sub' }, c.live_tracking ? 'Live tracking on' : 'Live tracking off. Add the courier’s API key to track automatically')),
+        h('button', { class: 'lg-btn lg-btn-sm', type: 'button', onclick: () => courierForm(c) }, 'Set up'),
+        h('button', { class: 'lg-btn lg-btn-sm lg-btn-danger', type: 'button', onclick: async () => {
+          if (!confirm(`Remove ${c.name} and the prices you set for it?`)) return;
+          if (await guard(() => api(E.logistics.courier(c.id), { method: 'DELETE' }))) { toast(`${c.name} removed`, 'success'); render(); }
+        } }, 'Remove')))),
+      h('div', { class: 'lg-pad' }, h('button', { class: 'lg-btn lg-btn-sm', type: 'button', onclick: () => courierForm() }, '+ Add another courier'))));
 }
 
 function zoneForm(z) {
@@ -325,19 +341,34 @@ function zoneForm(z) {
   $('lgScrim').onclick = closeDrawer;
 }
 
-function courierForm() {
+function courierForm(c) {
   $('lgDrawerWrap').hidden = false;
-  const name = h('input', { class: 'lg-input', id: 'cn', placeholder: 'e.g. Kwik' });
-  const url = h('input', { class: 'lg-input', id: 'cu', placeholder: 'https://example.com/track/{tracking}' });
+  const name = h('input', { class: 'lg-input', id: 'cn', placeholder: 'e.g. Kwik', value: c ? c.name : '' });
+  const url = h('input', { class: 'lg-input', id: 'cu', placeholder: 'https://example.com/track/{tracking}', value: c ? c.tracking_url : '' });
+  const apiUrl = h('input', { class: 'lg-input', id: 'ca', placeholder: c && c.code === 'dhl' ? 'Built in for DHL: leave empty' : 'https://api.courier.com/track/{tracking}', value: c ? c.api_url : '' });
+  const apiKey = h('input', { class: 'lg-input', id: 'ck', type: 'password', autocomplete: 'off', placeholder: c && c.has_api_key ? 'Saved. Type a new key to replace it' : 'Key the courier gave you' });
+  const header = h('input', { class: 'lg-input', id: 'ch', placeholder: c && c.code === 'dhl' ? 'DHL-API-Key (default)' : 'Authorization (default)', value: c ? c.api_key_header : '' });
   const err = h('div', { class: 'lg-err' });
   $('lgDrawer').replaceChildren(
-    h('div', { class: 'lg-row', style: 'align-items:center' }, h('h2', {}, 'Add courier'), h('button', { class: 'lg-btn lg-btn-sm', type: 'button', style: 'flex:0', onclick: closeDrawer }, '✕')),
+    h('div', { class: 'lg-row', style: 'align-items:center' }, h('h2', {}, c ? c.name : 'Add courier'), h('button', { class: 'lg-btn lg-btn-sm', type: 'button', style: 'flex:0', onclick: closeDrawer }, '✕')),
     h('div', { class: 'lg-field', style: 'margin-top:16px' }, h('label', { for: 'cn' }, 'Name'), name),
-    h('div', { class: 'lg-field' }, h('label', { for: 'cu' }, 'Tracking link (optional)'), url), err,
-    h('button', { class: 'lg-btn lg-btn-primary', type: 'button', onclick: async () => {
-      try { await post(E.logistics.couriers, { name: name.value.trim(), tracking_url: url.value.trim() }); closeDrawer(); await loadMe(); render(); }
+    h('div', { class: 'lg-field' }, h('label', { for: 'cu' }, 'Tracking link for your team (optional)'), url),
+    h('h3', {}, 'Live tracking'),
+    h('p', { class: 'lg-sub' }, 'Give us the courier’s tracking API key and we fetch each parcel’s progress from the courier by its tracking number, update the status and keep the history for you. DHL needs only the key. For another courier, also paste the tracking API address from their developer page, with {tracking} where the number goes.'),
+    h('div', { class: 'lg-field' }, h('label', { for: 'ca' }, 'Courier tracking API address'), apiUrl),
+    h('div', { class: 'lg-field' }, h('label', { for: 'ck' }, 'API key'), apiKey),
+    h('div', { class: 'lg-field' }, h('label', { for: 'ch' }, 'Header name for the key (optional)'), header), err,
+    h('div', { class: 'lg-row' }, h('button', { class: 'lg-btn lg-btn-primary', type: 'button', onclick: async () => {
+      err.textContent = '';
+      const body = { name: name.value.trim(), tracking_url: url.value.trim(), api_url: apiUrl.value.trim(), api_key_header: header.value.trim() };
+      if (apiKey.value.trim()) body.api_key = apiKey.value.trim();
+      try { await (c ? post(E.logistics.courier(c.id), body, 'PATCH') : post(E.logistics.couriers, body)); closeDrawer(); await loadMe(); render(); }
       catch (e) { err.textContent = errorMessage(e); }
-    } }, 'Add courier'));
+    } }, c ? 'Save courier' : 'Add courier'),
+    c && c.has_api_key && h('button', { class: 'lg-btn lg-btn-danger', type: 'button', onclick: async () => {
+      if (!confirm('Remove the saved API key? Live tracking stops for this courier.')) return;
+      if (await guard(() => post(E.logistics.courier(c.id), { api_key: '' }, 'PATCH'))) { closeDrawer(); render(); }
+    } }, 'Remove key')));
   $('lgScrim').onclick = closeDrawer;
 }
 

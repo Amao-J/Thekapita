@@ -56,6 +56,9 @@ class Courier(models.Model):
     name = models.CharField(max_length=60)
     is_active = models.BooleanField(default=True)
     tracking_url = models.CharField(max_length=300, blank=True, help_text="Use {tracking} where the number goes.")
+    api_url = models.CharField(max_length=300, blank=True, help_text="Courier's tracking API; {tracking} is replaced by the number. DHL is built in.")
+    api_key = models.CharField(max_length=200, blank=True, help_text="The key the courier gave you. Never shown back in the dashboard.")
+    api_key_header = models.CharField(max_length=40, blank=True, help_text="Header the key is sent in (DHL: DHL-API-Key; default Authorization).")
 
     class Meta:
         ordering = ["name"]
@@ -161,6 +164,8 @@ class Shipment(models.Model):
     suggested_fee = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
 
     seen_at = models.DateTimeField(null=True, blank=True, help_text="When someone on the team first opened it.")
+    last_tracked_at = models.DateTimeField(null=True, blank=True, help_text="Last time we asked the courier about this parcel.")
+    tracking_note = models.CharField(max_length=300, blank=True, help_text="Why the last courier check found nothing, if it didn't.")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

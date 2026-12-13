@@ -206,6 +206,97 @@ class DashboardApiTests(Base):
         self.assertEqual([n["reference"] for n in r["new"]], [b.reference])
 
 
+class TrackingSyncTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.gig.api_url, self.gig.api_key = "https://courier.example.com/track/{tracking}", "secret"
+        self.gig.save()
+        s, _ = self.ship()
+        self.s = services.assign(s, self.gig, tracking_number="G123")
+
+    def ev(self, text, day, place=""):
+        from datetime import datetime, timezone as tz
+        return {"at": datetime(2026, 12, day, 10, tzinfo=tz.utc), "text": text, "place": place}
+
+    def sync(self, events):
+        with patch("logistics.trackers.fetch", return_value=events):
+            return services.sync_tracking(self.s)
+
+    def test_status_follows_the_courier_and_scans_are_recorded_once(self):
+        s, problem = self.sync([self.ev("Shipment picked up", 13, "Lagos"), self.ev("Departed facility", 14, "Lagos hub")])
+        self.assertEqual((problem, s.status), ("", "in_transit"))
+        notes = list(s.events.values_list("note", flat=True))
+        self.assertIn("GIG Logistics: Shipment picked up (Lagos)", notes)
+        n = s.events.count()
+        s, _ = self.sync([self.ev("Shipment picked up", 13, "Lagos"), self.ev("Departed facility", 14, "Lagos hub")])
+        self.assertEqual(s.events.count(), n)
+
+    def test_delivered_by_the_courier_finishes_the_order(self):
+        s, _ = self.sync([self.ev("Out for delivery", 14), self.ev("Delivered", 15)])
+        self.assertEqual(s.status, "delivered")
+
+    def test_status_never_goes_backwards(self):
+        services.set_status(self.s, "out_for_delivery")
+        s, _ = self.sync([self.ev("Departed facility", 14)])
+        self.assertEqual(s.status, "out_for_delivery")
+
+    def test_courier_trouble_is_reported_not_raised(self):
+        from logistics.trackers import TrackingError
+        with patch("logistics.trackers.fetch", side_effect=TrackingError("the courier rejected the API key")):
+            s, problem = services.sync_tracking(self.s)
+        s.refresh_from_db()
+        self.assertEqual((problem, s.tracking_note, s.status), ("the courier rejected the API key", problem, "processing"))
+        self.assertIsNotNone(s.last_tracked_at)
+
+    def test_refresh_endpoints_and_key_is_never_returned(self):
+        auth = bearer(self.owner)
+        with patch("logistics.trackers.fetch", return_value=[self.ev("Departed facility", 14)]):
+            r = self.client.post(f"/api/logistics/orders/{self.s.reference}/refresh", **auth).json()
+        self.assertEqual((r["status"], r["refresh_problem"], r["live_tracking"]), ("in_transit", "", True))
+        courier = self.client.get("/api/logistics/pricing", **auth).json()["couriers"]
+        gig = next(c for c in courier if c["id"] == self.gig.id)
+        self.assertTrue(gig["has_api_key"])
+        self.assertNotIn("secret", str(courier))
+        with patch("logistics.trackers.fetch", return_value=[self.ev("Delivered", 15)]):
+            r = self.client.post("/api/logistics/track/refresh", **auth).json()
+        self.assertEqual(r["checked"], 0)
+
+    def test_courier_api_url_must_be_public_https_with_placeholder(self):
+        auth = bearer(self.owner)
+        for url in ("https://courier.example.com/track", "http://courier.example.com/{tracking}", "https://127.0.0.1/{tracking}"):
+            r = self.client.patch(f"/api/logistics/couriers/{self.gig.id}", {"api_url": url}, content_type="application/json", **auth)
+            self.assertEqual(r.status_code, 422, url)
+        r = self.client.patch(f"/api/logistics/couriers/{self.gig.id}", {"is_active": True}, content_type="application/json", **auth)
+        self.assertTrue(r.json()["has_api_key"])
+
+
+class TrackerParseTests(TestCase):
+    def test_reads_dhl_style_and_generic_json(self):
+        from . import trackers
+        dhl = {"shipments": [{"events": [
+            {"timestamp": "2026-12-13T10:00:00", "description": "Shipment picked up", "location": {"address": {"addressLocality": "Lagos"}}},
+            {"timestamp": "2026-12-14T09:30:00Z", "description": "Arrived at facility"}]}]}
+        ev = trackers.parse(dhl)
+        self.assertEqual([e["text"] for e in ev], ["Shipment picked up", "Arrived at facility"])
+        self.assertEqual(ev[0]["place"], "Lagos")
+        generic = {"data": {"tracking_history": [{"status": "Delivery attempt failed", "created_at": "2026-12-15 12:00:00"}]}}
+        self.assertEqual(trackers.map_status(trackers.parse(generic)[0]["text"]), "failed")
+        self.assertEqual(trackers.parse({"nothing": "here"}), [])
+
+    def test_status_keywords(self):
+        from . import trackers
+        for text, want in [("Delivered", "delivered"), ("Not delivered", "failed"), ("Out for delivery", "out_for_delivery"),
+                           ("Shipment picked up", "picked_up"), ("Departed facility", "in_transit"),
+                           ("Returned to sender", "returned"), ("Order created", None)]:
+            self.assertEqual(trackers.map_status(text), want, text)
+
+    def test_redirects_and_private_addresses_are_refused(self):
+        from . import trackers
+        c = Courier(code="other", name="X", api_url="https://127.0.0.1/{tracking}", api_key="k")
+        with self.assertRaises(trackers.TrackingError):
+            trackers.fetch(c, "A1", services.public_url_problem)
+
+
 class PublicApiTests(Base):
     def setUp(self):
         super().setUp()

@@ -11,7 +11,7 @@ from pydantic import Field
 from app.auth import JWTAuth
 from app.throttles import user_throttle
 
-from . import pricing, services
+from . import pricing, services, trackers
 from .models import ApiKey, Courier, Customer, LogisticsCompany, RateRule, Shipment, WebhookLog, Zone
 
 router = Router()
@@ -44,6 +44,8 @@ def _shipment(s: Shipment, *, events=False):
         "suggested_courier": s.suggested_courier.name if s.suggested_courier_id else None,
         "suggested_fee": str(s.suggested_fee) if s.suggested_fee is not None else None,
         "is_new": s.seen_at is None and s.status == Shipment.NEW,
+        "last_tracked_at": s.last_tracked_at.isoformat() if s.last_tracked_at else None, "tracking_note": s.tracking_note,
+        "live_tracking": bool(s.courier_id and trackers.available(s.courier)),
         "created_at": s.created_at.isoformat(), "updated_at": s.updated_at.isoformat(),
     }
     if events:
@@ -53,7 +55,9 @@ def _shipment(s: Shipment, *, events=False):
 
 
 def _courier(c: Courier):
-    return {"id": c.id, "code": c.code, "name": c.name, "is_active": c.is_active, "tracking_url": c.tracking_url}
+    return {"id": c.id, "code": c.code, "name": c.name, "is_active": c.is_active, "tracking_url": c.tracking_url,
+            "api_url": c.api_url, "api_key_header": c.api_key_header, "has_api_key": bool(c.api_key),
+            "live_tracking": trackers.available(c)}  # the key itself is never sent back
 
 
 def _zone(z: Zone):
@@ -189,6 +193,7 @@ def assign_order(request, reference: str, payload: AssignIn):
         raise HttpError(422, "Choose one of your couriers.")
     _run(services.assign, s, courier, tracking_number=payload.tracking_number, fee=payload.fee,
          actor=request.auth.get_full_name() or request.auth.email)
+    services.sync_tracking_later(_get(c, reference))
     return _shipment(_get(c, reference), events=True)
 
 
@@ -226,6 +231,7 @@ def set_tracking(request, reference: str, payload: TrackingIn):
     c = company_of(request)
     s = _get(c, reference)
     services.set_tracking(s, payload.tracking_number, actor=request.auth.get_full_name() or request.auth.email)
+    services.sync_tracking_later(_get(c, reference))
     return _shipment(_get(c, reference), events=True)
 
 
@@ -247,6 +253,21 @@ def seen(request):
     c = company_of(request)
     services.mark_seen(c, list(Shipment.objects.filter(company=c, seen_at__isnull=True).values_list("pk", flat=True)))
     return {"ok": True}
+
+
+@router.post("/orders/{reference}/refresh", auth=auth, throttle=[user_throttle("logistics_refresh", "30/m")])
+def refresh_order(request, reference: str):
+    """Ask the courier right now where this parcel is."""
+    c = company_of(request)
+    s = _get(c, reference)
+    _, problem = services.sync_tracking(s)
+    return {**_shipment(_get(c, reference), events=True), "refresh_problem": problem}
+
+
+@router.post("/track/refresh", auth=auth, throttle=[user_throttle("logistics_refresh_all", "12/m")])
+def refresh_all(request):
+    """Check every parcel on the road that hasn't been checked in the last 10 minutes (a few at a time)."""
+    return services.sync_company(company_of(request))
 
 
 @router.get("/poll", auth=auth)
@@ -282,18 +303,36 @@ def quote(request, payload: QuoteIn):
 # ---- couriers ----------------------------------------------------------------------------------
 
 class CourierIn(Schema):
-    name: str = Field(min_length=1, max_length=60)
-    code: str = Courier.OTHER
-    tracking_url: str = ""
-    is_active: bool = True
+    name: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    code: Optional[str] = None
+    tracking_url: Optional[str] = Field(default=None, max_length=300)
+    is_active: Optional[bool] = None
+    api_url: Optional[str] = Field(default=None, max_length=300)
+    api_key: Optional[str] = Field(default=None, max_length=200)  # omitted = keep the saved key; "" = remove it
+    api_key_header: Optional[str] = Field(default=None, max_length=40)
+
+
+def _check_api_url(url):
+    if url:
+        if "{tracking}" not in url:
+            raise HttpError(422, "The tracking API URL must contain {tracking} where the number goes.")
+        problem = services.public_url_problem(url.replace("{tracking}", "TEST"))
+        if problem:
+            raise HttpError(422, problem)
 
 
 @router.post("/couriers", auth=auth, throttle=[write_throttle])
 def add_courier(request, payload: CourierIn):
     c = company_of(request)
-    if Courier.objects.filter(company=c, name__iexact=payload.name).exists():
+    data = payload.dict(exclude_unset=True)
+    name = (data.get("name") or "").strip()
+    if not name:
+        raise HttpError(422, "Give the courier a name.")
+    if Courier.objects.filter(company=c, name__iexact=name).exists():
         raise HttpError(422, "You already have a courier with that name.")
-    return _courier(Courier.objects.create(company=c, **payload.dict()))
+    _check_api_url(data.get("api_url"))
+    data["name"] = name
+    return _courier(Courier.objects.create(company=c, **{k: v for k, v in data.items() if v is not None}))
 
 
 @router.patch("/couriers/{courier_id}", auth=auth, throttle=[write_throttle])
@@ -302,8 +341,17 @@ def edit_courier(request, courier_id: int, payload: CourierIn):
     courier = Courier.objects.filter(company=c, pk=courier_id).first()
     if courier is None:
         raise HttpError(404, "Courier not found.")
-    for k, v in payload.dict().items():
-        setattr(courier, k, v)
+    data = payload.dict(exclude_unset=True)
+    if data.get("name") is not None:
+        name = data["name"].strip()
+        if Courier.objects.filter(company=c, name__iexact=name).exclude(pk=courier.pk).exists():
+            raise HttpError(422, "You already have a courier with that name.")
+        data["name"] = name
+    if "api_url" in data:
+        _check_api_url(data["api_url"])
+    for k, v in data.items():
+        if v is not None:
+            setattr(courier, k, v)
     courier.save()
     return _courier(courier)
 

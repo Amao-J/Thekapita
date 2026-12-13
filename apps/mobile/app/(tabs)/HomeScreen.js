@@ -88,6 +88,7 @@ import {
   Keyboard,
 } from 'react-native';
 import { Text, TextInput } from '../../components/Text.jsx';
+import { Ionicons } from '@react-native-vector-icons/ionicons';
 
 import { authorizedRequest, getCurrentUser, logout } from '../../state/session.js';
 import { HOME, openModule } from '../../navigation/routes.js';
@@ -188,7 +189,7 @@ function IconButton({ styles, icon, label, onPress, badge }) {
         pressed && styles.pressed,
       ]}
     >
-      <Text style={styles.headerIcon}>{icon}</Text>
+      <Ionicons name={icon} size={24} color={INK} />
       {badge ? (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{badge}</Text>
@@ -281,17 +282,10 @@ export default function HomeScreen() {
           <View style={styles.headerActions}>
             <IconButton
               styles={styles}
-              icon="♧"
+              icon="notifications-outline"
               label="Notifications"
               badge={unread > 0 ? (unread > 99 ? '99+' : String(unread)) : ''}
               onPress={() => openApp('notifications')}
-            />
-
-            <IconButton
-              styles={styles}
-              icon="▦"
-              label="Open apps"
-              onPress={() => setActiveMenu('apps')}
             />
 
             <Pressable
@@ -406,10 +400,15 @@ export default function HomeScreen() {
                     <Text style={styles.allAppsText}>{item.icon}</Text>
                   </View>
                 ) : (
-                  <ServiceIcon id={item.id} style={styles.moduleIconSpacing} />
+                  <ServiceIcon id={item.id} size={46} style={styles.moduleIconSpacing} />
                 )}
 
-                <Text style={styles.moduleTitle} numberOfLines={1}>
+                <Text
+                  style={styles.moduleTitle}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                >
                   {item.title}
                 </Text>
 
@@ -801,14 +800,16 @@ function createStyles(colors) {
   },
 
   moduleCard: {
-    width: '48.3%',
-    minHeight: 144,
+    width: '23.5%',
+    minHeight: 108,
     backgroundColor: SOFT,
     borderWidth: 1,
     borderColor: BORDER,
-    borderRadius: 20,
-    padding: 16,
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
     justifyContent: 'center',
+    alignItems: 'center',
   },
 
   moduleCardPressed: {
@@ -818,8 +819,8 @@ function createStyles(colors) {
   },
 
   moduleIcon: {
-    width: 54,
-    height: 54,
+    width: 46,
+    height: 46,
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
@@ -832,16 +833,20 @@ function createStyles(colors) {
 
   moduleTitle: {
     fontFamily: fonts.heading,
-    fontSize: 16,
+    fontSize: 12,
     fontWeight: '700',
     color: INK,
-    marginBottom: 4,
+    marginBottom: 2,
+    alignSelf: 'stretch',
+    textAlign: 'center',
   },
 
   moduleDescription: {
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 10,
+    lineHeight: 13,
     color: MUTED,
+    alignSelf: 'stretch',
+    textAlign: 'center',
   },
 
   allAppsIcon: {
@@ -851,7 +856,7 @@ function createStyles(colors) {
   allAppsText: {
     color: colors.onPrimary,
     fontWeight: '800',
-    fontSize: 21,
+    fontSize: 17,
   },
 
   signOutButton: {
