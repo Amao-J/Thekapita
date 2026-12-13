@@ -109,3 +109,30 @@ export async function signInWithBiometric() {
     throw new Error('Could not reach theKapita. Check your connection and try again.');
   }
 }
+
+// ---- confirming payments ------------------------------------------------------------------------------
+// A separate, optional setting: ask for the fingerprint / Face ID / device passcode before money leaves the wallet
+// (transfers and withdrawals). It protects against someone using an unlocked phone; it does not store anything.
+const PAYMENT_AUTH_KEY = 'kapita.bio.payments';
+
+export async function isPaymentAuthEnabled() {
+  try {
+    return (await SecureStore.getItemAsync(PAYMENT_AUTH_KEY)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export async function setPaymentAuthEnabled(on) {
+  if (on) await SecureStore.setItemAsync(PAYMENT_AUTH_KEY, '1');
+  else await SecureStore.deleteItemAsync(PAYMENT_AUTH_KEY);
+}
+
+/** True when the payment may go ahead: the setting is off, or the person passed the check. */
+export async function confirmPayment(reason = 'Confirm payment') {
+  if (!(await isPaymentAuthEnabled())) return true;
+  const { available } = await getBiometricInfo();
+  if (!available) return true; // sensors removed since it was turned on: do not lock someone out of their own money
+  const result = await LocalAuthentication.authenticateAsync({ promptMessage: reason, cancelLabel: 'Cancel' });
+  return result.success;
+}

@@ -61,6 +61,13 @@
           "photosPermission": "Allow theKapita to access your photos so you can add pictures to your listings."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow theKapita to use the camera so you can scan a QR code to pay someone.",
+          "recordAudioAndroid": false
+        }
+      ],
       "@react-native-vector-icons/ionicons",
       "react-native-bottom-tabs",
       "expo-router",

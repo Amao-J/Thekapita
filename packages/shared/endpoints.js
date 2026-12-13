@@ -37,6 +37,7 @@ export const ENDPOINTS = Object.freeze({
     route: '/routing/route', // GET ?from_lat&from_lng&to_lat&to_lng -> road distance, traffic-aware ETA, polyline
   },
   rides: {
+    list: '/rides/', // GET ?limit&offset: your rides, newest first
     book: '/rides/book',
     detail: (ref) => `/rides/${encodeURIComponent(ref)}`,
     cancel: (ref) => `/rides/${encodeURIComponent(ref)}/cancel`,

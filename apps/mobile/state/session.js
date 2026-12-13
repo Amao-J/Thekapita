@@ -10,6 +10,7 @@
  * synchronous localStorage reads. Callers (screens) already await these.
  */
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import { request, ApiError } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { registerForPush, unregisterPush } from './push.js';
@@ -19,6 +20,23 @@ const REFRESH_KEY = 'kapita.refreshToken';
 
 let state = { accessToken: null, refreshToken: null, user: null };
 const listeners = new Set();
+
+const webSessionStorage = {
+  getItemAsync: async (key) => {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage.getItem(key);
+  },
+  setItemAsync: async (key, value) => {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
+  },
+  deleteItemAsync: async (key) => {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+  },
+};
+
+const secureStorage = Platform.OS === 'web'
+  ? webSessionStorage
+  : SecureStore;
 
 function notify() {
   listeners.forEach((fn) => fn(state));
@@ -43,8 +61,8 @@ export function getCurrentUser() {
  * previous session from the secure store. */
 export async function restoreSession() {
   const [accessToken, refreshToken] = await Promise.all([
-    SecureStore.getItemAsync(ACCESS_KEY),
-    SecureStore.getItemAsync(REFRESH_KEY),
+    secureStorage.getItemAsync(ACCESS_KEY),
+    secureStorage.getItemAsync(REFRESH_KEY),
   ]);
   state = { ...state, accessToken, refreshToken };
   if (accessToken) {
@@ -63,8 +81,8 @@ export async function restoreSession() {
 async function applyTokens(tokens) {
   state = { ...state, accessToken: tokens.access_token, refreshToken: tokens.refresh_token };
   await Promise.all([
-    SecureStore.setItemAsync(ACCESS_KEY, tokens.access_token),
-    SecureStore.setItemAsync(REFRESH_KEY, tokens.refresh_token),
+    secureStorage.setItemAsync(ACCESS_KEY, tokens.access_token),
+    secureStorage.setItemAsync(REFRESH_KEY, tokens.refresh_token),
   ]);
   notify();
 }
@@ -152,7 +170,7 @@ export async function logout() {
     }
   }
   state = { accessToken: null, refreshToken: null, user: null };
-  await Promise.all([SecureStore.deleteItemAsync(ACCESS_KEY), SecureStore.deleteItemAsync(REFRESH_KEY)]);
+  await Promise.all([secureStorage.deleteItemAsync(ACCESS_KEY), secureStorage.deleteItemAsync(REFRESH_KEY)]);
   notify();
 }
 

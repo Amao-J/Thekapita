@@ -7,22 +7,28 @@
 // </View>)
 // }
 
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, ScrollView, StatusBar, StyleSheet, Pressable, View } from 'react-native';
 import { Text, TextInput } from '../../components/Text.jsx';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { goBack, openModule, openWeb } from '../../navigation/routes.js';
+import { ENDPOINTS } from '@thekapita/shared/endpoints';
+import { newIdempotencyKey } from '../../api/client.js';
+import { authorizedRequest } from '../../state/session.js';
+import { canAfford, refreshBalanceQuietly, useWalletBalance } from '../../state/ledger.js';
+import { Sheet, errorMessage } from '../../components/ui.jsx';
+import RideTracker from '../../components/RideTracker.jsx';
+import MyRides from '../../components/MyRides.jsx';
 import { useTheme } from '../../theme/ThemeProvider.jsx';
 
 /**
  * theKapita Ride & Courier
  * Native Expo conversion of the supplied ride.html.
  *
- * Place in: apps/mobile/app/(tabs)/ride.js
- * Connect booking, contacts, wallet, dispatch, GPS, calling
- * and live tracking to your API.
+ * Booking, cancelling, the driver and live status are real (POST /rides/book, GET/POST /rides/{ref}); fares are the
+ * server's table. Parcel & courier has no backend yet (the website's is a demo too), so it says so instead of faking it.
  */
 
 const RideThemeContext = createContext(null);
@@ -33,22 +39,13 @@ function useRideTheme() {
   return context;
 }
 
+// `type` and `price` mirror the server's fare table (Backend app/api.py RIDE_FARES). The server charges its own fare;
+// the booking screen shows the fare it returns. No ETA or arrival time is shown: nothing provides one yet.
 const RIDE_OPTIONS = [
-  { name: 'Kapita Go', passengers: 4, description: 'Affordable compact everyday rides', eta: '3 mins away', price: 2200, arrival: '11:42 AM', icon: '' },
-  { name: 'Kapita Comfort', passengers: 4, description: 'Top-rated drivers & newer spacious cars', eta: '5 mins away', price: 3500, arrival: '11:44 AM', icon: '' },
-  { name: 'Kapita Keke Express', passengers: 3, description: 'Fast traffic-beating local commutes', eta: '1 min away', price: 1200, arrival: '11:40 AM', icon: '' },
-  { name: 'Kapita Executive', passengers: 4, description: 'Luxury SUVs for business meetings', eta: '8 mins away', price: 6500, arrival: '11:47 AM', icon: '' },
-];
-
-const PACKAGES = [
-  { name: 'Envelope & Doc', detail: 'Up to 1kg', price: 1500, category: 'Document / Envelope', icon: '' },
-  { name: 'Standard Box', detail: '1kg - 10kg', price: 2500, category: 'Small Box / Bag', icon: '' },
-  { name: 'Cargo / Van', detail: '10kg - 500kg', price: 8500, category: 'Bulk Freight / Van', icon: '' },
-];
-
-const CONTACTS = [
-  { name: 'Sarah Okafor', email: 'sarah@example.com', initials: 'SO' },
-  { name: 'David Oloyede', email: 'david@example.com', initials: 'DO' },
+  { name: 'Kapita Go', type: 'kapita_go', passengers: 4, description: 'Affordable compact everyday rides', price: 2200, icon: '' },
+  { name: 'Kapita Comfort', type: 'kapita_comfort', passengers: 4, description: 'Top-rated drivers & newer spacious cars', price: 3500, icon: '' },
+  { name: 'Kapita Keke Express', type: 'kapita_keke_express', passengers: 3, description: 'Fast traffic-beating local commutes', price: 1200, icon: '' },
+  { name: 'Kapita Executive', type: 'kapita_executive', passengers: 4, description: 'Luxury SUVs for business meetings', price: 6500, icon: '' },
 ];
 
 const money = (amount) => `₦${Number(amount).toLocaleString('en-NG')}`;
@@ -113,82 +110,69 @@ export default function Rides() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const [service, setService] = useState('ride');
-  const [pickup, setPickup] = useState(
-    'Current Location (Victoria Island, Lagos)'
-  );
+  const [pickup, setPickup] = useState('');
   const [destination, setDestination] = useState('');
   const [selectedRide, setSelectedRide] = useState(0);
-
-  const [parcelPickup, setParcelPickup] = useState(
-    '12 Lekki Phase 1, Lagos'
-  );
-  const [parcelDropoff, setParcelDropoff] = useState('');
-  const [selectedPackage, setSelectedPackage] = useState(0);
-  const [speed, setSpeed] = useState('standard');
-
-  const [splitVisible, setSplitVisible] = useState(false);
-  const [contactSearch, setContactSearch] = useState('');
-  const [selectedContacts, setSelectedContacts] = useState([]);
+  const [tracking, setTracking] = useState(null); // the booking being followed in the tracker sheet
+  const [booking, setBooking] = useState(false);
+  const [rideVersion, setRideVersion] = useState(0);
+  const rideKey = useRef({ signature: '', key: '' });
   const [menuVisible, setMenuVisible] = useState(false);
+  const wallet = useWalletBalance(); // the real wallet balance (was a made-up ₦245,500.00)
   const [networkOffline, setNetworkOffline] = useState(false);
 
   const ride = RIDE_OPTIONS[selectedRide];
-  const packageOption = PACKAGES[selectedPackage];
 
-  const parcelTotal =
-    packageOption.price + (speed === 'express' ? 1000 : 0);
+  // One idempotency key per distinct request, reused if the same request is retried after a dropped connection,
+  // so the same ride can never be booked (and charged) twice.
+  const keyFor = () => {
+    const signature = `${ride.type}|${pickup.trim()}|${destination.trim()}`;
+    if (rideKey.current.signature !== signature) rideKey.current = { signature, key: newIdempotencyKey() };
+    return rideKey.current.key;
+  };
 
-  const filteredContacts = useMemo(
-    () =>
-      CONTACTS.filter((c) =>
-        `${c.name} ${c.email}`
-          .toLowerCase()
-          .includes(contactSearch.toLowerCase())
-      ),
-    [contactSearch]
-  );
-
-  const yourShare = selectedContacts.length
-    ? Math.ceil(ride.price / (selectedContacts.length + 1))
-    : ride.price;
+  const bookRide = async () => {
+    setBooking(true);
+    try {
+      const result = await authorizedRequest(ENDPOINTS.rides.book, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': keyFor() },
+        body: { pickup: pickup.trim(), destination: destination.trim(), ride_type: ride.type },
+      });
+      refreshBalanceQuietly(); // the fare is charged when a driver is assigned
+      setRideVersion((v) => v + 1);
+      setTracking(result);
+    } catch (err) {
+      if (err?.status === 402) {
+        Alert.alert('Not enough in your wallet', err.message, [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Add money', onPress: () => openModule(router, 'wallet') },
+        ]);
+      } else {
+        Alert.alert('Could not book your ride', errorMessage(err, 'Please check your connection and try again.'));
+      }
+    } finally {
+      setBooking(false);
+    }
+  };
 
   const requestRide = () => {
     if (!pickup.trim() || !destination.trim()) {
-      Alert.alert(
-        'Missing location',
-        'Enter both pickup and destination locations.'
-      );
+      Alert.alert('Missing location', 'Enter both pickup and destination locations.');
       return;
     }
-
+    const enough = canAfford(ride.price);
     Alert.alert(
-      'Ride request',
-      `Your ${ride.name} request is ready. Connect this action to the ride-booking API.`
-    );
-  };
-
-  const requestDispatch = () => {
-    if (!parcelPickup.trim() || !parcelDropoff.trim()) {
-      Alert.alert(
-        'Missing address',
-        'Enter both pickup and receiver addresses.'
-      );
-      return;
-    }
-
-    Alert.alert(
-      'Courier dispatch',
-      `${packageOption.category} • ${money(parcelTotal)}. Connect this action to the dispatch API.`
-    );
-  };
-
-  const toggleContact = (name) => {
-    setSelectedContacts((current) =>
-      current.includes(name)
-        ? current.filter((item) => item !== name)
-        : current.length < 3
-          ? [...current, name]
-          : current
+      `Book ${ride.name}?`,
+      enough === false
+        ? `The fare is ${money(ride.price)}, which is more than your wallet balance. You can add money first.`
+        : `The fare of ${money(ride.price)} is charged from your wallet when a driver is assigned.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        enough === false
+          ? { text: 'Add money', onPress: () => openModule(router, 'wallet') }
+          : { text: 'Book ride', onPress: bookRide },
+      ]
     );
   };
 
@@ -242,8 +226,8 @@ export default function Rides() {
         <View style={styles.topNav}>
           {[
             { id: 'ride', label: '  Book Ride' },
-            { id: 'logistics', label: '  Logistics' },
-            { id: 'tracking', label: '  Tracking' },
+            { id: 'logistics', label: '  Parcel' },
+            { id: 'tracking', label: '  My Rides' },
           ].map((item) => (
             <Pressable
               key={item.id}
@@ -301,29 +285,6 @@ export default function Rides() {
           </Pressable>
         </View>
 
-        {service !== 'tracking' && (
-          <View style={styles.aiBanner}>
-            <Text style={styles.aiIcon}>✦</Text>
-            <View style={styles.aiCopy}>
-              <Text style={styles.aiTitle}>
-                Kapita AI Delivery Predictor
-              </Text>
-              <Text style={styles.aiText}>
-                Low traffic on Third Mainland Bridge. Express courier
-                dispatch is estimated to arrive in ~28 mins.
-              </Text>
-            </View>
-            <Pressable
-              onPress={() => {
-                setService('logistics');
-                setSpeed('express');
-              }}
-            >
-              <Text style={styles.aiAction}>Priority dispatch</Text>
-            </Pressable>
-          </View>
-        )}
-
         {service === 'ride' && (
           <>
             <SectionHeading
@@ -374,25 +335,6 @@ export default function Rides() {
               </Pressable>
             </View>
 
-            <Pressable
-              style={styles.splitBanner}
-              onPress={() => setSplitVisible(true)}
-            >
-              <View style={styles.splitIcon}>
-                <Text style={styles.splitIconText}>2</Text>
-              </View>
-              <View style={styles.flex}>
-                <Text style={styles.splitTitle}>
-                  Split Fare & Pool Trip
-                </Text>
-                <Text style={styles.splitDescription}>
-                  Share ride cost automatically with up to 3 nearby
-                  Kapita users
-                </Text>
-              </View>
-              <Text style={styles.saveBadge}>SAVE 40%</Text>
-            </Pressable>
-
             <SectionHeading
               title="Choose your ride"
               subtitle="Select the vehicle that works best for you."
@@ -421,12 +363,10 @@ export default function Rides() {
                   <Text style={styles.optionDescription}>
                     {item.description}
                   </Text>
-                  <Text style={styles.optionEta}>{item.eta}</Text>
                 </View>
 
                 <View style={styles.optionPrice}>
                   <Text style={styles.price}>{money(item.price)}</Text>
-                  <Text style={styles.arrival}>{item.arrival}</Text>
                   <View
                     style={[
                       styles.radio,
@@ -444,6 +384,7 @@ export default function Rides() {
             <AppButton
               title={`Request ${ride.name}  •  ${money(ride.price)}`}
               onPress={requestRide}
+              disabled={booking}
               style={styles.primaryAction}
             />
           </>
@@ -451,154 +392,23 @@ export default function Rides() {
                 {service === 'logistics' && (
           <>
             <SectionHeading
-              title="Parcel Booking & Dispatch"
-              subtitle="Instant bike, van and freight courier delivery across the city."
+              title="Parcel & courier"
+              subtitle="Door-to-door deliveries are coming soon."
             />
-
             <View style={styles.locationCard}>
-              <View style={styles.routeRail}>
-                <View style={styles.originDot} />
-                <View style={styles.routeLine} />
-                <View style={styles.destinationDot} />
-              </View>
-
               <View style={styles.locationFields}>
-                <View style={styles.inputWithIcon}>
-                  <Text style={styles.fieldIcon}>↑</Text>
-                  <View style={styles.flex}>
-                    <Field
-                      value={parcelPickup}
-                      onChangeText={setParcelPickup}
-                      placeholder="Pickup address & sender phone"
-                    />
-                  </View>
-                </View>
-
-                <View style={styles.inputWithIcon}>
-                  <Text style={styles.fieldIcon}>↓</Text>
-                  <View style={styles.flex}>
-                    <Field
-                      value={parcelDropoff}
-                      onChangeText={setParcelDropoff}
-                      placeholder="Receiver destination & phone"
-                    />
-                  </View>
-                </View>
+                <Text style={styles.splitTitle}>Not available yet</Text>
+                <Text style={styles.splitDescription}>
+                  We are still building parcel dispatch, so there is nothing to book here for now. Taxi rides work today.
+                  Businesses can already create deliveries with the Logistics API dashboard.
+                </Text>
               </View>
             </View>
-
-            <SectionHeading title="Select package type & weight" />
-
-            <View style={styles.packageGrid}>
-              {PACKAGES.map((item, index) => (
-                <Pressable
-                  key={item.name}
-                  onPress={() => setSelectedPackage(index)}
-                  style={[
-                    styles.packageCard,
-                    selectedPackage === index && styles.optionSelected,
-                  ]}
-                >
-                  <Text style={styles.packageEmoji}>{item.icon}</Text>
-                  <Text style={styles.packageName}>{item.name}</Text>
-                  <Text style={styles.packageDetail}>{item.detail}</Text>
-                  <Text style={styles.packagePrice}>
-                    {money(item.price)}
-                  </Text>
-                  <View
-                    style={[
-                      styles.radio,
-                      selectedPackage === index && styles.radioSelected,
-                    ]}
-                  >
-                    {selectedPackage === index && (
-                      <View style={styles.radioInner} />
-                    )}
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-
-            <SectionHeading title="Delivery speed" />
-
-            <Pressable
-              onPress={() => setSpeed('standard')}
-              style={[
-                styles.speedCard,
-                speed === 'standard' && styles.optionSelected,
-              ]}
-            >
-              <View
-                style={[
-                  styles.radio,
-                  speed === 'standard' && styles.radioSelected,
-                ]}
-              >
-                {speed === 'standard' && (
-                  <View style={styles.radioInner} />
-                )}
-              </View>
-              <View style={styles.flex}>
-                <Text style={styles.speedTitle}>Standard Delivery</Text>
-                <Text style={styles.speedDetail}>
-                  Same-day dispatch within 3 hours
-                </Text>
-              </View>
-              <Text style={styles.speedBadge}>REGULAR</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setSpeed('express')}
-              style={[
-                styles.speedCard,
-                speed === 'express' && styles.optionSelected,
-              ]}
-            >
-              <View
-                style={[
-                  styles.radio,
-                  speed === 'express' && styles.radioSelected,
-                ]}
-              >
-                {speed === 'express' && (
-                  <View style={styles.radioInner} />
-                )}
-              </View>
-              <View style={styles.flex}>
-                <Text style={styles.speedTitle}>
-                  Express Priority (+₦1,000)
-                </Text>
-                <Text style={styles.speedDetail}>
-                  Direct door-to-door dispatch under 45 mins
-                </Text>
-              </View>
-              <Text style={[styles.speedBadge, styles.expressBadge]}>
-                FASTEST
-              </Text>
-            </Pressable>
-
-            <View style={styles.vendorCard}>
-              <Text style={styles.vendorIcon}>🏪</Text>
-              <View style={styles.flex}>
-                <Text style={styles.vendorTitle}>
-                  Are you an E-commerce Vendor?
-                </Text>
-                <Text style={styles.vendorText}>
-                  Get up to 30% discount with a Kapita Business Courier
-                  Account.
-                </Text>
-              </View>
-              <AppButton
-                title="Learn more"
-                secondary
-                onPress={() => openWeb('logistics_business_api_dashboard.html')}
-              />
-            </View>
-
+            <AppButton title="Book a ride instead" onPress={() => switchService('ride')} style={styles.primaryAction} />
             <AppButton
-              title={`Dispatch Courier  •  ${money(parcelTotal)}`}
-              onPress={requestDispatch}
-              style={styles.primaryAction}
+              title="Logistics API dashboard"
+              secondary
+              onPress={() => openWeb('logistics_business_api_dashboard.html')}
             />
           </>
         )}
@@ -606,195 +416,17 @@ export default function Rides() {
         {service === 'tracking' && (
           <>
             <SectionHeading
-              title="Real-Time Shipment & Courier Radar"
-              subtitle="Live GPS tracking and proof-of-delivery confirmation."
+              title="My rides"
+              subtitle="Tap a ride to follow it live."
             />
-
-            <View style={styles.trackingCard}>
-              <View style={styles.trackingHeader}>
-                <View style={styles.liveBadge}>
-                  <View style={styles.liveDot} />
-                  <Text style={styles.liveText}>LIVE IN TRANSIT</Text>
-                </View>
-                <Text style={styles.trackingCode}>
-                  Waybill #KPT-LOG-99201
-                </Text>
-              </View>
-
-              <View style={styles.timeline}>
-                <View style={styles.timelineStep}>
-                  <View style={styles.timelineCircleDone}>
-                    <Text style={styles.timelineCheck}>✓</Text>
-                  </View>
-                  <Text style={styles.timelineLabel}>Picked Up</Text>
-                </View>
-
-                <View style={styles.timelineConnectorActive} />
-
-                <View style={styles.timelineStep}>
-                  <View style={styles.timelineCircleActive}>
-                    <Text style={styles.timelineTruck}>↗</Text>
-                  </View>
-                  <Text style={styles.timelineLabelActive}>
-                    On The Way
-                  </Text>
-                </View>
-
-                <View style={styles.timelineConnector} />
-
-                <View style={styles.timelineStep}>
-                  <View style={styles.timelineCircle}>
-                    <Text>⌂</Text>
-                  </View>
-                  <Text style={styles.timelineLabel}>Delivered</Text>
-                </View>
-              </View>
-
-              <View style={styles.driverCard}>
-                <View style={styles.driverAvatar}>
-                  <Text style={styles.driverInitials}>MI</Text>
-                </View>
-                <View style={styles.flex}>
-                  <Text style={styles.driverName}>
-                    Musa Ibrahim{' '}
-                    <Text style={styles.rating}>★ 4.9</Text>
-                  </Text>
-                  <Text style={styles.driverMeta}>
-                    Honda Rider • Bike License: KJA-881-QB
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={() =>
-                    Alert.alert(
-                      'Call courier',
-                      'Connect this button to your phone-call workflow.'
-                    )
-                  }
-                  style={styles.callButton}
-                >
-                  <Text style={styles.callGlyph}>☎</Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.otpCard}>
-                <Text style={styles.otpIcon}>✓</Text>
-                <View style={styles.flex}>
-                  <Text style={styles.otpTitle}>
-                    Digital OTP Verification Required
-                  </Text>
-                  <Text style={styles.otpDescription}>
-                    Share this 4-digit code with the rider upon arrival:
-                  </Text>
-                  <Text style={styles.otpCode}>8842</Text>
-                </View>
-              </View>
-
-              <Text style={styles.demoNote}>
-                Demo tracking information from the supplied HTML. Replace
-                with live shipment data from your backend.
-              </Text>
-            </View>
+            <MyRides version={rideVersion} onOpen={setTracking} />
           </>
         )}
       </ScrollView>
-      <Modal
-        visible={splitVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSplitVisible(false)}
-      >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setSplitVisible(false)}
-        >
-          <Pressable style={styles.modalCard} onPress={() => {}}>
-            <View style={styles.modalHeader}>
-              <View style={styles.flex}>
-                <Text style={styles.modalTitle}>
-                  Split Fare with Contacts
-                </Text>
-                <Text style={styles.modalSubtitle}>
-                  Request split payment from your co-riders.
-                </Text>
-              </View>
-              <Pressable onPress={() => setSplitVisible(false)}>
-                <Text style={styles.closeGlyph}>×</Text>
-              </Pressable>
-            </View>
 
-            <TextInput
-              value={contactSearch}
-              onChangeText={setContactSearch}
-              placeholder="Search contact or phone number"
-              placeholderTextColor="#9aa69f"
-              style={styles.field}
-            />
-
-            <Text style={styles.contactHint}>Select up to 3 contacts</Text>
-
-            {filteredContacts.map((contact) => {
-              const selected = selectedContacts.includes(contact.name);
-
-              return (
-                <Pressable
-                  key={contact.name}
-                  onPress={() => toggleContact(contact.name)}
-                  style={styles.contactRow}
-                >
-                  <View style={styles.contactAvatar}>
-                    <Text style={styles.contactInitials}>
-                      {contact.initials}
-                    </Text>
-                  </View>
-
-                  <View style={styles.flex}>
-                    <Text style={styles.contactName}>{contact.name}</Text>
-                    <Text style={styles.contactEmail}>{contact.email}</Text>
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.addContact,
-                      selected && styles.addedContact,
-                    ]}
-                  >
-                    {selected ? 'Added ✓' : 'Add +'}
-                  </Text>
-                </Pressable>
-              );
-            })}
-
-            <View style={styles.fareSummary}>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Total trip fare</Text>
-                <Text style={styles.summaryValue}>
-                  {money(ride.price)}
-                </Text>
-              </View>
-
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>
-                  Your estimated share
-                </Text>
-                <Text style={styles.shareValue}>
-                  {money(yourShare)}
-                </Text>
-              </View>
-            </View>
-
-            <AppButton
-              title="Send Split Request & Confirm"
-              onPress={() => {
-                setSplitVisible(false);
-                Alert.alert(
-                  'Split request',
-                  'Connect this action to your contacts and payment API.'
-                );
-              }}
-            />
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <Sheet visible={Boolean(tracking)} title="Your ride" onClose={() => setTracking(null)}>
+        {tracking ? <RideTracker booking={tracking} onClose={() => setTracking(null)} onChanged={() => setRideVersion((v) => v + 1)} /> : null}
+      </Sheet>
 
       <Modal
         visible={menuVisible}
@@ -815,7 +447,7 @@ export default function Rides() {
               <Text style={styles.balanceLabel}>
                 Available Wallet Balance
               </Text>
-              <Text style={styles.balanceAmount}>₦245,500.00</Text>
+              <Text style={styles.balanceAmount}>{wallet.display}</Text>
             </View>
 
             <Pressable
@@ -832,7 +464,7 @@ export default function Rides() {
               onPress={() => switchService('logistics')}
             >
               <Text style={styles.menuRowText}>
-                📦  Send Package / Delivery
+                📦  Parcel & Courier (soon)
               </Text>
             </Pressable>
 
@@ -841,7 +473,7 @@ export default function Rides() {
               onPress={() => switchService('tracking')}
             >
               <Text style={styles.menuRowText}>
-                📍  Track Active Shipments
+                📍  My Rides
               </Text>
             </Pressable>
 

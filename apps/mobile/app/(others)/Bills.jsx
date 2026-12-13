@@ -5,6 +5,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { newIdempotencyKey } from '../../api/client.js';
 import { authorizedRequest } from '../../state/session.js';
+import { refreshBalanceQuietly } from '../../state/ledger.js';
 import {
   Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Screen, Tabs, errorMessage, naira, useLoad, useStyles,
 } from '../../components/ui.jsx';
@@ -168,6 +169,7 @@ function PayForm({ category, biller, preset, onBack, onPaid }) {
         headers: { 'Idempotency-Key': idemKey },
         body: { biller_code: biller.biller_code, item_code: item.item_code, customer_id: customer.trim(), amount: String(payAmount), category: category.code },
       });
+      refreshBalanceQuietly(); // the wallet was debited (and refunded if it fails)
       onPaid({ ...payment, _canSave: !preset, _payee: { biller, item, customer: customer.trim(), customerName: verified?.name || '', category: category.code } });
     } catch (err) {
       setError(errorMessage(err, 'Payment failed. You have not been charged.'));

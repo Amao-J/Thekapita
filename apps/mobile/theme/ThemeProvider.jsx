@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Appearance, useColorScheme } from 'react-native';
+import { Appearance, Platform, useColorScheme } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { colors as lightColors } from './tokens.js';
 
@@ -41,6 +41,16 @@ const lightThemeColors = {
 
 const validPreferences = new Set(['system', 'light', 'dark']);
 
+const webThemeStorage = {
+  getItem: async (key) => {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage.getItem(key);
+  },
+  setItem: async (key, value) => {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
+  },
+};
+
 export function ThemeProvider({ children }) {
   const systemScheme = useColorScheme();
   const [preference, setPreferenceState] = useState('system');
@@ -48,7 +58,10 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     let active = true;
-    SecureStore.getItemAsync(THEME_PREFERENCE_KEY)
+    const getItem = Platform.OS === 'web'
+      ? webThemeStorage.getItem
+      : SecureStore.getItemAsync;
+    getItem(THEME_PREFERENCE_KEY)
       .then((saved) => {
         if (!active || !saved) return;
         if (!validPreferences.has(saved)) {
@@ -75,7 +88,11 @@ export function ThemeProvider({ children }) {
       throw new Error(`Unsupported theme preference: ${nextPreference}`);
     }
 
-    await SecureStore.setItemAsync(THEME_PREFERENCE_KEY, nextPreference);
+    if (Platform.OS === 'web') {
+      await webThemeStorage.setItem(THEME_PREFERENCE_KEY, nextPreference);
+    } else {
+      await SecureStore.setItemAsync(THEME_PREFERENCE_KEY, nextPreference);
+    }
     setPreferenceState(nextPreference);
     Appearance.setColorScheme(nextPreference === 'system' ? 'unspecified' : nextPreference);
   }, []);

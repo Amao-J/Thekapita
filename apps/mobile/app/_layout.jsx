@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import {
@@ -27,7 +27,7 @@ import { routeForNotification } from '../navigation/routes.js';
  * Tapping a push notification (app open, in the background, or launching the app) opens what it is about: the receipt
  * for money events, otherwise the module. Only while signed in; a tap while signed out lands on the landing page.
  */
-function NotificationRouter({ enabled }) {
+function NativeNotificationRouter({ enabled }) {
   const router = useRouter();
   const last = Notifications.useLastNotificationResponse();
   const handled = useRef(null);
@@ -42,6 +42,11 @@ function NotificationRouter({ enabled }) {
   }, [enabled, last, router]);
 
   return null;
+}
+
+function NotificationRouter({ enabled }) {
+  if (Platform.OS === 'web') return null;
+  return <NativeNotificationRouter enabled={enabled} />;
 }
 
 function RootContent() {

@@ -3,6 +3,7 @@ import { Alert, Image, Pressable, View } from 'react-native';
 import { Text } from '../../components/Text.jsx';
 import { newIdempotencyKey } from '../../api/client.js';
 import { authorizedRequest, getCurrentUser } from '../../state/session.js';
+import { refreshBalanceQuietly } from '../../state/ledger.js';
 import { addItem, cartTotal, clearCart, removeItem, setQty, useCart } from '../../state/marketCart.js';
 import {
   Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Pills, Screen, Sheet, Tabs, errorMessage, naira, request, useLoad, useStyles,
@@ -177,6 +178,7 @@ function Cart({ onOrdered }) {
         body: { items: cart.map((i) => ({ id: i.id, qty: i.qty, options: i.options })), delivery: form },
       });
       clearCart();
+      refreshBalanceQuietly(); // the order was paid from the wallet
       Alert.alert('Order placed', `${res.orders.length > 1 ? `${res.orders.length} orders` : 'Your order'} paid from your wallet and held in escrow until you confirm delivery.`);
       onOrdered();
     } catch (err) { setError(errorMessage(err, 'Could not place your order. You have not been charged.')); }
@@ -229,7 +231,7 @@ function Orders() {
 
   async function act(ref, action) {
     setBusyRef(ref);
-    try { await authorizedRequest(`/marketplace/orders/${encodeURIComponent(ref)}/${action}`, { method: 'POST' }); await orders.reload(); }
+    try { await authorizedRequest(`/marketplace/orders/${encodeURIComponent(ref)}/${action}`, { method: 'POST' }); refreshBalanceQuietly(); await orders.reload(); } // a cancel refunds the wallet
     catch (err) { Alert.alert('Could not update order', errorMessage(err)); }
     finally { setBusyRef(''); }
   }

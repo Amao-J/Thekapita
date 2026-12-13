@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
 import { Text } from './Text.jsx';
 import { Btn, Card, ErrorBox, Field, errorMessage, naira, useStyles } from './ui.jsx';
 import { newIdempotencyKey } from '../api/client.js';
-import { lookupRecipient, sendMoney } from '../state/ledger.js';
+import { canAfford, sendMoney } from '../state/ledger.js';
+import { confirmPayment } from '../state/biometric.js';
+import { useRecipientCheck } from './wallet/useRecipientCheck.js';
 import { fonts, spacing } from '../theme/tokens.js';
 
 /**
@@ -14,8 +16,6 @@ import { fonts, spacing } from '../theme/tokens.js';
  * Money moves only in step 3's request, to the canonical KPT- id that was confirmed, with one idempotency key
  * per reviewed transfer so a retry after a dropped connection cannot debit twice.
  */
-const CHECK_DELAY_MS = 450;
-
 function formatWhen(iso) {
   const date = new Date(iso);
   const d = Number.isFinite(date.getTime()) ? date : new Date();
@@ -26,70 +26,33 @@ function formatWhen(iso) {
   }
 }
 
-export default function SendMoney({ onClose, onSent }) {
+export default function SendMoney({ onClose, onSent, initialRecipient = '' }) {
   const { colors } = useStyles();
+  const recipient = useRecipientCheck();
   const [step, setStep] = useState('form'); // form | confirm | done
-  const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
-  const [check, setCheck] = useState({ state: 'idle', message: '' }); // idle | busy | ok | bad
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(null); // { owner, amount, key } for the transfer under review
   const [receipt, setReceipt] = useState(null);
-  const seq = useRef(0);
-  const timer = useRef(null);
-  const checked = useRef({ query: '', owner: null });
+  const { preset } = recipient;
 
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  /** Looks up who owns the ID in the box (reusing the last answer when the text has not changed). */
-  async function runCheck(raw) {
-    clearTimeout(timer.current);
-    const query = raw.trim();
-    if (!query) {
-      seq.current += 1;
-      checked.current = { query: '', owner: null };
-      setCheck({ state: 'idle', message: '' });
-      return null;
-    }
-    if (checked.current.owner && checked.current.query === query) return checked.current.owner;
-    const id = seq.current + 1;
-    seq.current = id;
-    setCheck({ state: 'busy', message: 'Checking account…' });
-    try {
-      const owner = await lookupRecipient(query);
-      if (id !== seq.current) return null; // the box changed while we were asking
-      checked.current = { query, owner };
-      setCheck({ state: 'ok', message: `✓ ${owner.full_name} (${owner.kapita_id})` });
-      return owner;
-    } catch (err) {
-      if (id !== seq.current) return null;
-      setCheck({ state: 'bad', message: errorMessage(err, 'Could not check this account. Try again.') });
-      return null;
-    }
-  }
-
-  function onChangeTo(text) {
-    setTo(text);
-    setError('');
-    clearTimeout(timer.current);
-    if (checked.current.query !== text.trim()) {
-      seq.current += 1;
-      checked.current = { query: '', owner: null };
-      setCheck({ state: 'idle', message: '' });
-    }
-    if (text.trim().length >= 3) timer.current = setTimeout(() => runCheck(text), CHECK_DELAY_MS);
-  }
+  // Opened for a scanned QR code or a saved recipient: show whose account it is straight away.
+  useEffect(() => {
+    if (initialRecipient) preset(initialRecipient);
+  }, [initialRecipient, preset]);
 
   async function review() {
     setError('');
     const value = Number(amount);
-    if (!to.trim()) { setError('Enter a Kapita ID, @handle or email.'); return; }
+    if (!recipient.text.trim()) { setError('Enter a Kapita ID, @handle or email.'); return; }
     if (!Number.isFinite(value) || value <= 0) { setError('Enter an amount greater than zero.'); return; }
     setBusy(true);
-    const owner = await runCheck(to);
+    const owner = await recipient.confirmNow();
     setBusy(false);
     if (!owner) { setError('We could not find that account. Check the ID and try again.'); return; }
+    // Warn (don't block: the server is the authority) when the wallet clearly cannot cover it.
+    if (canAfford(value) === false) { setError('That is more than your wallet balance. Add money first or lower the amount.'); return; }
     setPending({ owner, amount: value, key: newIdempotencyKey() });
     setStep('confirm');
   }
@@ -97,6 +60,7 @@ export default function SendMoney({ onClose, onSent }) {
   async function send() {
     if (!pending) return;
     setError('');
+    if (!(await confirmPayment(`Confirm sending ${naira(pending.amount)}`))) { setError('Payment not confirmed.'); return; }
     setBusy(true);
     try {
       const result = await sendMoney(pending.owner.kapita_id, pending.amount, undefined, pending.key);
@@ -110,6 +74,7 @@ export default function SendMoney({ onClose, onSent }) {
     }
   }
 
+  const { check } = recipient;
   const checkColor = check.state === 'ok' ? colors.emeraldDark : check.state === 'bad' ? colors.danger : colors.muted;
 
   if (step === 'done' && receipt) {
@@ -170,13 +135,13 @@ export default function SendMoney({ onClose, onSent }) {
   return (
     <View style={{ gap: spacing.md }}>
       <View>
-        <Field label="Recipient" value={to} onChangeText={onChangeTo} onBlur={() => runCheck(to)} placeholder="Kapita ID, @handle or email"
+        <Field label="Recipient" value={recipient.text} onChangeText={recipient.change} onBlur={recipient.confirmNow} placeholder="Kapita ID, @handle or email"
           autoCapitalize="none" autoCorrect={false} />
         {check.message ? <Text accessibilityLiveRegion="polite" style={{ color: checkColor, fontSize: 13, fontWeight: '600', marginTop: 6 }}>{check.message}</Text> : null}
       </View>
       <Field label="Amount (₦)" value={amount} onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" placeholder="0.00" />
       <ErrorBox message={error} />
-      <Btn title="Review transfer" onPress={review} busy={busy} disabled={!to.trim() || !amount} />
+      <Btn title="Review transfer" onPress={review} busy={busy} disabled={!recipient.text.trim() || !amount} />
     </View>
   );
 }

@@ -5,6 +5,7 @@ import { Text, TextInput } from '../../components/Text.jsx';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { goBack, openModule } from '../../navigation/routes.js';
+import { useWalletBalance } from '../../state/ledger.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { buildDirectoryQuery, DIRECTORY_PAGE_SIZE } from '@thekapita/shared/directoryQuery';
 import { request } from '../../api/client.js';
@@ -217,6 +218,7 @@ export default function FoodScreen() {
 
   const [aiOpen, setAiOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const wallet = useWalletBalance(); // the real wallet balance (was a made-up ₦48,500.00)
   const [modal, setModal] = useState('');
 
   const [dish, setDish] = useState(dishes[0]);
@@ -410,7 +412,7 @@ export default function FoodScreen() {
             onPress={() => openModule(router, 'wallet')}
           >
             <Text style={s.sub}>Cleared Escrow Wallet</Text>
-            <Text style={s.balanceValue}>₦48,500.00</Text>
+            <Text style={s.balanceValue}>{wallet.display}</Text>
           </Pressable>
 
           {[
