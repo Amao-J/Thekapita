@@ -49,10 +49,11 @@ export default function Activity({ version }) {
       <ErrorBox message={txs.error} onRetry={txs.reload} />
       {txs.loading ? <Loading /> : null}
       {!txs.loading && !txs.error && rows.length === 0 ? <Empty icon="🧾" title="No transactions yet" hint="Money you receive, send or spend shows up here." /> : null}
-      {rows.map((t) => {
+      {rows.map((t, i) => {
         const credit = t.kind === 'credit';
         return (
-          <Card key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          // `id` is the ledger reference, which repeats (e.g. a bill payment and its refund), so it can't be the key on its own.
+          <Card key={`${t.id}:${t.kind}:${t.created_at}:${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
             <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: credit ? colors.successSurface : colors.surface, borderWidth: 1, borderColor: credit ? colors.successBorder : colors.border, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: credit ? colors.emeraldDark : colors.ink, fontSize: 18, fontWeight: '800' }}>{credit ? '↙' : '↗'}</Text>
             </View>
