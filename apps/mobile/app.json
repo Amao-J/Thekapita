@@ -48,6 +48,7 @@
         }
       ],
       "expo-secure-store",
+      "expo-font",
       [
         "expo-local-authentication",
         {
