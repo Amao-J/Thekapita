@@ -185,10 +185,10 @@ class SocialAccount(models.Model):
 
 class RideBooking(models.Model):
     class RideType(models.TextChoices):
-        GO = "kapita_go", "Kapita Go"
-        COMFORT = "kapita_comfort", "Kapita Comfort"
-        KEKE_EXPRESS = "kapita_keke_express", "Kapita Keke Express"
-        EXECUTIVE = "kapita_executive", "Kapita Executive"
+        GO = "kapita_go", "theKapita Go"
+        COMFORT = "kapita_comfort", "theKapita Comfort"
+        KEKE_EXPRESS = "kapita_keke_express", "theKapita Keke Express"
+        EXECUTIVE = "kapita_executive", "theKapita Executive"
 
     class Status(models.TextChoices):
         REQUESTED = "requested", "Requested"

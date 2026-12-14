@@ -234,7 +234,7 @@ def get_listing(request, listing_id: int):
     if l is None:
         raise HttpError(404, "Listing not found.")
     reviews = [
-        {"id": r.id, "author": r.user.first_name or "Kapita user", "rating": r.rating,
+        {"id": r.id, "author": r.user.first_name or "theKapita user", "rating": r.rating,
          "comment": r.comment, "created_at": r.created_at.isoformat()}
         for r in l.reviews.select_related("user")[:30]
     ]
@@ -373,7 +373,7 @@ def post_review(request, listing_id: int, payload: ReviewIn):
     r, _ = Review.objects.update_or_create(
         listing=l, user=request.auth, defaults={"rating": payload.rating, "comment": payload.comment.strip()}
     )
-    return 201, {"id": r.id, "author": request.auth.first_name or "Kapita user", "rating": r.rating,
+    return 201, {"id": r.id, "author": request.auth.first_name or "theKapita user", "rating": r.rating,
                  "comment": r.comment, "created_at": r.created_at.isoformat()}
 
 

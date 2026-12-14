@@ -137,7 +137,7 @@ async function fetchLiveWalletBalance() {
     const { balance } = await refreshBalance();
     if (balance != null) updateWalletBalanceDisplay(Number(balance));
   } catch (error) {
-    console.warn('[Kapita Pay] Could not refresh wallet balance:', error);
+    console.warn('[theKapita Pay] Could not refresh wallet balance:', error);
   }
 }
 

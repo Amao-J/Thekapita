@@ -14,7 +14,7 @@ const PROVIDERS = [
   { id: 'rita', name: 'Dr. Rita Okon', kind: 'Video consult', fee: 5000, icon: '🩺', blurb: 'General practitioner, encrypted video consultation.' },
   { id: 'stnick', name: 'St. Nicholas Hospital', kind: 'In-person', fee: 15000, icon: '🏥', blurb: 'Outpatient consultation with a licensed specialist.' },
   { id: 'evercare', name: 'Evercare Hospital Lekki', kind: 'Cardiology', fee: 30000, icon: '❤️', blurb: 'Cardiology review and diagnostics.' },
-  { id: 'lab', name: 'Kapita Diagnostics Lab', kind: 'Home visit', fee: 12500, icon: '🧪', blurb: 'Sample collection at home, results online.' },
+  { id: 'lab', name: 'theKapita Diagnostics Lab', kind: 'Home visit', fee: 12500, icon: '🧪', blurb: 'Sample collection at home, results online.' },
   { id: 'zen', name: 'Zen Wellness & Nutrition', kind: 'Wellness', fee: 10000, icon: '🥗', blurb: 'Personalised diet and wellness programmes.' },
 ];
 const SERVICES = [

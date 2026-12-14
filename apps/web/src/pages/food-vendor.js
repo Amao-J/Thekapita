@@ -364,10 +364,9 @@ function chooseDishPhoto(dish) {
 
 function handleWithdrawal(e) {
   e.preventDefault();
-  // Honest placeholder: there is no bank-transfer provider (Paystack/Monnify transfers) connected yet, so
-  // pretending to pay out would be a lie. Released earnings stay safely in the Kapita wallet meanwhile.
+ 
   closeModal('withdrawModal');
-  toast('Bank withdrawals are not live yet. Your earnings stay safe in your Kapita wallet.');
+  toast('Bank withdrawals are not live yet. Your earnings stay safe in your wallet on theKapita.');
 }
 
 /* ---------- tabs, dropdowns, a11y (same behaviour as before) ---------- */

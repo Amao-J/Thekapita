@@ -317,7 +317,7 @@ const pharmacyCatalogs = {
 };
 
 const labCatalogs = {
-  'Kapita Diagnostics Lab': [
+  'theKapita Diagnostics Lab': [
     { name: 'Comprehensive Lipid Panel', price: 12500, img: 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=150&q=80', desc: 'Cholesterol and glucose profile.' },
     { name: 'Full Malaria & Widal Test', price: 8000, img: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=150&q=80', desc: 'Parasite and typhoid screening.' }
   ]

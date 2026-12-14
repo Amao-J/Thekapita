@@ -225,7 +225,7 @@ function renderRide(ride, previous) {
   setText('activeTripTypePill', step.pill);
   setText('activeTripFare', money(ride.fare));
   setText('customerName', ride.rider_name);
-  setText('customerMeta', `You earn ${money(ride.payout)} \u2022 Paid via Kapita Wallet`);
+  setText('customerMeta', `You earn ${money(ride.payout)} \u2022 Paid via theKapita Wallet`);
   const call = $('customerCall');
   call.href = ride.rider_phone ? `tel:${ride.rider_phone}` : '#';
   call.style.display = ride.rider_phone ? '' : 'none';

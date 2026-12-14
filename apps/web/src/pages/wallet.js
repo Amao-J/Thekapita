@@ -461,7 +461,7 @@ function openWalletModal(actionType, recipientId = '') {
     `;
   } else if (actionType === 'beneficiary') {
     title.textContent = 'Add Beneficiary';
-    subtitle.textContent = 'Save a Kapita account for a future transfer';
+    subtitle.textContent = 'Save a recipient on theKapita for future transfers';
     content.innerHTML = `
       <form class="wallet-modal-form" id="beneficiaryForm" onsubmit="saveBeneficiary(event)" novalidate>
         <div class="form-group">
@@ -469,7 +469,7 @@ function openWalletModal(actionType, recipientId = '') {
           <input type="text" id="beneficiaryName" name="name" class="form-control" placeholder="Enter a name to recognize them" maxlength="80" autocomplete="name" required />
         </div>
         <div class="form-group">
-          <label for="beneficiaryRecipient">Kapita ID or handle</label>
+          <label for="beneficiaryRecipient">theKapita ID or handle</label>
           <input type="text" id="beneficiaryRecipient" name="recipient" class="form-control" placeholder="KPT-123ABC or @handle" autocomplete="off" required />
           <p class="wallet-form-help">We’ll verify the account and save this ID or handle for future transfers. No amount is needed.</p>
         </div>
@@ -502,7 +502,7 @@ function openWalletModal(actionType, recipientId = '') {
       <form class="wallet-modal-form" id="sendMoneyForm" onsubmit="executeSend(event)" novalidate>
         <div class="form-group">
           <label for="sendRecipient">Recipient</label>
-          <input type="text" id="sendRecipient" name="recipient" placeholder="Kapita ID, @handle, or email" class="form-control" autocomplete="off" required aria-describedby="sendRecipientCheck" oninput="scheduleRecipientCheck()" onblur="checkRecipient()" />
+          <input type="text" id="sendRecipient" name="recipient" placeholder="theKapita ID, @handle, or email" class="form-control" autocomplete="off" required aria-describedby="sendRecipientCheck" oninput="scheduleRecipientCheck()" onblur="checkRecipient()" />
           <p id="sendRecipientCheck" class="recipient-check" role="status" aria-live="polite"></p>
         </div>
         <div class="form-group">
@@ -520,28 +520,28 @@ function openWalletModal(actionType, recipientId = '') {
     resetSendFlow();
   } else if (actionType === 'receive') {
     title.textContent = 'Receive Money';
-    subtitle.textContent = 'Scan QR code or share your universal Kapita ID';
+    subtitle.textContent = 'Scan a QR code or share your universal ID from theKapita';
     content.innerHTML = `
       <div class="text-center">
         <div style="background: #ffffff; padding: 16px; border-radius: 20px; width: 180px; margin: 0 auto 16px; border: 1px solid #e5e7eb; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
-          <canvas class="qr-svg" data-kapita-qr aria-label="Kapita ID QR code"></canvas>
+          <canvas class="qr-svg" data-kapita-qr aria-label="theKapita ID QR code"></canvas>
         </div>
         <h4>${escapeHtml(getCurrentUser()?.full_name)}</h4>
         <p style="font-size: 13px; color: #666; margin-bottom: 16px;">${escapeHtml(getCurrentUser()?.handle ? '@' + getCurrentUser().handle + ' • ' : '')}${escapeHtml(getCurrentUser()?.kapita_id)}</p>
-        <button type="button" class="btn-secondary w-full" onclick="copyMyKapitaId()">Copy Kapita ID Tag</button>
+        <button type="button" class="btn-secondary w-full" onclick="copyMyKapitaId()">Copy theKapita ID Tag</button>
       </div>
     `;
     const qrCanvas = content.querySelector('[data-kapita-qr]');
     const user = getCurrentUser();
     if (user?.kapita_id) {
       renderKapitaQr(qrCanvas, user.kapita_id).catch(() => {
-        notify('Could not create your Kapita ID QR code.', 'error');
+        notify('Could not create the QR code for your theKapita ID.', 'error');
       });
     } else {
       hydrateProfile()
         .then((profile) => renderKapitaQr(qrCanvas, profile?.kapita_id))
         .catch(() => {
-          notify('Could not load your Kapita ID.', 'error');
+          notify('Could not load your theKapita ID.', 'error');
         });
     }
   } else if (actionType === 'withdraw') {
@@ -558,7 +558,7 @@ function openWalletModal(actionType, recipientId = '') {
     });
   } else if (actionType === 'scan') {
     title.textContent = 'Scan & Pay QR';
-    subtitle.textContent = 'Scan a Kapita ID to start a transfer';
+    subtitle.textContent = 'Scan an ID from theKapita to start a transfer';
     content.innerHTML = `
       <div style="text-align: center;">
         <video id="kapitaQrVideo" playsinline style="width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; background: #111;"></video>
@@ -607,7 +607,7 @@ async function startKapitaQrScanner() {
 
       const recipientId = result.getText().trim();
       if (!/^KPT-[A-F0-9]{6}$/i.test(recipientId)) {
-        status.textContent = 'This QR code is not a valid Kapita ID. Keep scanning or cancel.';
+        status.textContent = "This isn't a valid ID from theKapita. Keep scanning or cancel.";
         return;
       }
 
@@ -859,7 +859,7 @@ async function executeSend(event) {
   if (!recipient) {
     setFieldInvalid(recipientInput, true);
     recipientInput?.focus();
-    notify('Enter a Kapita ID, @handle, or email.', 'error');
+    notify('Enter your theKapita ID, @handle, or email.', 'error');
     return;
   }
 
@@ -912,7 +912,7 @@ async function saveBeneficiary(event) {
   if (!recipient) {
     setFieldInvalid(recipientInput, true);
     recipientInput?.focus();
-    notify('Enter a Kapita ID or @handle.', 'error');
+    notify('Enter your theKapita ID or @handle.', 'error');
     return;
   }
 
@@ -1123,9 +1123,9 @@ function copyMyKapitaId() {
   const id = getCurrentUser()?.kapita_id;
   if (!id) return;
   if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(id).then(() => notify('Kapita ID copied.', 'success')).catch(() => notify('Could not copy Kapita ID.', 'error'));
+    navigator.clipboard.writeText(id).then(() => notify('theKapita ID copied.', 'success')).catch(() => notify('Could not copy theKapita ID.', 'error'));
   } else {
-    notify(`Kapita ID: ${id}`, 'info');
+    notify(`theKapita ID: ${id}`, 'info');
   }
 }
 
@@ -1201,7 +1201,7 @@ function renderRecipients() {
         <div class="rec-card-top">
           <span class="network-badge internal">
             <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
-            Kapita Network
+            theKapita Network
           </span>
         </div>
         <div class="rec-avatar-lg">

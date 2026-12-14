@@ -1,7 +1,7 @@
 """Logistics companies on theKapita and the orders they fulfil.
 
 Three parties: theKapita (platform, and a source of orders), the logistics company (dashboard user, picks a courier
-and a fee for every order) and whoever sends it work (Kapita itself, or any other service holding one of the
+and a fee for every order) and whoever sends it work (theKapita itself, or any other service holding one of the
 company's API keys)."""
 import hashlib
 import secrets

@@ -30,7 +30,7 @@ import {
   signInWithBiometric,
   wasBiometricDeclined,
 } from '../../state/biometric.js';
-import { LANDING } from '../../navigation/routes.js';
+import { HOME, LANDING } from '../../navigation/routes.js';
 import { radii, spacing, typography } from '../../theme/tokens.js';
 import { useTheme } from '../../theme/ThemeProvider.jsx';
 import Animated, {
@@ -87,7 +87,8 @@ const indicatorStyle = useAnimatedStyle(() => ({
     setError(null);
     setBusy(true);
     try {
-      await signInWithBiometric();
+      const signedIn = await signInWithBiometric();
+      if (signedIn) router.replace(HOME);
     } catch (err) {
       setError(err.message);
       setBio((b) => ({ ...b, enabled: false }));
@@ -161,6 +162,7 @@ const indicatorStyle = useAnimatedStyle(() => ({
         throw new Error('Google did not return an identity token.');
       }
       await loginWithGoogle(response.data.idToken);
+      router.replace(HOME);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not sign in with Google. Please try again.');
     } finally {
@@ -187,6 +189,7 @@ const indicatorStyle = useAnimatedStyle(() => ({
         credential.fullName?.familyName,
       ].filter(Boolean).join(' ');
       await loginWithApple(credential.identityToken, fullName);
+      router.replace(HOME);
     } catch (err) {
       if (err?.code !== 'ERR_REQUEST_CANCELED') {
         setError(err instanceof ApiError ? err.message : 'Could not sign in with Apple. Please try again.');
@@ -217,9 +220,11 @@ const indicatorStyle = useAnimatedStyle(() => ({
           phone: phone.trim(),
           password,
         });
+        router.replace(HOME);
         offerBiometric(email.trim(), password);
       } else {
         await login(identifier.trim(), password);
+        router.replace(HOME);
         offerBiometric(identifier.trim(), password);
       }
     } catch (err) {
@@ -319,7 +324,7 @@ const indicatorStyle = useAnimatedStyle(() => ({
             <Text style={styles.cardSubtitle}>
               {authMode === 'signup'
                 ? 'One identity for every theKapita module'
-                : 'Sign in to your theKapita account'}
+                : 'Sign in to your account on theKapita'}
             </Text> */}
 
             {error ? (

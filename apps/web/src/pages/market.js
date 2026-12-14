@@ -807,7 +807,7 @@ function renderProductDetail() {
           <div class="spec-row"><span>Seller</span><strong>${esc(product.seller_name || '—')}</strong></div>
           <div class="spec-row"><span>Category</span><strong>${esc(product.category_label || product.category || '—')}</strong></div>
           <div class="spec-row"><span>Photos</span><strong>${images.length}</strong></div>
-          <div class="spec-row"><span>Escrow Protection</span><strong>Kapita Pay Escrow</strong></div>
+          <div class="spec-row"><span>Escrow Protection</span><strong>theKapita Pay Escrow</strong></div>
         </div>
       </div>
     </div>
@@ -972,7 +972,7 @@ async function loadOrders() {
     const orders = await authorizedRequest('/marketplace/orders');
     setHtml(root, `
       <div class="orders-header-row">
-        <div><h2 class="cart-title">My Orders &amp; Tracking</h2><p class="cart-subtitle">Orders placed using your Kapita Pay wallet.</p></div>
+        <div><h2 class="cart-title">My Orders &amp; Tracking</h2><p class="cart-subtitle">Orders placed using your wallet on theKapita Pay.</p></div>
       </div>
       ${orders.length ? orders.map((order) => `
         <article class="order-card">

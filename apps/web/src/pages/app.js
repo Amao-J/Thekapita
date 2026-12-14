@@ -168,7 +168,7 @@ const placeholders = [
   "Search 'Ride to Airport'...",
   "Search 'Order Jollof'...",
   "Search 'Pay Electricity'...",
-  "Ask Kapita Brain AI..."
+  "Ask theKapita Brain AI..."
 ];
 
 let index = 0;

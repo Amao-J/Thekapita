@@ -14,7 +14,7 @@ const TERMINAL_STATUSES = ['cancelled', 'completed'];
 const RIDE_POLL_MS = 5000;
 
 let currentMainService = 'ride';
-let selectedRideType = 'Kapita Go';
+let selectedRideType = 'theKapita Go';
 let selectedRidePrice = 2200;
 let selectedPackageType = 'Document / Envelope';
 let selectedPackagePrice = 1500;
@@ -156,7 +156,7 @@ function renderActiveRideRequest() {
   const fareStatus = document.getElementById('rideFareStatus');
   if (fareStatus) {
     fareStatus.textContent = booking.charged
-      ? 'Charged to Kapita Pay Wallet'
+      ? 'Charged to theKapita Pay Wallet'
       : 'Charged when a driver is assigned';
   }
   if (cancelButton) cancelButton.disabled = !['requested', 'assigned', 'arrived'].includes(booking.status);
@@ -536,10 +536,10 @@ async function confirmRideBooking() {
   try {
     rideRequestKey ||= newIdempotencyKey();
     const rideTypes = {
-      'Kapita Go': 'kapita_go',
-      'Kapita Comfort': 'kapita_comfort',
-      'Kapita Keke Express': 'kapita_keke_express',
-      'Kapita Executive': 'kapita_executive',
+      'theKapita Go': 'kapita_go',
+      'theKapita Comfort': 'kapita_comfort',
+      'theKapita Keke Express': 'kapita_keke_express',
+      'theKapita Executive': 'kapita_executive',
     };
     // Points chosen on the map / by GPS are exact. Typed addresses are looked up (best effort) so the driver and the
     // live map can find them; a failed lookup never blocks booking.

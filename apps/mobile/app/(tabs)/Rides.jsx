@@ -42,10 +42,10 @@ function useRideTheme() {
 // `type` and `price` mirror the server's fare table (Backend app/api.py RIDE_FARES). The server charges its own fare;
 // the booking screen shows the fare it returns. No ETA or arrival time is shown: nothing provides one yet.
 const RIDE_OPTIONS = [
-  { name: 'Kapita Go', type: 'kapita_go', passengers: 4, description: 'Affordable compact everyday rides', price: 2200, icon: '' },
-  { name: 'Kapita Comfort', type: 'kapita_comfort', passengers: 4, description: 'Top-rated drivers & newer spacious cars', price: 3500, icon: '' },
-  { name: 'Kapita Keke Express', type: 'kapita_keke_express', passengers: 3, description: 'Fast traffic-beating local commutes', price: 1200, icon: '' },
-  { name: 'Kapita Executive', type: 'kapita_executive', passengers: 4, description: 'Luxury SUVs for business meetings', price: 6500, icon: '' },
+  { name: 'theKapita Go', type: 'kapita_go', passengers: 4, description: 'Affordable compact everyday rides', price: 2200, icon: '' },
+  { name: 'theKapita Comfort', type: 'kapita_comfort', passengers: 4, description: 'Top-rated drivers & newer spacious cars', price: 3500, icon: '' },
+  { name: 'theKapita Keke Express', type: 'kapita_keke_express', passengers: 3, description: 'Fast traffic-beating local commutes', price: 1200, icon: '' },
+  { name: 'theKapita Executive', type: 'kapita_executive', passengers: 4, description: 'Luxury SUVs for business meetings', price: 6500, icon: '' },
 ];
 
 const money = (amount) => `₦${Number(amount).toLocaleString('en-NG')}`;
@@ -485,7 +485,7 @@ export default function Rides() {
               }}
             >
               <Text style={styles.menuRowText}>
-                💳  Kapita Pay Wallet
+                💳  theKapita Pay Wallet
               </Text>
             </Pressable>
           </Pressable>

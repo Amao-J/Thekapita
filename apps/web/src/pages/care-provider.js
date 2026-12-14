@@ -88,7 +88,7 @@ const roleData = {
   },
   lab: {
     badge: 'Diagnostics Lab',
-    facilityName: 'Kapita Diagnostics Lab',
+    facilityName: 'theKapita Diagnostics Lab',
     metrics: [
       { label: "Lab Test Bookings", value: "14 Today" },
       { label: "Home Sample Pickups", value: "6 Dispatches" },

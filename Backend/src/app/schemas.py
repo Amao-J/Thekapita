@@ -249,7 +249,7 @@ class WalletBeneficiaryIn(Schema):
     def recipient_not_blank(cls, v: str) -> str:
         value = v.strip()
         if not value:
-            raise ValueError("Enter a Kapita ID, @handle or email.")
+            raise ValueError("Enter your theKapita ID, @handle or email.")
         return value
 
 

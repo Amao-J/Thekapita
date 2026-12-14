@@ -45,7 +45,7 @@ export default function SendMoney({ onClose, onSent, initialRecipient = '' }) {
   async function review() {
     setError('');
     const value = Number(amount);
-    if (!recipient.text.trim()) { setError('Enter a Kapita ID, @handle or email.'); return; }
+    if (!recipient.text.trim()) { setError('Enter your theKapita ID, @handle or email.'); return; }
     if (!Number.isFinite(value) || value <= 0) { setError('Enter an amount greater than zero.'); return; }
     setBusy(true);
     const owner = await recipient.confirmNow();
@@ -135,7 +135,7 @@ export default function SendMoney({ onClose, onSent, initialRecipient = '' }) {
   return (
     <View style={{ gap: spacing.md }}>
       <View>
-        <Field label="Recipient" value={recipient.text} onChangeText={recipient.change} onBlur={recipient.confirmNow} placeholder="Kapita ID, @handle or email"
+        <Field label="Recipient" value={recipient.text} onChangeText={recipient.change} onBlur={recipient.confirmNow} placeholder="theKapita ID, @handle or email"
           autoCapitalize="none" autoCorrect={false} />
         {check.message ? <Text accessibilityLiveRegion="polite" style={{ color: checkColor, fontSize: 13, fontWeight: '600', marginTop: 6 }}>{check.message}</Text> : null}
       </View>

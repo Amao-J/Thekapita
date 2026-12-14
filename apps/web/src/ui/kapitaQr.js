@@ -8,6 +8,6 @@ export async function renderKapitaQr(canvas, kapitaId) {
     errorCorrectionLevel: 'M',
     color: { dark: '#121212', light: '#ffffff' },
   });
-  canvas.setAttribute('aria-label', `QR code containing Kapita ID ${kapitaId}`);
+  canvas.setAttribute('aria-label', `QR code containing theKapita ID ${kapitaId}`);
   return true;
 }

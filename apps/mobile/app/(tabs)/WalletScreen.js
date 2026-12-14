@@ -129,7 +129,7 @@ export default function WalletScreen() {
       {tab === 'cards' ? (
         <Card style={{ alignItems: 'center', paddingVertical: spacing.xl }}>
           <Text style={{ fontSize: 40 }}>💳</Text>
-          <Text style={{ color: colors.ink, fontFamily: fonts.heading, fontSize: 18, fontWeight: '700' }}>Kapita Cards are coming soon</Text>
+          <Text style={{ color: colors.ink, fontFamily: fonts.heading, fontSize: 18, fontWeight: '700' }}>theKapita Cards are coming soon</Text>
           <Text style={{ color: colors.muted, fontSize: 13, textAlign: 'center' }}>Virtual and physical cards linked to your wallet are on the way. Nothing to set up yet.</Text>
         </Card>
       ) : null}

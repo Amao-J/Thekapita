@@ -75,11 +75,11 @@ def _send(email: str, code: str, row_id: int) -> None:
         minutes = int(CODE_TTL.total_seconds() // 60)
         html, text = render_code(
             "Reset your password",
-            "Use this code to reset your theKapita password. Don't share it with anyone.",
+            "Use this code to reset the password for your theKapita account. Don't share it with anyone.",
             code,
             f"It expires in {minutes} minutes. If you didn't ask for this, you can ignore this email; your password stays the same.",
         )
-        mail.send(to=email, subject="Your theKapita password reset code", html=html, text=text,
+        mail.send(to=email, subject="Password reset code for your theKapita account", html=html, text=text,
                   idempotency_key=f"pwreset-{row_id}")
     except Exception:  # noqa: BLE001 - the user can simply request another code
         log.exception("password reset email failed")

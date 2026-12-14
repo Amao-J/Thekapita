@@ -73,7 +73,7 @@ export default function Recipients({ version, onSend }) {
       ))}
       <Sheet visible={adding} title="Add recipient" onClose={() => setAdding(false)} footer={<Btn title="Save recipient" onPress={save} busy={busy} disabled={!r.text.trim()} />}>
         <View>
-          <Field label="Kapita ID or @handle" value={r.text} onChangeText={r.change} onBlur={r.confirmNow} placeholder="KPT-123ABC or @handle" autoCapitalize="none" autoCorrect={false} />
+          <Field label="theKapita ID or @handle" value={r.text} onChangeText={r.change} onBlur={r.confirmNow} placeholder="KPT-123ABC or @handle" autoCapitalize="none" autoCorrect={false} />
           {r.check.message ? <Text accessibilityLiveRegion="polite" style={{ color: checkColor, fontSize: 13, fontWeight: '600', marginTop: 6 }}>{r.check.message}</Text> : null}
         </View>
         <Field label="Nickname (optional)" value={nickname} onChangeText={setNickname} placeholder={owner ? 'Defaults to their name' : ''} maxLength={80} />

@@ -97,7 +97,7 @@ def create_shipment(company, *, source, recipient_name, recipient_phone, address
 
 
 def from_marketplace_order(order):
-    """theKapita hands a paid marketplace order to the company that takes Kapita's work. Never raises."""
+    """theKapita hands a paid marketplace order to the company that takes theKapita's work. Never raises."""
     try:
         company = LogisticsCompany.objects.filter(is_active=True, receives_kapita_orders=True).order_by("id").first()
         if company is None:

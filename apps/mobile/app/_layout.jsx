@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
-import * as Notifications from 'expo-notifications';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -29,17 +28,39 @@ import { routeForNotification } from '../navigation/routes.js';
  */
 function NativeNotificationRouter({ enabled }) {
   const router = useRouter();
-  const last = Notifications.useLastNotificationResponse();
   const handled = useRef(null);
 
   useEffect(() => {
-    if (!enabled || !last) return;
-    const id = last.notification.request.identifier;
-    if (handled.current === id) return;
-    handled.current = id;
-    const href = routeForNotification(last.notification.request.content.data);
-    if (href) setTimeout(() => router.push(href), 0); // after the navigator has mounted on a cold start
-  }, [enabled, last, router]);
+    if (!enabled || Platform.OS === 'web') return undefined;
+
+    let notifications;
+    try {
+      notifications = require('expo-notifications');
+    } catch {
+      return undefined;
+    }
+
+    const handleResponse = (response) => {
+      if (!response) return;
+      const id = response.notification.request.identifier;
+      if (handled.current === id) return;
+      handled.current = id;
+      const href = routeForNotification(response.notification.request.content.data);
+      if (href) setTimeout(() => router.push(href), 0);
+    };
+
+    let subscription;
+    try {
+      subscription = notifications.addNotificationResponseReceivedListener(handleResponse);
+      notifications.getLastNotificationResponseAsync()
+        .then(handleResponse)
+        .catch(() => {});
+    } catch {
+      return undefined;
+    }
+
+    return () => subscription?.remove();
+  }, [enabled, router]);
 
   return null;
 }

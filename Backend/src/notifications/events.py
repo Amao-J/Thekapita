@@ -18,7 +18,7 @@ def display_name(user):
 
 def password_changed(user, reset_id):
     notify(user, "password_changed", "Your password was changed",
-           "You just reset your theKapita password and were signed out of other devices. "
+           "You just reset the password for your theKapita account and were signed out of other devices. "
            "If this wasn't you, contact support right away.",
            data={"screen": "profile"}, dedupe_key=f"password-reset-{reset_id}")
 

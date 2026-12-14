@@ -5,17 +5,17 @@ import { Text } from '../Text.jsx';
 import { Btn, Loading, useStyles } from '../ui.jsx';
 import { spacing } from '../../theme/tokens.js';
 
-/** Scan & pay: reads another person's Kapita ID QR code (the raw `KPT-XXXXXX` text, as on the website). */
+/** Scan & pay: reads another person's theKapita ID QR code (the raw `KPT-XXXXXX` text, as on the website). */
 export default function Scanner({ onFound }) {
   const { colors } = useStyles();
   const [permission, requestPermission] = useCameraPermissions();
-  const [hint, setHint] = useState('Point the camera at a theKapita QR code.');
+  const [hint, setHint] = useState('Point the camera at a QR code from theKapita.');
   const handled = useRef(false);
 
   function onScanned({ data }) {
     if (handled.current) return;
     const match = /KPT-[A-F0-9]{6}/i.exec(String(data || ''));
-    if (!match) { setHint('That is not a theKapita QR code. Try again.'); return; }
+    if (!match) { setHint("That QR code isn't from theKapita. Try again."); return; }
     handled.current = true; // one scan only: the camera keeps firing until the sheet closes
     onFound(match[0].toUpperCase());
   }

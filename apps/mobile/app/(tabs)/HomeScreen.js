@@ -101,11 +101,11 @@ const PLACEHOLDERS = [
   "Search 'Ride to Airport'...",
   "Search 'Order Jollof'...",
   "Search 'Pay Electricity'...",
-  'Ask Kapita Brain AI...',
+  'Ask theKapita Brain AI...',
 ];
 
 const QUICK_ACTIONS = [
-  { id: 'wallet', title: 'Kapita Pay' },
+  { id: 'wallet', title: 'theKapita Pay' },
   { id: 'bills', title: 'Pay Bills' },
   { id: 'rides', title: 'Book Ride' },
   { id: 'eats', title: 'Order Chow' },
@@ -132,6 +132,12 @@ const MODULES = [
     id: 'haven',
     title: 'Haven',
     desc: 'Real Estate',
+  },
+
+  {
+    id:'directory',
+    title:'Directory',
+    desc:'Business Listings',
   },
   {
     id: 'care',
@@ -504,7 +510,7 @@ export default function HomeScreen() {
                   {user?.full_name || 'Your account'}
                 </Text>
                 <Text style={styles.accountEmail}>
-                  {user?.email || 'Manage your theKapita account'}
+                  {user?.email || 'Manage your account on theKapita'}
                 </Text>
 
                 <Pressable
