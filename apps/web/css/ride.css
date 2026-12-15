@@ -1287,3 +1287,34 @@ html, body.ride-page-body {
 .pick-map-btn:hover, .pick-map-btn:focus-visible { background: rgba(0, 138, 87, .12); outline: 2px solid transparent; }
 .pick-map-btn:focus-visible { outline-color: var(--emerald, #008a57); }
 .route-summary { margin: 8px 4px 0; font-size: 12px; font-weight: 600; color: #475569; }
+
+
+.ride-page-body .brand-title {
+  font-family: var(--font-heading, 'Bricolage Grotesque', sans-serif);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--black, #121212);
+  letter-spacing: -0.5px;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  margin: 0;
+}
+
+.ride-page-body .brand-title .prefix {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--black, #121212);
+  text-transform: lowercase;
+}
+
+.ride-page-body .brand-title .dot {
+  color: var(--emerald, #00d084);
+}
+
+.ride-page-body .brand-title .brand-sub {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--emerald-dark, #008a57);
+  margin-left: 4px;
+}
