@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>theKapita | one app, one wallet, one identity.</title>
   <script src="src/pages/theme.js"></script>
-  <!-- <script>
+  <script>
     (function () {
       try {
         const session = JSON.parse(localStorage.getItem('kapita.session.v1') || 'null');
@@ -16,7 +16,7 @@
         window.location.replace('landingpage.html');
       }
     })();
-  </script> -->
+  </script>
 
   <!-- SVG Favicon -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='30' fill='%23121212'/><text x='32' y='68' font-family='sans-serif' font-weight='800' font-size='52' fill='%23ffffff'>K</text><circle cx='72' cy='64' r='7' fill='%2300d084'/></svg>">
@@ -28,177 +28,6 @@
 
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/theme.css">
-
-  <style>
-    .coming-soon-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 9999;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      background: rgba(18, 18, 18, 0.65);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      opacity: 0;
-      transition: opacity 0.18s ease;
-    }
-
-    .coming-soon-backdrop.is-open {
-      opacity: 1;
-    }
-
-    .coming-soon-card {
-      width: 100%;
-      max-width: 400px;
-      background: #ffffff;
-      color: #121212;
-      border: 1px solid #e2e8f0;
-      border-radius: 24px;
-      padding: 24px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.24);
-      transform: translateY(12px) scale(0.98);
-      transition: transform 0.2s ease;
-      text-align: center;
-    }
-
-    .coming-soon-backdrop.is-open .coming-soon-card {
-      transform: translateY(0) scale(1);
-    }
-
-    .coming-soon-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 18px;
-    }
-
-    .coming-soon-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      padding: 5px 11px;
-      border-radius: 999px;
-      background: #121212;
-      color: #00d084;
-    }
-
-    .coming-soon-pill::before {
-      content: "";
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #00d084;
-    }
-
-    .coming-soon-close {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      border: 1px solid #e2e8f0;
-      background: #f8fafc;
-      color: #121212;
-      font-size: 20px;
-      line-height: 1;
-      cursor: pointer;
-      display: grid;
-      place-items: center;
-      transition: background 0.15s ease, transform 0.15s ease;
-    }
-
-    .coming-soon-close:hover {
-      background: #e2e8f0;
-      transform: rotate(90deg);
-    }
-
-    .coming-soon-emblem {
-      width: 68px;
-      height: 68px;
-      margin: 0 auto 16px;
-      border-radius: 20px;
-      display: grid;
-      place-items: center;
-      box-shadow: 0 10px 24px rgba(18, 18, 18, 0.08);
-    }
-
-    .coming-soon-emblem svg {
-      width: 42px;
-      height: 42px;
-    }
-
-    .coming-soon-title {
-      font-family: 'Bricolage Grotesque', sans-serif;
-      font-size: 24px;
-      font-weight: 800;
-      margin: 0 0 8px;
-      letter-spacing: -0.02em;
-    }
-
-    .coming-soon-desc {
-      font-size: 14px;
-      line-height: 1.55;
-      color: #475569;
-      margin: 0 0 10px;
-    }
-
-    .coming-soon-note {
-      font-size: 12px;
-      color: #64748b;
-      margin: 0 0 22px;
-    }
-
-    .coming-soon-actions {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .coming-soon-btn-primary {
-      width: 100%;
-      border: 0;
-      border-radius: 14px;
-      padding: 13px 16px;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-      background: #121212;
-      color: #00d084;
-      transition: background 0.15s ease, color 0.15s ease;
-    }
-
-    .coming-soon-btn-primary:hover {
-      background: #1e293b;
-    }
-
-    .coming-soon-btn-primary.is-notified {
-      background: #00d084;
-      color: #121212;
-    }
-
-    .coming-soon-btn-secondary {
-      width: 100%;
-      border: 1px solid #cbd5e1;
-      border-radius: 14px;
-      padding: 11px 16px;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      background: transparent;
-      color: #334155;
-      transition: background 0.15s ease;
-    }
-
-    .coming-soon-btn-secondary:hover {
-      background: #f8fafc;
-    }
-  </style>
 </head>
 <body>
 
@@ -491,7 +320,7 @@
         </div>
 
         <!-- Counsel: Classic Balance Scales of Justice Illustration -->
-        <div class="app-card" tabindex="0" role="button" aria-label="Counsel Legal Directory service" draggable="true" data-id="Counsel" data-title="Counsel" data-desc="Legal Directory" onclick="openComingSoon('Counsel', 'Legal Directory', this)" onkeydown="if(event.key==='Enter'||event.key===' '){ event.preventDefault(); openComingSoon('Counsel', 'Legal Directory', this); }">
+        <div class="app-card" tabindex="0" role="button" aria-label="Counsel Legal Directory service" draggable="true" data-id="Counsel" data-title="Counsel" data-desc="Legal Directory" onclick="openApp('Counsel')">
           <div class="icon-circle app-emblem-box" aria-hidden="true" style="background: linear-gradient(145deg, #fef3c7, #fde68a);">
             <svg viewBox="0 0 40 40">
               <rect x="18.5" y="8" width="3" height="22" rx="1.5" fill="#92400e"/>
@@ -508,7 +337,7 @@
         </div>
 
         <!-- Talent: Executive Briefcase with Gold Clasp -->
-        <div class="app-card" tabindex="0" role="button" aria-label="Talent Jobs and Hiring service" draggable="true" data-id="Talent" data-title="Talent" data-desc="Jobs & Hiring" onclick="openComingSoon('Talent', 'Jobs & Hiring', this)" onkeydown="if(event.key==='Enter'||event.key===' '){ event.preventDefault(); openComingSoon('Talent', 'Jobs & Hiring', this); }">
+        <div class="app-card" tabindex="0" role="button" aria-label="Talent Jobs and Hiring service" draggable="true" data-id="Talent" data-title="Talent" data-desc="Jobs & Hiring" onclick="openApp('Talent')">
           <div class="icon-circle app-emblem-box" aria-hidden="true" style="background: linear-gradient(145deg, #e0e7ff, #c7d2fe);">
             <svg viewBox="0 0 40 40">
               <path d="M15 12V9.5A2.5 2.5 0 0 1 17.5 7h5A2.5 2.5 0 0 1 25 9.5V12" stroke="#3730a3" stroke-width="2.4" fill="none"/>
@@ -524,7 +353,7 @@
         </div>
 
         <!-- Brain AI: Glowing Neural Core / Sparkle Emblem -->
-        <div class="app-card" tabindex="0" role="button" aria-label="Brain AI Assistant service" draggable="true" data-id="Brain" data-title="Brain AI" data-desc="AI Assistant" onclick="openComingSoon('Brain AI', 'AI Assistant', this)" onkeydown="if(event.key==='Enter'||event.key===' '){ event.preventDefault(); openComingSoon('Brain AI', 'AI Assistant', this); }">
+        <div class="app-card" tabindex="0" role="button" aria-label="Brain AI Assistant service" draggable="true" data-id="Brain" data-title="Brain AI" data-desc="AI Assistant" onclick="openApp('Brain')">
           <div class="icon-circle app-emblem-box" aria-hidden="true" style="background: linear-gradient(145deg, #121212, #1e293b);">
             <svg viewBox="0 0 40 40">
               <path d="M20 7l2.8 8.2L31 18l-8.2 2.8L20 29l-2.8-8.2L9 18l8.2-2.8L20 7z" fill="#00d084"/>
@@ -538,22 +367,21 @@
           </div>
         </div>
 
-        <!-- Logistics API Dashboard for Business -->
-        <div class="app-card" tabindex="0" role="button" aria-label="Logistics API Dashboard for Business" draggable="true" data-id="LogisticsAPI" data-title="Logistics API" data-desc="Business & Developer Console" onclick="window.location.href='logistics-dashboard.html'">
-          <div class="icon-circle app-emblem-box" aria-hidden="true" style="background: linear-gradient(145deg, #121212, #1e293b);">
-            <svg viewBox="0 0 40 40">
-              <rect x="7" y="9" width="26" height="22" rx="4" fill="none" stroke="#00d084" stroke-width="2.2"/>
-              <path d="M15 16l-4 4 4 4M25 16l4 4-4 4M21.5 14.5l-3 11" stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </div>
-          <div class="app-info">
-            <h3>Logistics API</h3>
-            <p>Business Console</p>
-          </div>
-        </div>
+<div class="app-card" tabindex="0" role="button" aria-label="Logistics API Dashboard for Business" draggable="true" data-id="LogisticsAPI" data-title="Logistics API" data-desc="Business & Developer Console" onclick="window.location.href='logistics-dashboard.html'">
+  <div class="icon-circle app-emblem-box" aria-hidden="true" style="background: linear-gradient(145deg, #121212, #1e293b);">
+    <svg viewBox="0 0 40 40">
+      <rect x="7" y="9" width="26" height="22" rx="4" fill="none" stroke="#00d084" stroke-width="2.2"/>
+      <path d="M15 16l-4 4 4 4M25 16l4 4-4 4M21.5 14.5l-3 11" stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <div class="app-info">
+    <h3>Logistics API</h3>
+    <p>Business Console</p>
+  </div>
+</div>
 
         <!-- Stays: Hotel Suite & Keycard Illustration -->
-        <div class="app-card" tabindex="0" role="button" aria-label="Stays Hospitality service" draggable="true" data-id="Stays" data-title="Stays" data-desc="Hospitality" onclick="openComingSoon('Stays', 'Hospitality', this)" onkeydown="if(event.key==='Enter'||event.key===' '){ event.preventDefault(); openComingSoon('Stays', 'Hospitality', this); }">
+        <div class="app-card" tabindex="0" role="button" aria-label="Stays Hospitality service" draggable="true" data-id="Stays" data-title="Stays" data-desc="Hospitality" onclick="openApp('Stays')">
           <div class="icon-circle app-emblem-box" aria-hidden="true" style="background: linear-gradient(145deg, #ffe4e6, #fecdd3);">
             <svg viewBox="0 0 40 40">
               <rect x="7" y="20" width="26" height="9" rx="2.5" fill="#e11d48"/>
@@ -571,7 +399,7 @@
         </div>
 
         <!-- Handy: Crossed Wrench & Screwdriver Illustration -->
-        <div class="app-card" tabindex="0" role="button" aria-label="Handy Skilled Artisans service" draggable="true" data-id="Handy" data-title="Handy" data-desc="Skilled Artisans" onclick="openComingSoon('Handy', 'Skilled Artisans', this)" onkeydown="if(event.key==='Enter'||event.key===' '){ event.preventDefault(); openComingSoon('Handy', 'Skilled Artisans', this); }">
+        <div class="app-card" tabindex="0" role="button" aria-label="Handy Skilled Artisans service" draggable="true" data-id="Handy" data-title="Handy" data-desc="Skilled Artisans" onclick="openApp('Handy')">
           <div class="icon-circle app-emblem-box" aria-hidden="true" style="background: linear-gradient(145deg, #fef9c3, #fef08a);">
             <svg viewBox="0 0 40 40">
               <path d="M26.5 9.5a6.5 6.5 0 0 0-8.4 8.4l-8.6 8.6a2.5 2.5 0 0 0 3.5 3.5l8.6-8.6a6.5 6.5 0 0 0 8.4-8.4l-3.8 3.8-3.5-3.5 3.8-3.8z" fill="#ca8a04"/>
@@ -596,143 +424,6 @@
     </section>
 
   </main>
-
-  <!-- Coming Soon Modal -->
-  <div id="comingSoonModal" class="coming-soon-backdrop" role="dialog" aria-modal="true" aria-labelledby="comingSoonTitle" hidden onclick="handleComingSoonBackdropClick(event)">
-    <div class="coming-soon-card">
-      <div class="coming-soon-top">
-        <span class="coming-soon-pill">Coming Soon</span>
-        <button type="button" class="coming-soon-close" aria-label="Close Coming Soon modal" onclick="closeComingSoonModal()">&times;</button>
-      </div>
-
-      <div id="comingSoonIcon" class="coming-soon-emblem" aria-hidden="true"></div>
-
-      <h2 id="comingSoonTitle" class="coming-soon-title">Feature in Progress</h2>
-      <p id="comingSoonDesc" class="coming-soon-desc">We are crafting this experience for theKapita ecosystem.</p>
-      <p class="coming-soon-note">
-        Part of theKapita's one app, one wallet, one identity roadmap.
-      </p>
-
-      <div class="coming-soon-actions">
-        <button type="button" id="comingSoonNotifyBtn" class="coming-soon-btn-primary" onclick="toggleComingSoonNotify()">
-          Notify Me at Launch
-        </button>
-        <button type="button" class="coming-soon-btn-secondary" onclick="closeComingSoonModal()">
-          Back to Ecosystem
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    (function () {
-      const STORAGE_KEY = 'kapita.coming_soon_notify.v1';
-      let activeAppName = '';
-      let lastFocusedEl = null;
-
-      function getNotifiedSet() {
-        try {
-          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-          return new Set(Array.isArray(saved) ? saved : []);
-        } catch {
-          return new Set();
-        }
-      }
-
-      function saveNotifiedSet(set) {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(set)));
-        } catch {
-          // Ignore storage quota errors
-        }
-      }
-
-      function syncNotifyButton(btn) {
-        const notified = getNotifiedSet();
-        if (notified.has(activeAppName)) {
-          btn.textContent = "✓ We'll Notify You";
-          btn.classList.add('is-notified');
-        } else {
-          btn.textContent = 'Notify Me at Launch';
-          btn.classList.remove('is-notified');
-        }
-      }
-
-      window.openComingSoon = function (appName, appDesc, sourceEl) {
-        activeAppName = appName || 'This App';
-        lastFocusedEl = sourceEl || document.activeElement;
-
-        const modal = document.getElementById('comingSoonModal');
-        const titleEl = document.getElementById('comingSoonTitle');
-        const descEl = document.getElementById('comingSoonDesc');
-        const iconEl = document.getElementById('comingSoonIcon');
-        const notifyBtn = document.getElementById('comingSoonNotifyBtn');
-
-        if (!modal || !titleEl || !descEl || !iconEl || !notifyBtn) return;
-
-        titleEl.textContent = activeAppName;
-        descEl.textContent = appDesc
-          ? `${appDesc} is coming soon to theKapita.`
-          : `${activeAppName} is coming soon to theKapita.`;
-
-        const cardEmblem = sourceEl && sourceEl.querySelector('.app-emblem-box');
-        if (cardEmblem) {
-          iconEl.innerHTML = cardEmblem.innerHTML;
-          iconEl.style.background = cardEmblem.style.background || '#f1f5f9';
-        } else {
-          iconEl.innerHTML = '<span style="color:#00d084;font-size:24px;font-weight:800;">✦</span>';
-          iconEl.style.background = '#121212';
-        }
-
-        syncNotifyButton(notifyBtn);
-        modal.hidden = false;
-        requestAnimationFrame(() => modal.classList.add('is-open'));
-        notifyBtn.focus();
-      };
-
-      window.closeComingSoonModal = function () {
-        const modal = document.getElementById('comingSoonModal');
-        if (!modal || modal.hidden) return;
-
-        modal.classList.remove('is-open');
-        setTimeout(() => {
-          modal.hidden = true;
-          if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
-            lastFocusedEl.focus();
-          }
-        }, 180);
-      };
-
-      window.handleComingSoonBackdropClick = function (event) {
-        if (event.target && event.target.id === 'comingSoonModal') {
-          window.closeComingSoonModal();
-        }
-      };
-
-      window.toggleComingSoonNotify = function () {
-        const notifyBtn = document.getElementById('comingSoonNotifyBtn');
-        if (!notifyBtn || !activeAppName) return;
-
-        const notified = getNotifiedSet();
-        if (notified.has(activeAppName)) {
-          notified.delete(activeAppName);
-        } else {
-          notified.add(activeAppName);
-        }
-        saveNotifiedSet(notified);
-        syncNotifyButton(notifyBtn);
-      };
-
-      document.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape') {
-          const modal = document.getElementById('comingSoonModal');
-          if (modal && !modal.hidden) {
-            window.closeComingSoonModal();
-          }
-        }
-      });
-    })();
-  </script>
 
   <script type="module" src="src/pages/app.js"></script>
 </body>
