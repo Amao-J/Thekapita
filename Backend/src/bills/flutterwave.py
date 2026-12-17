@@ -38,14 +38,22 @@ def _call(method, path, *, params=None, body=None):
         "Authorization": f"Bearer {settings.FLW_SECRET_KEY}",
         "Content-Type": "application/json",
         "Accept": "application/json",
+        # Flutterwave sits behind Cloudflare, which refuses Python's default "Python-urllib/x.y" agent with a bare 403.
+        "User-Agent": "theKapita/1.0 (+https://thekapita.com)",
     })
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 (base URL comes from settings)
             raw = resp.read()
     except urllib.error.HTTPError as exc:
-        payload = _parse(exc.read())
+        body = exc.read()
+        payload = _parse(body)
         message = (payload or {}).get("message") or f"Flutterwave returned HTTP {exc.code}."
-        log.warning("Flutterwave %s %s -> %s %s", method, path, exc.code, message)
+        # The body tells the cause apart: JSON message = Flutterwave refused us (key, IP whitelist, account not enabled);
+        # an HTML page = Cloudflare turned the request away before it reached Flutterwave. Never contains our key.
+        log.warning("Flutterwave %s %s -> %s %s | body: %r", method, path, exc.code, message,
+                    body[:300].decode("utf-8", "replace"))
+        if exc.code in (401, 403) and not payload:
+            message = "Flutterwave blocked this server's request (HTTP %d). Check the server's IP whitelist and API key." % exc.code
         # 4xx = Flutterwave understood and refused. 5xx = unknown outcome.
         raise FlutterwaveError(message, definitive=400 <= exc.code < 500 and exc.code != 429, status=exc.code)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
