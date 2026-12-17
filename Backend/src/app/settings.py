@@ -317,6 +317,7 @@ MAILERS = {
 FLW_SECRET_KEY = _env("FLW_SECRET_KEY", default="")
 FLW_SECRET_HASH = _env("FLW_SECRET_HASH", default="")
 FLW_BASE_URL = _env("FLW_BASE_URL", default="https://api.flutterwave.com/v3")
+FLW_PROXY_URL = _env("FLW_PROXY_URL", default="")  # optional static-IP proxy, e.g. http://user:pass@host:port
 # Where Flutterwave sends the customer after paying (the wallet page verifies the payment on return).
 FLW_REDIRECT_URL = _env("FLW_REDIRECT_URL", default=("http://localhost:5173" if DEBUG else "https://thekapita.com") + "/wallet.html")  # where checkout sends people back
 # Optional: public URL of POST /api/payments/flutterwave/webhook, passed as callback_url on bill payments.

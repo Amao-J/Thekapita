@@ -6,6 +6,7 @@ connection drop, 5xx: the purchase may or may not have happened, so never refund
 """
 import json
 import logging
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,6 +28,26 @@ def configured() -> bool:
     return bool(settings.FLW_SECRET_KEY)
 
 
+def _cloudflare_clue(body: bytes) -> str:
+    """Pull the useful bits out of a Cloudflare block page: its title, its error code and the Ray ID."""
+    text = body.decode("utf-8", "replace")
+    bits = []
+    for label, pattern in (("title", r"<title>\s*(.*?)\s*</title>"), ("code", r"[Ee]rror (?:code:?|)\s*(\d{3,4})"),
+                           ("ray", r"Ray ID:\s*(?:<[^>]+>\s*)?([0-9a-f]{12,})")):
+        m = re.search(pattern, text, re.S)
+        if m:
+            bits.append(f"{label}={m.group(1)[:80]}")
+    return " ".join(bits)
+
+
+def _opener():
+    """FLW_PROXY_URL lets all Flutterwave calls leave through a static-IP proxy (needed if Flutterwave must whitelist you)."""
+    proxy = getattr(settings, "FLW_PROXY_URL", "")
+    if proxy:
+        return urllib.request.build_opener(urllib.request.ProxyHandler({"https": proxy, "http": proxy}))
+    return urllib.request.build_opener()
+
+
 def _call(method, path, *, params=None, body=None):
     if not configured():
         raise FlutterwaveError("Payments are not configured on this server.", definitive=True)
@@ -42,7 +63,7 @@ def _call(method, path, *, params=None, body=None):
         "User-Agent": "theKapita/1.0 (+https://thekapita.com)",
     })
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 (base URL comes from settings)
+        with _opener().open(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 (base URL comes from settings)
             raw = resp.read()
     except urllib.error.HTTPError as exc:
         body = exc.read()
@@ -50,10 +71,13 @@ def _call(method, path, *, params=None, body=None):
         message = (payload or {}).get("message") or f"Flutterwave returned HTTP {exc.code}."
         # The body tells the cause apart: JSON message = Flutterwave refused us (key, IP whitelist, account not enabled);
         # an HTML page = Cloudflare turned the request away before it reached Flutterwave. Never contains our key.
-        log.warning("Flutterwave %s %s -> %s %s | body: %r", method, path, exc.code, message,
-                    body[:300].decode("utf-8", "replace"))
+        clue = _cloudflare_clue(body) if not payload else ""
+        log.warning("Flutterwave %s %s -> %s %s | %s", method, path, exc.code, message,
+                    clue or body[:300].decode("utf-8", "replace"))
         if exc.code in (401, 403) and not payload:
-            message = "Flutterwave blocked this server's request (HTTP %d). Check the server's IP whitelist and API key." % exc.code
+            message = ("Flutterwave's firewall blocked this server (HTTP %d%s). Ask Flutterwave to allow this server's "
+                       "IP, or send Flutterwave calls through a static-IP proxy (FLW_PROXY_URL)."
+                       % (exc.code, f", {clue}" if clue else ""))
         # 4xx = Flutterwave understood and refused. 5xx = unknown outcome.
         raise FlutterwaveError(message, definitive=400 <= exc.code < 500 and exc.code != 429, status=exc.code)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
