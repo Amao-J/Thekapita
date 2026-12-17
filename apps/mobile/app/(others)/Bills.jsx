@@ -6,6 +6,7 @@ import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { newIdempotencyKey } from '../../api/client.js';
 import { authorizedRequest } from '../../state/session.js';
 import { withPin } from '../../state/security.js';
+import SplitsList from '../../components/SplitsList.jsx';
 import { refreshBalanceQuietly } from '../../state/ledger.js';
 import {
   Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Screen, Tabs, errorMessage, naira, useLoad, useStyles,
@@ -40,11 +41,13 @@ export default function BillsScreen() {
 
   return (
     <Screen title="Bills & Pay">
-      <Tabs tabs={[{ value: 'pay', label: 'Pay a bill' }, { value: 'history', label: 'History' }]} value={tab} onChange={(t) => { setTab(t); setReceipt(null); }} />
+      <Tabs tabs={[{ value: 'pay', label: 'Pay a bill' }, { value: 'splits', label: 'Splits' }, { value: 'history', label: 'History' }]} value={tab} onChange={(t) => { setTab(t); setReceipt(null); }} />
       {receipt ? (
         <Receipt payment={receipt} onDone={() => setReceipt(null)} onHistory={() => { setReceipt(null); setTab('history'); }} />
       ) : tab === 'pay' ? (
         <PayFlow onPaid={setReceipt} />
+      ) : tab === 'splits' ? (
+        <SplitsList />
       ) : (
         <History />
       )}

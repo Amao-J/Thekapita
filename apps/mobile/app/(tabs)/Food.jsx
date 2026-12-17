@@ -10,6 +10,7 @@ import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { buildDirectoryQuery, DIRECTORY_PAGE_SIZE } from '@thekapita/shared/directoryQuery';
 import { request } from '../../api/client.js';
 import { useTheme } from '../../theme/ThemeProvider.jsx';
+import FoodOrder from '../../components/FoodOrder.jsx';
 
 
 const FoodThemeContext = createContext(null);
@@ -218,6 +219,7 @@ export default function FoodScreen() {
 
   const [aiOpen, setAiOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false); // order from restaurants on theKapita (PIN-confirmed)
   const wallet = useWalletBalance(); // the real wallet balance (was a made-up ₦48,500.00)
   const [modal, setModal] = useState('');
 
@@ -543,6 +545,15 @@ export default function FoodScreen() {
           ))}
         </ScrollView>
 
+        {/* Live ordering: pays from the wallet after the payment PIN */}
+        <Pressable style={s.vendorBanner} onPress={() => setOrderOpen(true)} accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={s.vendorTitle}>Order food now</Text>
+            <Text style={s.vendorSub}>Pay from your wallet. Your money is held until your food arrives.</Text>
+          </View>
+          <Text style={s.partner}>Order</Text>
+        </Pressable>
+
         {/* Vendor partnership banner */}
         <Pressable
           style={s.vendorBanner}
@@ -783,6 +794,8 @@ export default function FoodScreen() {
 
         <View style={{ height: 24 }} />
       </ScrollView>
+
+      <FoodOrder visible={orderOpen} onClose={() => setOrderOpen(false)} />
 
       {/* Reservation modal */}
       <Sheet
