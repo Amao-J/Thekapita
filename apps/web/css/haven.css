@@ -1648,3 +1648,33 @@ body.dark-theme .detail-modal-card .document-checklist-box {
   color: #ffffff;
   border: 1px solid #52525b;
 }
+
+.brand-title {
+  font-family: var(--font-heading);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--black);
+  letter-spacing: -0.5px;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  margin: 0;
+}
+
+.brand-title .prefix {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--black);
+  text-transform: lowercase;
+}
+
+.brand-title .dot {
+  color: var(--emerald);
+}
+
+.brand-title .brand-sub {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--emerald-dark);
+  margin-left: 4px;
+}

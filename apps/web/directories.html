@@ -25,14 +25,13 @@
 
   <!-- TOP HEADER NAVBAR -->
   <header class="app-header">
-    <div class="header-left-group">
-      <a href="index.html" class="back-nav-btn" aria-label="Go Back to Index">
-        <span class="material-symbols-outlined">arrow_back</span>
-      </a>
-      <a href="#" class="brand-title" aria-label="theKapita Directory Home">
-        <span class="prefix">the&nbsp;</span>Kapita<span class="dot">.</span>
-        <span class="module-name">&nbsp;Directory</span>
-      </a>
+    <div class="header-back-action" onclick="window.location.href='index.html'" role="button" tabindex="0" aria-label="Go Back to Index" onkeydown="if(event.key==='Enter'||event.key===' ') window.location.href='index.html'">
+      <div class="back-btn-circle">
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+      </div>
+      <div class="brand-title">
+        <span class="prefix">the</span>Kapita<span class="dot">.</span> <span class="brand-sub">Directory</span>
+      </div>
     </div>
 
     <div class="header-right">
