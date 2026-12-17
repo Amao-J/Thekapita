@@ -17,6 +17,7 @@ import { goBack, openModule, openWeb } from '../../navigation/routes.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { newIdempotencyKey } from '../../api/client.js';
 import { authorizedRequest } from '../../state/session.js';
+import { withPin } from '../../state/security.js';
 import { canAfford, refreshBalanceQuietly, useWalletBalance } from '../../state/ledger.js';
 import { Sheet, errorMessage } from '../../components/ui.jsx';
 import RideTracker from '../../components/RideTracker.jsx';
@@ -134,11 +135,12 @@ export default function Rides() {
   const bookRide = async () => {
     setBooking(true);
     try {
-      const result = await authorizedRequest(ENDPOINTS.rides.book, {
+      const rideKey = keyFor();
+      const result = await withPin((pinHeaders) => authorizedRequest(ENDPOINTS.rides.book, {
         method: 'POST',
-        headers: { 'Idempotency-Key': keyFor() },
+        headers: { 'Idempotency-Key': rideKey, ...pinHeaders },
         body: { pickup: pickup.trim(), destination: destination.trim(), ride_type: ride.type },
-      });
+      }));
       refreshBalanceQuietly(); // the fare is charged when a driver is assigned
       setRideVersion((v) => v + 1);
       setTracking(result);

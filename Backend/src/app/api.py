@@ -54,7 +54,16 @@ from .schemas import (
 
 User = get_user_model()
 
+from paysecurity import service as pay_security  # noqa: E402
+from paysecurity.service import SecurityError  # noqa: E402
+
 api = NinjaAPI(title="theKapita API", version="1.0.0")
+
+
+@api.exception_handler(SecurityError)
+def _security_error(request, exc):
+    """PIN / confirmation problems carry a machine-readable `code` so the apps know which screen to show."""
+    return api.create_response(request, {"detail": exc.message, "code": exc.code, **exc.extra}, status=exc.status)
 
 # Brute-force / spam-signup protection (per client IP).
 login_throttle = anon_throttle("login", "10/m")
@@ -336,6 +345,7 @@ def _profile_out(user):
         "preferences": user.service_prefs,
         "settings": user.app_settings,
         "legal": legal.status(user),
+        "security": {k: v for k, v in pay_security.status(user).items() if k in ("pin_set", "pin_required", "pin_length")},
     }
 
 
@@ -681,6 +691,7 @@ def send_money(request, payload: SendMoneyIn):
     idempotency_key = request.headers.get("Idempotency-Key")
     if not idempotency_key:
         raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
+    pay_security.require_confirmation(request)
 
     def do_send():
         recipient = resolve_recipient(payload.recipient_kapita_id)
@@ -755,6 +766,7 @@ def book_ride(request, payload: RideBookingIn):
         raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
     if len(idempotency_key) > 64:
         raise HttpError(400, "Idempotency-Key must be 64 characters or fewer.")
+    pay_security.require_confirmation(request)
 
     fare = RIDE_FARES[payload.ride_type]
     Wallet.objects.get_or_create(user=request.auth)
@@ -839,6 +851,7 @@ from directory.api import router as directory_router  # noqa: E402
 from haven.api import router as haven_router  # noqa: E402
 from bills.api import router as bills_router, flw_router, split_router, withdraw_router  # noqa: E402
 from notifications.api import router as notifications_router  # noqa: E402
+from paysecurity.api import router as security_router  # noqa: E402
 from notifications import events  # noqa: E402
 from logistics.api import router as logistics_router  # noqa: E402
 from logistics.public_api import public_router as logistics_public_router  # noqa: E402
@@ -856,5 +869,6 @@ api.add_router("/payments/flutterwave/", flw_router)
 api.add_router("/withdrawals/", withdraw_router)
 api.add_router("/splits/", split_router)
 api.add_router("/notifications/", notifications_router)
+api.add_router("/security/", security_router)
 api.add_router("/logistics/v1/", logistics_public_router)
 api.add_router("/logistics/", logistics_router)

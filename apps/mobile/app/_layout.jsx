@@ -19,6 +19,7 @@ import {
 } from '@expo-google-fonts/montserrat';
 import { getCurrentUser, isAuthenticated, restoreSession, subscribe } from '../state/session.js';
 import LegalGate from '../components/LegalGate.jsx';
+import PinPrompt from '../components/PinPrompt.jsx';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider.jsx';
 import { routeForNotification } from '../navigation/routes.js';
 
@@ -126,6 +127,7 @@ function RootContent() {
     <>
     <StatusBar style={isDark ? 'light' : 'dark'} />
     {legal ? <LegalGate legal={legal} /> : null}
+    {authenticated ? <PinPrompt /> : null}
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Protected guard={!authenticated}>

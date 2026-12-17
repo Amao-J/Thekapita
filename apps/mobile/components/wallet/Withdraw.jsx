@@ -5,8 +5,8 @@ import { Text } from '../Text.jsx';
 import { Btn, Card, ErrorBox, Field, Loading, errorMessage, useStyles } from '../ui.jsx';
 import { newIdempotencyKey } from '../../api/client.js';
 import { authorizedRequest } from '../../state/session.js';
+import { withPin } from '../../state/security.js';
 import { refreshBalanceQuietly } from '../../state/ledger.js';
-import { confirmPayment } from '../../state/biometric.js';
 import { fonts, spacing } from '../../theme/tokens.js';
 import { money } from './format.js';
 
@@ -117,14 +117,13 @@ export default function Withdraw({ onClose }) {
 
   async function confirm() {
     setError('');
-    if (!(await confirmPayment(`Confirm withdrawing ${money(quote.amount)}`))) { setError('Withdrawal not confirmed.'); return; }
     setBusy(true);
     try {
-      const w = await authorizedRequest(ENDPOINTS.withdrawals.create, {
+      const w = await withPin((pinHeaders) => authorizedRequest(ENDPOINTS.withdrawals.create, {
         method: 'POST',
-        headers: { 'Idempotency-Key': key.current }, // the same key on every retry of this confirmation
+        headers: { 'Idempotency-Key': key.current, ...pinHeaders }, // the same key on every retry of this confirmation
         body: { bank_code: bank.code, account_number: account, amount: Number(amount), expected_total: quote.total },
-      });
+      }));
       refreshBalanceQuietly();
       setResult(w);
       setPhase('result');

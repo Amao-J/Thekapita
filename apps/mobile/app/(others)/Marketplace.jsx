@@ -3,6 +3,7 @@ import { Alert, Image, Pressable, View } from 'react-native';
 import { Text } from '../../components/Text.jsx';
 import { newIdempotencyKey } from '../../api/client.js';
 import { authorizedRequest, getCurrentUser } from '../../state/session.js';
+import { withPin } from '../../state/security.js';
 import { refreshBalanceQuietly } from '../../state/ledger.js';
 import { addItem, cartTotal, clearCart, removeItem, setQty, useCart } from '../../state/marketCart.js';
 import {
@@ -172,11 +173,12 @@ function Cart({ onOrdered }) {
     setError('');
     setBusy(true);
     try {
-      const res = await authorizedRequest('/marketplace/orders', {
+      const orderKey = newIdempotencyKey();
+      const res = await withPin((pinHeaders) => authorizedRequest('/marketplace/orders', {
         method: 'POST',
-        headers: { 'Idempotency-Key': newIdempotencyKey() },
+        headers: { 'Idempotency-Key': orderKey, ...pinHeaders }, // one key for the attempt AND its PIN retry
         body: { items: cart.map((i) => ({ id: i.id, qty: i.qty, options: i.options })), delivery: form },
-      });
+      }));
       clearCart();
       refreshBalanceQuietly(); // the order was paid from the wallet
       Alert.alert('Order placed', `${res.orders.length > 1 ? `${res.orders.length} orders` : 'Your order'} paid from your wallet and held in escrow until you confirm delivery.`);

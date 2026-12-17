@@ -6,6 +6,8 @@ import { isAuthenticated, hydrateProfile, updateProfile, closeAccount, getCurren
 import { ApiError } from '../api/client.js';
 import { startTopup, topupLimitsHint, validateTopupAmount, TOPUP_MAX, TOPUP_MIN } from '../ui/topup.js';
 import { renderWithdrawFlow } from './withdraw.js';
+import { getSecurityStatus } from '../state/security.js';
+import { openPinSetup, openPinChange, openPinReset } from '../ui/pinPad.js';
 
 if (!isAuthenticated()) {
   window.location.href = 'auth.html';
@@ -369,10 +371,29 @@ async function saveProfileChanges(event) {
   closeEditModal();
 }
 
+/* ---- Payment PIN card ---- */
+async function refreshPinStatus() {
+  const label = document.getElementById('pinStatus');
+  if (!label) return;
+  try {
+    const s = await getSecurityStatus();
+    label.textContent = s.locked_until ? 'Locked for a while after too many wrong tries' : s.pin_set ? 'On' : 'Not set';
+    document.getElementById('pinSetBtn').hidden = s.pin_set;
+    document.getElementById('pinChangeBtn').hidden = !s.pin_set;
+    document.getElementById('pinResetBtn').hidden = !s.pin_set;
+  } catch {
+    label.textContent = 'Unavailable';
+  }
+}
+refreshPinStatus();
+
 /* ---- Window bridge: profile.html still calls these via inline onclick.
    Same pattern as auth.js/wallet.js — see auth.js for the full explanation.
    openApp() is not bridged here; it's defined in app.js, which is still a
    plain global <script> on this page (not yet converted to a module). */
+window.openPinSetupDialog = () => openPinSetup().then(refreshPinStatus);
+window.openPinChangeDialog = () => openPinChange().then(refreshPinStatus);
+window.openPinResetDialog = () => openPinReset().then(refreshPinStatus);
 window.switchTab = switchTab;
 window.toggleBalanceVisibility = toggleBalanceVisibility;
 window.openEditModal = openEditModal;

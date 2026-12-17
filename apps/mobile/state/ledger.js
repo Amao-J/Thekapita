@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { authorizedRequest, getSession, subscribe as subscribeSession } from './session.js';
 import { newIdempotencyKey } from '../api/client.js';
+import { withPin } from './security.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { formatCurrency } from '@thekapita/shared/currency';
 
@@ -207,11 +208,11 @@ export function lookupRecipient(query) {
  * Reuse one `idempotencyKey` for every retry of the same transfer so a dropped connection can never debit twice.
  */
 export async function sendMoney(recipientKapitaId, amount, _note, idempotencyKey = newIdempotencyKey()) {
-  const result = await authorizedRequest(ENDPOINTS.wallet.send, {
+  const result = await withPin((pinHeaders) => authorizedRequest(ENDPOINTS.wallet.send, {
     method: 'POST',
     body: { recipient_kapita_id: recipientKapitaId, amount },
-    headers: { 'Idempotency-Key': idempotencyKey },
-  });
+    headers: { 'Idempotency-Key': idempotencyKey, ...pinHeaders },
+  }));
   await refreshBalanceQuietly();
   return result;
 }

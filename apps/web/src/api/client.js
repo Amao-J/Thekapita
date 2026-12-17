@@ -17,10 +17,12 @@ function readableDetail(detail) {
 }
 
 export class ApiError extends Error {
-  constructor(status, detail) {
+  constructor(status, detail, code = '', body = null) {
     super(detail || `Request failed with status ${status}`);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code || ''; // machine-readable reason, e.g. 'pin_required' (see paysecurity)
+    this.body = body;
   }
 }
 
@@ -51,7 +53,7 @@ export async function request(path, { method = 'GET', body, headers = {}, timeou
     }
 
     if (!res.ok) {
-      throw new ApiError(res.status, readableDetail(data?.detail));
+      throw new ApiError(res.status, readableDetail(data?.detail), data?.code, data);
     }
     return data;
   } catch (err) {

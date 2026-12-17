@@ -8,6 +8,7 @@
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { ApiError, newIdempotencyKey } from '../api/client.js';
 import { authorizedRequest } from '../state/session.js';
+import { withPin } from '../state/security.js';
 import { h, money } from '../ui/dom.js';
 import { openLiveBillModal } from './billsLive.js';
 
@@ -204,7 +205,7 @@ export function openSplitHub(els, hooks = {}) {
       setError(err, '');
       btn.disabled = true;
       try {
-        const updated = await authorizedRequest(path(s.reference), { method: 'POST' });
+        const updated = await withPin((pinHeaders) => authorizedRequest(path(s.reference), { method: 'POST', headers: pinHeaders }));
         if (okChange) onChange();
         viewDetail(s.reference, updated);
       } catch (e) {

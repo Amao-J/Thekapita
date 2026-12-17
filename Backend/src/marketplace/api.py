@@ -2,6 +2,8 @@ from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
+
+from paysecurity import service as pay_security
 from ninja.throttling import AnonRateThrottle
 
 from app.auth import JWTAuth
@@ -256,6 +258,7 @@ def create_orders(request, payload: OrderCreateIn):
     key = request.headers.get("Idempotency-Key")
     if not key:
         raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
+    pay_security.require_confirmation(request)
     user = request.auth
 
     def do_place():

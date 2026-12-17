@@ -115,3 +115,20 @@ def split_reminder(split, user, amount):
     notify(user, "split_reminder", "Your share is still due",
            f"\"{split.title or split.biller_name or 'A split bill'}\" closes soon. Your share is {naira(amount)}.",
            data=_split_path(split, "Pay your share", amount), dedupe_key=f"split-remind-{split.reference}-{user.pk}")
+
+
+# ---- security ---------------------------------------------------------------------------
+
+def pin_changed(user, what):
+    done = {"created": "created", "changed": "changed", "reset": "reset"}[what]
+    extra = " Fingerprint / Face ID on your devices was switched off; turn it on again in the app." if what == "reset" else ""
+    notify(user, "pin_changed", f"Your transaction PIN was {done}",
+           f"If this wasn't you, reset your password now and contact support.{extra}",
+           data={"screen": "profile", "path": "/profile.html", "cta": "Review security"})
+
+
+def pin_locked(user, minutes):
+    notify(user, "pin_locked", "Your PIN was locked",
+           f"Someone entered the wrong transaction PIN too many times. Payments are paused for {minutes} minutes. "
+           "If this wasn't you, change your password.",
+           data={"screen": "profile", "path": "/profile.html", "cta": "Review security"})

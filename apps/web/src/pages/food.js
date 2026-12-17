@@ -1,4 +1,5 @@
 import { authorizedRequest, getCurrentUser, hydrateProfile, isAuthenticated } from '../state/session.js';
+import { withPin } from '../state/security.js';
 import { ApiError, newIdempotencyKey, request } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { buildDirectoryQuery, DIRECTORY_PAGE_SIZE } from '@thekapita/shared/directoryQuery';
@@ -517,11 +518,11 @@ async function confirmOrderCheckout() {
     const body = foodCart.orderPayload(address);
     const fingerprint = JSON.stringify(body);
     if (!orderKey || orderKey.fingerprint !== fingerprint) orderKey = { fingerprint, key: newIdempotencyKey() };
-    const { order } = await authorizedRequest(ENDPOINTS.food.orders, {
+    const { order } = await withPin((pinHeaders) => authorizedRequest(ENDPOINTS.food.orders, {
       method: 'POST',
-      headers: { 'Idempotency-Key': orderKey.key },
+      headers: { 'Idempotency-Key': orderKey.key, ...pinHeaders },
       body,
-    });
+    }));
     orderKey = null;
     foodCart.clearCart(); // also closes the checkout modal
     closeModal('dishModal');

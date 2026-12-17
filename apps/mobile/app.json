@@ -15,6 +15,7 @@
       "bundleIdentifier": "com.thekapita.app",
       "usesAppleSignIn": true,
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "Allow theKapita to use Face ID to sign you in."
       }
     },

@@ -10,6 +10,8 @@ from django.utils import timezone
 from django.utils.text import slugify
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
+
+from paysecurity import service as pay_security
 from pydantic import field_validator
 
 from app import ledger
@@ -380,6 +382,7 @@ def create_order(request, payload: OrderCreateIn):
         raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
     if len(key) > 64:
         raise HttpError(400, "Idempotency-Key must be 64 characters or fewer.")
+    pay_security.require_confirmation(request)
     user = request.auth
 
     def do_place():

@@ -120,6 +120,12 @@ class LegalAcceptIn(Schema):
     privacy_version: str
 
 
+class SecuritySummaryOut(Schema):
+    pin_set: bool
+    pin_required: bool
+    pin_length: int
+
+
 class ProfileOut(Schema):
     full_name: str
     bio: str = ""
@@ -135,6 +141,7 @@ class ProfileOut(Schema):
     preferences: PreferencesOut
     settings: SettingsOut
     legal: LegalOut
+    security: SecuritySummaryOut
 
 
 class ProfileUpdateIn(Schema):

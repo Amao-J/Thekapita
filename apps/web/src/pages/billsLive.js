@@ -6,6 +6,7 @@
  * never charge twice. All DOM is built with createElement: provider/plan names are data, not markup.
  */
 import { authorizedRequest } from '../state/session.js';
+import { withPin } from '../state/security.js';
 import { ApiError, newIdempotencyKey } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 
@@ -426,13 +427,13 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     submitBtn.disabled = true;
     submitBtn.textContent = 'Processing…';
     try {
-      const payment = await authorizedRequest(ENDPOINTS.bills.pay, {
-        method: 'POST', timeout: PAY_TIMEOUT_MS, headers: { 'Idempotency-Key': ctx.key },
+      const payment = await withPin((pinHeaders) => authorizedRequest(ENDPOINTS.bills.pay, {
+        method: 'POST', timeout: PAY_TIMEOUT_MS, headers: { 'Idempotency-Key': ctx.key, ...pinHeaders },
         body: {
           biller_code: providerSel.value, item_code: ctx.item.item_code, customer_id: customerInput.value.trim(),
           amount, category: categoryCode() || '',
         },
-      });
+      }));
       if (saveBeneficiary.checked) {
         try {
           await authorizedRequest(ENDPOINTS.bills.beneficiaries, {

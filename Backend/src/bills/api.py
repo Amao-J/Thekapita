@@ -8,6 +8,8 @@ from django.conf import settings
 from ninja import Router, Schema
 from ninja.errors import HttpError
 
+from paysecurity import service as pay_security
+
 from app.auth import JWTAuth
 from app.throttles import user_throttle
 
@@ -194,6 +196,7 @@ def pay(request, payload: PayIn):
     key = request.headers.get("Idempotency-Key")
     if not key or len(key) > 255:
         raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
+    pay_security.require_confirmation(request)
     from app.api import _profile  # ensures the wallet exists for staff-created users
     _profile(request.auth)
     payment = _run(services.pay_bill, request.auth, biller_code=payload.biller_code, item_code=payload.item_code,
@@ -453,6 +456,7 @@ def withdraw(request, payload: WithdrawIn):
     key = request.headers.get("Idempotency-Key")
     if not key:
         raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
+    pay_security.require_confirmation(request)
     w = _run(withdrawals.withdraw, request.auth, bank_code=payload.bank_code, account_number=payload.account_number,
              amount=payload.amount, idempotency_key=key[:255], expected_total=payload.expected_total)
     return 201, _wd_out(w)
@@ -598,6 +602,7 @@ def split_get(request, reference: str):
 @split_router.post("/{reference}/contribute", response=SplitOut, auth=JWTAuth(), throttle=[user_throttle("split_pay", "60/h")])
 def split_contribute(request, reference: str):
     """Pay my share from my wallet. If it completes the pool the bill is paid straight away."""
+    pay_security.require_confirmation(request)
     return _split_action(request, reference, splits.contribute)
 
 
@@ -614,6 +619,7 @@ def split_decline(request, reference: str):
 @split_router.post("/{reference}/cover", response=SplitOut, auth=JWTAuth(), throttle=[user_throttle("split_cover", "30/h")])
 def split_cover(request, reference: str):
     """Organizer pays every unpaid share from their own wallet."""
+    pay_security.require_confirmation(request)
     return _split_action(request, reference, splits.cover_unpaid)
 
 

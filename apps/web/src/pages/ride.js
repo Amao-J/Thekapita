@@ -4,6 +4,7 @@
 
 import { authorizedRequest, isAuthenticated } from '../state/session.js';
 import { ApiError, newIdempotencyKey } from '../api/client.js';
+import { withPin, isCancelled } from '../state/security.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { createMap, currentPosition, geocode, hasCoords, locationAlreadyGranted, pin, reverseGeocode, upsertMarker } from '../ui/map.js';
 import { pickLocation } from '../ui/picker.js';
@@ -551,9 +552,9 @@ async function confirmRideBooking() {
       showErrorNotice('Pickup and destination look like the same place. Choose a different destination.');
       return;
     }
-    const booking = await authorizedRequest(ENDPOINTS.rides.book, {
+    const booking = await withPin((pinHeaders) => authorizedRequest(ENDPOINTS.rides.book, {
       method: 'POST',
-      headers: { 'Idempotency-Key': rideRequestKey },
+      headers: { 'Idempotency-Key': rideRequestKey, ...pinHeaders },
       body: {
         ride_type: rideTypes[selectedRideType],
         pickup,
@@ -563,7 +564,7 @@ async function confirmRideBooking() {
         destination_lat: to?.lat ?? null,
         destination_lng: to?.lng ?? null,
       },
-    });
+    }));
     storeBooking(booking);
     rideRequestKey = null;
     window.location.href = 'ride-active.html';
@@ -571,7 +572,7 @@ async function confirmRideBooking() {
     // A 409 means the key was already spent on a different trip: the next attempt needs a fresh one.
     if (err instanceof ApiError && err.status === 409) rideRequestKey = null;
     lastFailedAction = () => confirmRideBooking();
-    showErrorNotice(err.message || 'Ride request failed. Check your connection and try again.');
+    showErrorNotice(isCancelled(err) ? 'Ride not booked: payment was not confirmed.' : (err.message || 'Ride request failed. Check your connection and try again.'));
     announceAccessibilityMessage('Ride request could not be submitted.');
   } finally {
     if (btn) btn.disabled = false;

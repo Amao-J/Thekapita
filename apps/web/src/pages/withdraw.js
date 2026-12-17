@@ -2,6 +2,7 @@
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { newIdempotencyKey } from '../api/client.js';
 import { authorizedRequest } from '../state/session.js';
+import { withPin } from '../state/security.js';
 import { h, money } from '../ui/dom.js';
 
 // Withdrawal limits are fetched from the server and remain authoritative there.
@@ -135,12 +136,12 @@ export async function renderWithdrawFlow(root, { onChange = () => {}, onClose = 
       confirm.disabled = back.disabled = true;
       confirm.textContent = 'Sending…';
       try {
-        const result = await authorizedRequest(ENDPOINTS.withdrawals.create, {
+        const result = await withPin((pinHeaders) => authorizedRequest(ENDPOINTS.withdrawals.create, {
           method: 'POST',
           // Same key on every retry of this confirmation, so a double-tap can never withdraw twice.
-          headers: { 'Idempotency-Key': idempotencyKey },
+          headers: { 'Idempotency-Key': idempotencyKey, ...pinHeaders },
           body: { bank_code: draft.bank_code, account_number: draft.account_number, amount: Number(draft.amount), expected_total: quote.total },
-        });
+        }));
         onChange();
         renderResult(result);
       } catch (err) {

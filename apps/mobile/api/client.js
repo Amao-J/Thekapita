@@ -10,10 +10,12 @@ import Constants from 'expo-constants';
 const BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl ?? 'http://127.0.0.1:8000/api';
 
 export class ApiError extends Error {
-  constructor(status, detail) {
+  constructor(status, detail, code = '', body = null) {
     super(detail || `Request failed with status ${status}`);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code || ''; // machine-readable reason, e.g. 'pin_required' (see Backend paysecurity)
+    this.body = body;
   }
 }
 
@@ -32,7 +34,7 @@ export async function request(path, { method = 'GET', body, headers = {} } = {})
   }
 
   if (!res.ok) {
-    throw new ApiError(res.status, data?.detail);
+    throw new ApiError(res.status, data?.detail, data?.code, data);
   }
   return data;
 }

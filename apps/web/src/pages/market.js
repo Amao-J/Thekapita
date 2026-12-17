@@ -4,6 +4,7 @@
 import { addItem, lineKey, qtyOfProduct, subscribe as cartSubscribe, clearCart as clearCartState, getItems, getTotal, removeItem as removeCartItem, setQty } from '../state/cart.js';
 import { request, ApiError } from '../api/client.js';
 import { authorizedRequest, isAuthenticated } from '../state/session.js';
+import { withPin } from '../state/security.js';
 import { showToast } from './app.js';
 import { refreshBalance, getBalanceDisplay } from '../state/ledger.js';
 
@@ -1067,11 +1068,11 @@ async function placeOrder() {
   try {
     checkoutKey ||= crypto.randomUUID();
     const delivery = Object.fromEntries(new FormData(deliveryForm).entries());
-    await authorizedRequest('/marketplace/orders', {
+    await withPin((pinHeaders) => authorizedRequest('/marketplace/orders', {
       method: 'POST',
       body: { items: items.map((i) => ({ id: Number(i.id), qty: i.qty, options: i.options || {} })), delivery },
-      headers: { 'Idempotency-Key': checkoutKey },
-    });
+      headers: { 'Idempotency-Key': checkoutKey, ...pinHeaders },
+    }));
     checkoutKey = null;
 
     showToast('Order placed successfully! Funds secured in escrow.', 'success');

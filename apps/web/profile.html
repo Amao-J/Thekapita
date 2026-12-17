@@ -332,6 +332,21 @@
               <div class="detail-row"><span>Phone on file:</span> <strong data-profile-field="phone">—</strong></div>
             </div>
           </section>
+
+          <section class="kapita-card" aria-labelledby="pin-heading">
+            <div class="card-header">
+              <h2 id="pin-heading" class="card-title-md">Payment PIN</h2>
+            </div>
+            <p id="pinHelp" class="muted-text">Confirm every payment, transfer and withdrawal with a 4-digit PIN.</p>
+            <div class="detail-list">
+              <div class="detail-row"><span>Status:</span> <strong id="pinStatus">—</strong></div>
+            </div>
+            <div class="setting-action-row settings-action-stack">
+              <button type="button" class="btn-sm" id="pinSetBtn" onclick="openPinSetupDialog()" hidden>Create PIN</button>
+              <button type="button" class="btn-sm" id="pinChangeBtn" onclick="openPinChangeDialog()" hidden>Change PIN</button>
+              <button type="button" class="text-btn text-btn-left" id="pinResetBtn" onclick="openPinResetDialog()" hidden>Forgot PIN? Reset with password</button>
+            </div>
+          </section>
         </div>
 
         <div class="grid-column gap-24">

@@ -10,6 +10,7 @@
  * copy of the number in memory.
  */
 import { authorizedRequest } from './session.js';
+import { withPin } from './security.js';
 import { newIdempotencyKey } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { formatCurrency } from '@thekapita/shared/currency';
@@ -93,9 +94,9 @@ export async function lookupRecipient(query) {
  * Reuse one `idempotencyKey` for every retry of the same transfer so a dropped connection can never debit twice.
  */
 export async function sendMoney(recipientKapitaId, amount, _note, idempotencyKey = newIdempotencyKey()) {
-  return authorizedRequest(ENDPOINTS.wallet.send, {
+  return withPin((pinHeaders) => authorizedRequest(ENDPOINTS.wallet.send, {
     method: 'POST',
     body: { recipient_kapita_id: recipientKapitaId, amount },
-    headers: { 'Idempotency-Key': idempotencyKey },
-  });
+    headers: { 'Idempotency-Key': idempotencyKey, ...pinHeaders },
+  }));
 }

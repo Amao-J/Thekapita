@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     'bills',
     'notifications',
     'logistics',
+    'paysecurity',
  
     
 ]
@@ -111,7 +112,7 @@ CORS_ALLOWED_ORIGINS += [
 
 CORS_ALLOW_CREDENTIALS = False  # bearer-token auth, not cookies — keep this False
 CORS_ALLOW_HEADERS = [
-    "accept", "authorization", "content-type", "idempotency-key", "x-requested-with",
+    "accept", "authorization", "content-type", "idempotency-key", "x-confirmation-token", "x-requested-with",
 ]
 
 # Railway terminates TLS at its proxy; trust it so request.is_secure() is correct.
@@ -366,3 +367,9 @@ PRIVACY_URL = _env("PRIVACY_URL", default=APP_BASE_URL.rstrip("/") + "/privacy")
 # versions, except accepting them, signing in and signing out. Turn it on once the web and mobile apps that show the
 # prompt are live, otherwise older app builds that can't show it would be locked out of paying.
 LEGAL_ENFORCE = _env("LEGAL_ENFORCE", default="false").lower() == "true"
+
+# ---- Payment PIN / biometrics ---------------------------------------------------------------
+PIN_LENGTH = 4
+# A user who has set a PIN is always asked for it before money leaves their wallet. When "true", users who have NOT set one
+# are refused (403 pin_not_set) until they create it. Turn on once the web and mobile apps that show the PIN screens are live.
+PAYMENT_PIN_REQUIRED = _env("PAYMENT_PIN_REQUIRED", default="false").lower() == "true"

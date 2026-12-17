@@ -27,6 +27,17 @@ export const ENDPOINTS = Object.freeze({
     transactions: '/wallet/transactions',
     beneficiaries: '/wallet/beneficiaries',
   },
+  // Payment PIN + biometric confirmation (see Backend/src/paysecurity). Money-out calls carry the header
+  // `X-Confirmation-Token: <token from confirm>`; without one they fail 403 {code: 'pin_required'}.
+  security: {
+    status: '/security/status', // GET -> {pin_set, pin_length, pin_required, locked_until, biometric_devices[]}
+    pin: '/security/pin', // POST {pin, password}: first-time setup
+    pinChange: '/security/pin/change', // POST {current_pin, new_pin}
+    pinReset: '/security/pin/reset', // POST {password, new_pin}: forgot PIN; also revokes biometrics
+    confirm: '/security/confirm', // POST {pin} | {device_id, device_secret} -> {confirmation_token, expires_in}
+    biometricEnable: '/security/biometric/enable', // POST {pin, device_name} -> {device_id, device_secret} (secret shown once)
+    biometricDisable: '/security/biometric/disable', // POST {device_id}
+  },
   notifications: {
     inbox: '/notifications/inbox', // GET ?limit&before_id -> {unread, items}
     read: '/notifications/read', // POST {ids?}

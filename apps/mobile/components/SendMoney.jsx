@@ -4,7 +4,6 @@ import { Text } from './Text.jsx';
 import { Btn, Card, ErrorBox, Field, errorMessage, naira, useStyles } from './ui.jsx';
 import { newIdempotencyKey } from '../api/client.js';
 import { canAfford, sendMoney } from '../state/ledger.js';
-import { confirmPayment } from '../state/biometric.js';
 import { useRecipientCheck } from './wallet/useRecipientCheck.js';
 import { fonts, spacing } from '../theme/tokens.js';
 
@@ -60,7 +59,6 @@ export default function SendMoney({ onClose, onSent, initialRecipient = '' }) {
   async function send() {
     if (!pending) return;
     setError('');
-    if (!(await confirmPayment(`Confirm sending ${naira(pending.amount)}`))) { setError('Payment not confirmed.'); return; }
     setBusy(true);
     try {
       const result = await sendMoney(pending.owner.kapita_id, pending.amount, undefined, pending.key);
