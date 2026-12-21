@@ -65,7 +65,7 @@ class GalleryTests(TestCase):
         self.p.image_url = "https://example.com/cover.jpg"; self.p.save()
         self.confirm(1)
         detail = self.call("get", f"/properties/{self.p.id}").json()
-        self.assertEqual(detail["images"][0], {"id": None, "url": "https://example.com/cover.jpg"})
+        self.assertEqual(detail["images"][0], {"id": None, "url": "https://example.com/cover.jpg", "thumb_url": None})
         self.assertEqual(detail["image_count"], 2)
 
     def test_retrying_a_confirm_does_not_duplicate(self):

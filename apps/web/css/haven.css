@@ -1678,3 +1678,46 @@ body.dark-theme .detail-modal-card .document-checklist-box {
   color: var(--emerald-dark);
   margin-left: 4px;
 }
+
+/* Call / WhatsApp the agent (listing detail) */
+.detail-contact-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.detail-contact-row[hidden] {
+  display: none;
+}
+
+.btn-contact {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn-contact-call {
+  background: transparent;
+  color: var(--black);
+  border: 1px solid var(--black);
+}
+
+.btn-contact-wa {
+  background: #25d366;
+  color: #0b2e13;
+  border: 1px solid #25d366;
+}
+
+.detail-contact-note {
+  font-size: 12px;
+  color: #64748b;
+}

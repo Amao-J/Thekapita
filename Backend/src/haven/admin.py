@@ -5,7 +5,8 @@ from directory.admin_upload import (
     MediaUploadForm, delete_replaced_file, delete_replaced_video,
     saved_file_name, saved_video_name, video_preview,
 )
-from .models import InspectionRequest, Property, PropertyBookmark, PropertyImage
+from . import deposits
+from .models import InspectionRequest, Property, PropertyBookmark, PropertyDeposit, PropertyImage
 
 
 class PropertyImageInline(admin.TabularInline):
@@ -74,3 +75,37 @@ class InspectionRequestAdmin(admin.ModelAdmin):
     search_fields = ("reference", "name", "phone", "property__title", "requester__email")
     raw_id_fields = ("property", "requester")
     readonly_fields = ("reference", "created_at")
+
+
+@admin.register(PropertyDeposit)
+class PropertyDepositAdmin(admin.ModelAdmin):
+    """Money records: read-only. Staff settle a stuck or disputed deposit with the actions, which go through the ledger."""
+    list_display = ("reference", "property", "payer", "amount", "status", "created_at")
+    list_filter = ("status",)
+    search_fields = ("reference", "property__title", "payer__email")
+    readonly_fields = ("property", "payer", "amount", "reference", "status", "created_at", "updated_at")
+    actions = ["release_to_agent", "refund_to_buyer"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def _settle(self, request, queryset, fn, verb):
+        done = 0
+        for dep in queryset:
+            try:
+                fn(dep.reference)
+                done += 1
+            except deposits.DepositError as exc:
+                self.message_user(request, f"{dep.reference}: {exc}", level="error")
+        self.message_user(request, f"{verb} {done} deposit(s).")
+
+    @admin.action(description="Release selected held deposits to the agent")
+    def release_to_agent(self, request, queryset):
+        self._settle(request, queryset, deposits.release, "Released")
+
+    @admin.action(description="Refund selected held deposits to the buyer")
+    def refund_to_buyer(self, request, queryset):
+        self._settle(request, queryset, deposits.refund, "Refunded")

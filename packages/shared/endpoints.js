@@ -137,12 +137,16 @@ export const ENDPOINTS = Object.freeze({
     topups: '/payments/flutterwave/topups', // GET ?limit, the caller's recent top-ups (reference, amount, channel, status, created_at)
   },
   haven: {
-    properties: '/haven/properties', // GET (public, live only; ?intent&category&q&city&min_price&max_price&bedrooms) / POST (signed in)
+    properties: '/haven/properties', // GET (public, live only; ?intent&category&q&city&min_price&max_price&bedrooms&sort=newest|price_asc|price_desc) / POST (signed in)
     property: (id) => `/haven/properties/${id}`, // GET / PATCH / DELETE (owner)
     mine: '/haven/mine',
     bookmarks: '/haven/bookmarks',
     bookmark: (id) => `/haven/properties/${id}/bookmark`, // POST / DELETE
     inspection: (id) => `/haven/properties/${id}/inspection`, // POST (signed in): emails the agent a request to view
+    deposit: (id) => `/haven/properties/${id}/deposit`, // POST (signed in): pay the deposit into escrow. The server sets the amount (listing.deposit_amount; verified titles only)
+    deposits: '/haven/deposits', // GET: deposits you paid and deposits on your listings
+    depositRelease: (ref) => `/haven/deposits/${encodeURIComponent(ref)}/release`, // POST (payer): confirm, escrow pays the agent
+    depositRefund: (ref) => `/haven/deposits/${encodeURIComponent(ref)}/refund`, // POST (agent any time; payer after the response window): money back to the payer
     photoUploadUrl: (id) => `/haven/properties/${id}/images/upload-url`, // POST { filename, content_type, size } (owner)
     photos: (id) => `/haven/properties/${id}/images`, // POST { key } after uploading (owner). Up to 10 photos per listing
     photo: (id, imageId) => `/haven/properties/${id}/images/${imageId}`, // DELETE (owner)

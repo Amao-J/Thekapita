@@ -2,6 +2,8 @@
 
 Public:  GET  /properties, GET /properties/{id}
 Signed in: GET /mine, POST /properties, PATCH /properties/{id}, DELETE /properties/{id},
+           POST /properties/{id}/deposit (verified listings: pays a deposit into escrow), GET /deposits,
+           POST /deposits/{reference}/release, POST /deposits/{reference}/refund,
            GET /bookmarks, POST|DELETE /properties/{id}/bookmark,
            POST /properties/{id}/inspection  (emails the agent a request to view the property)
            POST /properties/{id}/images/upload-url, POST /properties/{id}/images, DELETE /properties/{id}/images/{image_id}
@@ -28,7 +30,8 @@ from directory.storage import stored_file_url
 from notifications import mail
 from notifications.templates import render_rows
 
-from .models import MAX_PHOTOS, InspectionRequest, Property, PropertyBookmark, PropertyImage
+from . import contact as contacts, deposits, thumbnails
+from .models import MAX_PHOTOS, InspectionRequest, Property, PropertyBookmark, PropertyDeposit, PropertyImage
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +41,7 @@ router = Router()
 class ImageOut(Schema):
     id: int | None = None      # None for the legacy cover (a link or staff upload), which can't be removed by the owner
     url: str
+    thumb_url: str | None = None  # small copy for previews; None for the legacy cover, which has none
 
 
 class PropertyOut(Schema):
@@ -57,7 +61,9 @@ class PropertyOut(Schema):
     bathrooms: int
     parking: int
     area_sqm: int | None = None
-    image_url: str             # the cover photo ("" when the listing has none)
+    contact_phone: str | None = None  # +234...: for Call / WhatsApp. Only on a listing's detail, and only for signed-in users
+    image_url: str             # the cover photo, full size ("" when the listing has none)
+    thumb_url: str = ""        # small copy of the cover for lists (the full image when there is no thumbnail). Use image_url in galleries
     image_count: int = 0       # photos in the gallery, cover included
     images: list[ImageOut] = []  # the whole gallery, cover first. Filled on detail / "mine", empty in lists
     video_url: str | None = None
@@ -66,6 +72,7 @@ class PropertyOut(Schema):
     title_verified: bool
     agent_verified: bool
     featured: bool
+    deposit_amount: float | None = None  # what a deposit via escrow costs; None when the listing doesn't take one
     status: str
     status_label: str
     is_mine: bool
@@ -87,6 +94,7 @@ class PropertyIn(Schema):
     parking: int = Field(0, ge=0, le=50)
     area_sqm: int | None = Field(None, ge=1, le=10_000_000)
     image_url: str = Field("", max_length=500, pattern=r"^(https://\S+)?$")
+    contact_phone: str = Field("", max_length=20)  # blank: the owner's profile phone is used
     title_doc: str = Property.TitleDoc.COFO
 
 
@@ -104,6 +112,7 @@ class PropertyPatch(Schema):
     parking: int | None = Field(None, ge=0, le=50)
     area_sqm: int | None = Field(None, ge=1, le=10_000_000)
     image_url: str | None = Field(None, max_length=500, pattern=r"^(https://\S+)?$")
+    contact_phone: str | None = Field(None, max_length=20)
     title_doc: str | None = None
 
 
@@ -111,6 +120,14 @@ def _check_choices(data: dict):
     for field, choices in (("category", Property.Category), ("intent", Property.Intent), ("title_doc", Property.TitleDoc)):
         if data.get(field) is not None and data[field] not in choices.values:
             raise HttpError(422, f"Invalid {field}. Use one of: {', '.join(choices.values)}.")
+
+
+def _clean_contact(data: dict):
+    if data.get("contact_phone") is not None:
+        try:
+            data["contact_phone"] = contacts.normalize_phone(data["contact_phone"])
+        except ValueError:
+            raise HttpError(422, "Enter a valid phone number, e.g. 08012345678 or +233201234567.")
 
 
 def _user(request):
@@ -126,15 +143,15 @@ def _photos(p: Property, request=None) -> list[dict]:
     photos = []
     legacy = stored_file_url(p.image_file, request) or p.image_url
     if legacy:
-        photos.append({"id": None, "url": legacy})
+        photos.append({"id": None, "url": legacy, "thumb_url": None})
     for img in p.gallery.all():  # prefetched in list views, so this is not one query per listing
         url = img.url
         if url:
-            photos.append({"id": img.id, "url": url})
+            photos.append({"id": img.id, "url": url, "thumb_url": img.thumb_url})
     return photos
 
 
-def _out(p: Property, user=None, bookmarked_ids=frozenset(), request=None, full_images=False):
+def _out(p: Property, user=None, bookmarked_ids=frozenset(), request=None, full_images=False, contact=False):
     photos = _photos(p, request)
     return {
         "id": p.id, "title": p.title, "description": p.description,
@@ -143,17 +160,27 @@ def _out(p: Property, user=None, bookmarked_ids=frozenset(), request=None, full_
         "price": float(p.price), "price_period": p.price_period, "negotiable": p.negotiable,
         "address": p.address, "city": p.city,
         "bedrooms": p.bedrooms, "bathrooms": p.bathrooms, "parking": p.parking, "area_sqm": p.area_sqm,
+        "contact_phone": (contacts.contact_for(p) or None) if contact else None,
         "image_url": photos[0]["url"] if photos else "",
+        "thumb_url": (photos[0]["thumb_url"] or photos[0]["url"]) if photos else "",
         "image_count": len(photos),
         "images": photos if full_images else [],
         "video_url": stored_file_url(p.video_file, request),
         "title_doc": p.title_doc, "title_doc_label": p.get_title_doc_display(),
         "title_verified": p.title_verified, "agent_verified": p.agent_verified,
         "featured": p.featured, "status": p.status, "status_label": p.get_status_display(),
+        "deposit_amount": float(amount) if (amount := deposits.deposit_amount(p)) is not None else None,
         "is_mine": bool(user and p.owner_id == user.id),
         "bookmarked": p.id in bookmarked_ids,
         "created_at": p.created_at.isoformat(),
     }
+
+
+SORTS = {
+    "newest": ("-created_at", "-id"),
+    "price_asc": ("price", "-id"),
+    "price_desc": ("-price", "-id"),
+}
 
 
 def _bookmarked_ids(user):
@@ -176,8 +203,12 @@ def _own(request, property_id) -> Property:
 @router.get("/properties", response=list[PropertyOut])
 def list_properties(request, intent: str | None = None, category: str | None = None, q: str | None = None,
                     city: str | None = None, min_price: float | None = None, max_price: float | None = None,
-                    bedrooms: int | None = None, featured: bool | None = None, limit: int = 60, offset: int = 0):
-    """GET /api/haven/properties?intent=rent&max_price=5000000&bedrooms=2 - live listings only."""
+                    bedrooms: int | None = None, featured: bool | None = None, sort: str | None = None,
+                    limit: int = 60, offset: int = 0):
+    """GET /api/haven/properties?intent=rent&max_price=5000000&bedrooms=2&sort=price_asc - live listings only.
+    sort: newest | price_asc | price_desc. Without it, featured listings come first, then the newest."""
+    if sort and sort not in SORTS:
+        raise HttpError(422, f"Invalid sort. Use one of: {', '.join(SORTS)}.")
     qs = Property.objects.filter(status=Property.Status.APPROVED).prefetch_related("gallery")
     if intent and intent != "all":
         qs = qs.filter(intent=intent)
@@ -196,6 +227,8 @@ def list_properties(request, intent: str | None = None, category: str | None = N
         qs = qs.filter(bedrooms__gte=bedrooms)
     if featured:
         qs = qs.filter(featured=True)
+    if sort:
+        qs = qs.order_by(*SORTS[sort])
     limit, offset = max(1, min(limit, 100)), max(offset, 0)
     user = _user(request)
     marked = _bookmarked_ids(user)
@@ -206,14 +239,14 @@ def list_properties(request, intent: str | None = None, category: str | None = N
 def get_property(request, property_id: int):
     user = _user(request)
     try:
-        p = Property.objects.get(pk=property_id)
+        p = Property.objects.select_related("owner__profile").get(pk=property_id)
     except Property.DoesNotExist:
         raise HttpError(404, "Property not found.")
     if p.status != Property.Status.APPROVED and not (user and p.owner_id == user.id):
         raise HttpError(404, "Property not found.")
     if p.status == Property.Status.APPROVED and not (user and p.owner_id == user.id):
         Property.objects.filter(pk=p.pk).update(views=F("views") + 1)
-    return _out(p, user, _bookmarked_ids(user), request, full_images=True)
+    return _out(p, user, _bookmarked_ids(user), request, full_images=True, contact=bool(user))  # numbers are not for scrapers
 
 
 # ---- owner / agent -----------------------------------------------------------
@@ -222,8 +255,9 @@ def get_property(request, property_id: int):
 def my_properties(request):
     """Every property the caller listed, including pending and rejected ones."""
     marked = _bookmarked_ids(request.auth)
-    qs = Property.objects.filter(owner=request.auth).exclude(status=Property.Status.ARCHIVED).prefetch_related("gallery")
-    return [_out(p, request.auth, marked, request, full_images=True) for p in qs.order_by("-created_at")]
+    qs = (Property.objects.filter(owner=request.auth).exclude(status=Property.Status.ARCHIVED)
+          .select_related("owner__profile").prefetch_related("gallery"))
+    return [_out(p, request.auth, marked, request, full_images=True, contact=True) for p in qs.order_by("-created_at")]
 
 
 @router.post("/properties", response={201: PropertyOut}, auth=JWTAuth(), throttle=[UserRateThrottle("30/h")])
@@ -231,8 +265,9 @@ def create_property(request, payload: PropertyIn):
     """Add an apartment/house/land for rent, sale or short-let."""
     data = payload.dict()
     _check_choices(data)
+    _clean_contact(data)
     p = Property.objects.create(owner=request.auth, status=_initial_status(), **data)
-    return 201, _out(p, request.auth, request=request, full_images=True)
+    return 201, _out(p, request.auth, request=request, full_images=True, contact=True)
 
 
 @router.patch("/properties/{property_id}", response=PropertyOut, auth=JWTAuth())
@@ -242,18 +277,21 @@ def update_property(request, property_id: int, payload: PropertyPatch):
         raise HttpError(404, "Property not found.")
     changes = payload.dict(exclude_unset=True, exclude_none=True)
     _check_choices(changes)
+    _clean_contact(changes)
     for field, value in changes.items():
         setattr(p, field, value)
     if "title_doc" in changes:
         p.title_verified = False  # a different document needs a fresh audit
     p.save()
-    return _out(p, request.auth, _bookmarked_ids(request.auth), request, full_images=True)
+    return _out(p, request.auth, _bookmarked_ids(request.auth), request, full_images=True, contact=True)
 
 
 @router.delete("/properties/{property_id}", response={204: None}, auth=JWTAuth())
 def archive_property(request, property_id: int):
     """Soft delete: the listing disappears everywhere but stays in the database."""
     p = _own(request, property_id)
+    if p.deposits.filter(status=PropertyDeposit.Status.HELD).exists():
+        raise HttpError(409, "A buyer's deposit is held in escrow for this listing. Settle it before removing the listing.")
     p.status = Property.Status.ARCHIVED
     p.save(update_fields=["status", "updated_at"])
     return 204, None
@@ -298,6 +336,8 @@ def confirm_photo_upload(request, property_id: int, payload: PhotoKeyIn):
     # Verify first (network to storage, no lock held), then take the row lock for the count-and-insert.
     p = Property.objects.get(pk=property_id)
     key = uploads.verify_upload(_photo_prefix(p), payload.key)
+    # The small copy for lists: made outside the lock, and not again for a retried confirm. "" = none, never an error.
+    thumb_key = "" if p.gallery.filter(image_key=key).exists() else thumbnails.create_thumb(_photo_prefix(p), key)
     with transaction.atomic():
         p = Property.objects.select_for_update().get(pk=property_id)
         if p.gallery.filter(image_key=key).exists():
@@ -305,10 +345,13 @@ def confirm_photo_upload(request, property_id: int, payload: PhotoKeyIn):
         else:
             if _photo_slots_left(p) <= 0:
                 storage.delete_object(key)
+                if thumb_key:
+                    storage.delete_object(thumb_key)
                 raise HttpError(422, f"A listing can have up to {MAX_PHOTOS} photos. Remove one to add another.")
             last = p.gallery.order_by("-position").values_list("position", flat=True).first()
-            img = PropertyImage.objects.create(property=p, image_key=key, position=(last + 1) if last is not None else 0)
-    return 201, {"id": img.id, "url": img.url or ""}
+            img = PropertyImage.objects.create(property=p, image_key=key, thumb_key=thumb_key,
+                                               position=(last + 1) if last is not None else 0)
+    return 201, {"id": img.id, "url": img.url or "", "thumb_url": img.thumb_url}
 
 
 @router.delete("/properties/{property_id}/images/{image_id}", response={204: None}, auth=JWTAuth(),
@@ -318,9 +361,11 @@ def delete_photo(request, property_id: int, image_id: int):
     img = p.gallery.filter(pk=image_id).first()
     if img is None:
         raise HttpError(404, "Photo not found.")
-    key = img.image_key
+    key, thumb_key = img.image_key, img.thumb_key
     img.delete()
     storage.delete_object(key)
+    if thumb_key:
+        storage.delete_object(thumb_key)
     return 204, None
 
 
@@ -467,3 +512,91 @@ def request_inspection(request, property_id: int, payload: InspectionIn):
     r.email_status = _send_inspection_emails(r, p.owner, user)
     r.save(update_fields=["email_status"])
     return 201, _inspection_out(r)
+
+
+# ---- deposits via escrow ---------------------------------------------------------
+
+class DepositOut(Schema):
+    reference: str
+    property_id: int
+    property_title: str
+    amount: float
+    status: str
+    status_label: str
+    role: str                     # "payer" (you paid it) or "agent" (it is on your listing)
+    created_at: str
+    can_release: bool             # the payer can confirm and pay the agent
+    can_refund: bool              # the agent can decline now; the payer can ask once refund_available_at has passed
+    refund_available_at: str | None = None  # payer only, while held
+
+
+def _deposit_out(d: PropertyDeposit, user) -> dict:
+    held = d.status == PropertyDeposit.Status.HELD
+    is_payer = d.payer_id == user.pk
+    refund_at = deposits.refundable_at(d)
+    return {
+        "reference": d.reference, "property_id": d.property_id, "property_title": d.property.title,
+        "amount": float(d.amount), "status": d.status, "status_label": d.get_status_display(),
+        "role": "payer" if is_payer else "agent", "created_at": d.created_at.isoformat(),
+        "can_release": held and is_payer,
+        "can_refund": held and (not is_payer or timezone.now() >= refund_at),
+        "refund_available_at": refund_at.isoformat() if held and is_payer else None,
+    }
+
+
+def _deposit_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except deposits.DepositError as exc:
+        raise HttpError(exc.status, str(exc))
+
+
+def _email_agent_deposit(d: PropertyDeposit, payer) -> None:
+    """Best-effort heads-up to the agent. The deposit is already safely held whether or not this sends."""
+    agent = d.property.owner
+    if not mail.configured() or not (agent.email or "").strip():
+        return
+    try:
+        html, text = render_rows(
+            "A deposit is held in escrow",
+            f"Hi {(agent.first_name or '').strip() or 'there'}, a buyer has paid a deposit on your listing. "
+            "It is held by theKapita and is paid to you when the buyer confirms.",
+            [("Property", d.property.title), ("Amount", f"N{d.amount:,.2f}"), ("Buyer", payer.first_name or payer.email),
+             ("Reference", d.reference)],
+            "Never accept payment outside theKapita escrow for purchases.",
+        )
+        mail.send(to=agent.email, subject=f"Deposit held for {d.property.title}", html=html, text=text,
+                  idempotency_key=f"haven-deposit-{d.reference}", reply_to=payer.email or "")
+    except Exception:  # noqa: BLE001
+        log.exception("deposit email to agent failed (%s)", d.reference)
+
+
+@router.post("/properties/{property_id}/deposit", response={201: DepositOut}, auth=JWTAuth(),
+             throttle=[UserRateThrottle("10/h")])
+def pay_deposit(request, property_id: int):
+    """Pay a deposit from your wallet into escrow. The amount is set by the server (see deposits.deposit_amount)."""
+    d = _deposit_call(deposits.pay, request.auth, property_id)
+    _email_agent_deposit(d, request.auth)
+    return 201, _deposit_out(d, request.auth)
+
+
+@router.get("/deposits", response=list[DepositOut], auth=JWTAuth())
+def my_deposits(request):
+    """Deposits you paid, and deposits paid on your listings."""
+    qs = (PropertyDeposit.objects.filter(Q(payer=request.auth) | Q(property__owner=request.auth))
+          .select_related("property"))
+    return [_deposit_out(d, request.auth) for d in qs[:100]]
+
+
+@router.post("/deposits/{reference}/release", response=DepositOut, auth=JWTAuth())
+def release_deposit(request, reference: str):
+    """The payer confirms: escrow pays the agent."""
+    d = _deposit_call(deposits.release, reference, actor=request.auth)
+    return _deposit_out(d, request.auth)
+
+
+@router.post("/deposits/{reference}/refund", response=DepositOut, auth=JWTAuth())
+def refund_deposit(request, reference: str):
+    """The agent declines (any time), or the payer asks after the agent's response window. Money returns to the payer."""
+    d = _deposit_call(deposits.refund, reference, actor=request.auth)
+    return _deposit_out(d, request.auth)

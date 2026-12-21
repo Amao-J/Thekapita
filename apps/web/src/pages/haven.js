@@ -80,8 +80,19 @@ function formatSpecs(p) {
   return parts.length ? parts.join(" • ") : p.category_label;
 }
 
+// url -> small copy, so lists and thumbnail strips don't download full-size originals
+function thumbFor(p, images) {
+  const map = new Map();
+  for (const e of Array.isArray(p.images) ? p.images : []) {
+    if (e && e.url && e.thumb_url) map.set(String(e.url).trim(), e.thumb_url);
+  }
+  if (p.image_url && p.thumb_url) map.set(String(p.image_url).trim(), p.thumb_url);
+  return images.map((u) => map.get(u) || u);
+}
+
 function toView(p) {
   const images = extractGalleryImages(p);
+  const thumbs = thumbFor(p, images);
   return {
     id: p.id,
     title: p.title,
@@ -98,7 +109,10 @@ function toView(p) {
     agentVerified: p.agent_verified,
     featured: p.featured,
     img: images[0],
+    thumb: thumbs[0],
     images,
+    thumbs,
+    contactPhone: p.contact_phone || "", // only on a listing's detail, and only when signed in
     rawImages: (p.images || []).map((i) => ({ id: i.id ?? null, url: i.url })),
     photoCount: p.image_count ?? images.length, // lists carry only the cover + a count; the full gallery loads when a listing opens
     videoUrl: p.video_url,
@@ -160,6 +174,7 @@ let activePillFilter = null;
 
 // Hybrid Gallery & Single-Image 360 State
 let galleryImages = [FALLBACK_IMG];
+let galleryThumbs = [FALLBACK_IMG];
 let galleryIndex = 0;
 let currentPanX = -30;
 let currentZoom = 1;
@@ -467,7 +482,7 @@ function renderProperties(items) {
       <div class="property-img-wrapper" onclick="openDetailModal(${item.id})">
         ${item.videoUrl
           ? `<video src="${esc(item.videoUrl)}" class="property-img" controls playsinline preload="metadata" onclick="event.stopPropagation()" aria-label="${esc(item.title)} video"></video>`
-          : `<img src="${esc(item.img)}" class="property-img" alt="${esc(item.title)}">`}
+          : `<img src="${esc(item.thumb || item.img)}" class="property-img" alt="${esc(item.title)}" loading="lazy" decoding="async">`}
         <div class="virtual-tour-pill">
           <span class="material-symbols-outlined" style="font-size: 14px;">photo_library</span>
           <span>${esc(pillLabel)}</span>
@@ -642,7 +657,7 @@ function syncViewerMode() {
     if (stripEl) {
       setHtml(stripEl, galleryImages.map((src, idx) => `
         <button type="button" class="gallery-thumb-btn ${idx === galleryIndex ? 'active' : ''}" onclick="selectPropertyImage(${idx})" aria-label="View image ${idx + 1}">
-          <img src="${esc(src)}" alt="Thumbnail ${idx + 1}">
+          <img src="${esc(galleryThumbs[idx] || src)}" alt="Thumbnail ${idx + 1}">
         </button>
       `).join(""));
     }
@@ -710,6 +725,7 @@ function openDetailModal(id) {
   }
 
   galleryImages = item.images && item.images.length ? item.images : [item.img || FALLBACK_IMG];
+  galleryThumbs = item.images && item.images.length ? item.thumbs : galleryImages;
   galleryIndex = 0;
   currentPanX = -30;
   currentZoom = 1;
@@ -717,21 +733,50 @@ function openDetailModal(id) {
   syncViewerMode();
   document.getElementById("modalPropDescription").textContent = item.desc;
   document.getElementById("modalPropTitleBadge").textContent = item.titleDoc;
+  renderContact(item);
 
   openModal("detailModal");
   loadFullGallery(item);
 }
 
-// The list only carries the cover; fetch the whole gallery for the listing that was just opened.
+// Contact buttons: a number only comes back for signed-in users, so visitors are asked to sign in.
+function renderContact(item) {
+  const box = document.getElementById("modalPropContact");
+  if (!box) return;
+  if (item.vendorOwned) { box.hidden = true; return; }
+  if (!isAuthenticated()) {
+    setHtml(box, '<span class="detail-contact-note">Sign in to call or WhatsApp the agent.</span>');
+    box.hidden = false;
+    return;
+  }
+  if (!item.contactPhone) { box.hidden = true; return; }
+  const digits = item.contactPhone.replace(/\D/g, "");
+  const text = encodeURIComponent(`Hello, I found "${item.title}" (${item.price}) on theKapita and I am interested.`);
+  setHtml(box, `
+    <a class="btn-contact btn-contact-call" href="tel:${esc(item.contactPhone)}">
+      <span class="material-symbols-outlined" style="font-size: 18px;">call</span>Call
+    </a>
+    <a class="btn-contact btn-contact-wa" href="https://wa.me/${esc(digits)}?text=${text}" target="_blank" rel="noopener noreferrer">
+      <span class="material-symbols-outlined" style="font-size: 18px;">chat</span>WhatsApp
+    </a>`);
+  box.hidden = false;
+}
+
+// The list only carries a small cover and no phone number; fetch the whole listing for the one that was just opened.
 async function loadFullGallery(item) {
-  if (item.photoCount <= 1) return;
   try {
     const full = toView(await (isAuthenticated() ? authorizedRequest : request)(ENDPOINTS.haven.property(item.id)));
     item.images = full.images;
+    item.thumbs = full.thumbs;
+    item.contactPhone = full.contactPhone;
     if (scheduleTargetId === item.id) { // still looking at this listing
-      galleryImages = full.images;
-      galleryIndex = 0;
-      syncViewerMode();
+      renderContact(item);
+      if (item.photoCount > 1) {
+        galleryImages = full.images;
+        galleryThumbs = full.thumbs;
+        galleryIndex = 0;
+        syncViewerMode();
+      }
     }
   } catch {
     // keep showing the cover: a failed gallery fetch should not break the detail view

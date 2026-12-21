@@ -40,6 +40,8 @@ class Property(models.Model):
     negotiable = models.BooleanField(default=False)
     address = models.CharField(max_length=255)
     city = models.CharField(max_length=120, db_index=True, help_text="Area and city, e.g. Lekki Phase 1, Lagos.")
+    contact_phone = models.CharField(max_length=20, blank=True, default="",
+                                     help_text="Call / WhatsApp number (+234...). Blank: the owner's profile phone is used.")
     bedrooms = models.PositiveSmallIntegerField(default=0)
     bathrooms = models.PositiveSmallIntegerField(default=0)
     parking = models.PositiveSmallIntegerField(default=0)
@@ -125,6 +127,7 @@ class PropertyImage(models.Model):
 
     property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name="gallery")
     image_key = models.CharField(max_length=512)
+    thumb_key = models.CharField(max_length=512, blank=True, default="")  # small copy for lists; "" = none yet, use the original
     position = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -136,5 +139,40 @@ class PropertyImage(models.Model):
         from directory.storage import image_url_for
         return image_url_for(self.image_key)
 
+    @cached_property
+    def thumb_url(self):
+        """The small version for lists; the original when there is no thumbnail (older photos, or generation failed)."""
+        from directory.storage import image_url_for
+        return (image_url_for(self.thumb_key) if self.thumb_key else None) or self.url
+
     def __str__(self):
         return f"{self.property_id} #{self.position}"
+
+
+class PropertyDeposit(models.Model):
+    """A deposit paid from the buyer's wallet into theKapita escrow for a title-verified listing.
+    held -> released (the buyer confirms, or staff force it: the agent is paid) or refunded (back to the buyer)."""
+
+    class Status(models.TextChoices):
+        HELD = "held", "Held in escrow"
+        RELEASED = "released", "Released to agent"
+        REFUNDED = "refunded", "Refunded"
+
+    # PROTECT: a money record must never vanish with its listing or user.
+    property = models.ForeignKey(Property, on_delete=models.PROTECT, related_name="deposits")
+    payer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="haven_deposits")
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    reference = models.CharField(max_length=20, unique=True)  # also the ledger reference of every escrow leg
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.HELD, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["payer", "property"], condition=models.Q(status="held"),
+                                    name="haven_one_held_deposit"),
+        ]
+
+    def __str__(self):
+        return f"{self.reference}: {self.amount} on {self.property_id} ({self.status})"
