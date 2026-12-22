@@ -17,7 +17,7 @@ function injectStyle() {
     #${ID} .rc-row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px dashed #cfd4da;font-size:14px}
     #${ID} dt{color:#667}
     #${ID} dd{margin:0;font-weight:600;text-align:right;word-break:break-all}
-    #${ID} .rc-actions{display:flex;gap:10px}
+    #${ID} .rc-actions{display:flex;gap:8px}
     #${ID} button{font:inherit;flex:1;border-radius:10px;padding:12px;border:0;cursor:pointer;font-weight:700}
     #${ID} .rc-done{background:#0b6b3a;color:#fff}
     #${ID} .rc-share{background:#eef1f4;color:#14181f}
@@ -33,20 +33,136 @@ function when(iso) {
     : new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/* ---------- receipt as an image / PDF (no libraries) ---------- */
+
+const W = 720;
+
+function wrapText(ctx, text, maxWidth) {
+  const words = String(text).split(/(\s+)/);
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    if (ctx.measureText(line + w).width > maxWidth && line.trim()) { lines.push(line.trim()); line = w.trimStart(); } else line += w;
+    // Very long unbroken strings (references, tokens) are split by characters.
+    while (ctx.measureText(line).width > maxWidth && line.length > 1) {
+      let n = line.length - 1;
+      while (n > 1 && ctx.measureText(line.slice(0, n)).width > maxWidth) n -= 1;
+      lines.push(line.slice(0, n)); line = line.slice(n);
+    }
+  }
+  if (line.trim()) lines.push(line.trim());
+  return lines.length ? lines : [''];
+}
+
+/** Draws the receipt on a canvas (always light, so it reads well when shared). */
+function drawReceipt(title, amount, rows) {
+  const font = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  const measure = document.createElement('canvas').getContext('2d');
+  measure.font = `600 26px ${font}`;
+  const valueW = 440;
+  const laid = rows.map(([k, v]) => ({ k, lines: wrapText(measure, v, valueW) }));
+  const rowsH = laid.reduce((n, r) => n + 30 + r.lines.length * 34, 0);
+  const H = 330 + rowsH + 110;
+  const scale = 2;
+  const c = document.createElement('canvas');
+  c.width = W * scale; c.height = H * scale;
+  const g = c.getContext('2d');
+  g.scale(scale, scale);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#0b6b3a'; g.fillRect(0, 0, W, 14);
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = '#0b6b3a'; g.font = `800 30px ${font}`; g.textAlign = 'left'; g.fillText('theKapita', 48, 74);
+  g.fillStyle = '#667085'; g.font = `500 22px ${font}`; g.textAlign = 'right'; g.fillText('Payment receipt', W - 48, 74);
+  g.beginPath(); g.arc(W / 2, 150, 34, 0, Math.PI * 2); g.fillStyle = '#0b6b3a'; g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(W / 2 - 15, 151); g.lineTo(W / 2 - 4, 162); g.lineTo(W / 2 + 16, 138); g.stroke();
+  g.textAlign = 'center'; g.fillStyle = '#14181f'; g.font = `700 28px ${font}`; g.fillText(title, W / 2, 226);
+  g.font = `800 56px ${font}`; g.fillText(money(amount), W / 2, 292);
+  let y = 330;
+  g.setLineDash([6, 6]); g.strokeStyle = '#cfd4da'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(48, y); g.lineTo(W - 48, y); g.stroke();
+  for (const r of laid) {
+    y += 20;
+    g.textAlign = 'left'; g.fillStyle = '#667085'; g.font = `500 24px ${font}`; g.fillText(r.k, 48, y + 26);
+    g.textAlign = 'right'; g.fillStyle = '#14181f'; g.font = `600 26px ${font}`;
+    r.lines.forEach((ln, i) => g.fillText(ln, W - 48, y + 26 + i * 34));
+    y += r.lines.length * 34 + 10;
+    g.beginPath(); g.moveTo(48, y); g.lineTo(W - 48, y); g.stroke();
+  }
+  g.setLineDash([]);
+  g.textAlign = 'center'; g.fillStyle = '#98a2b3'; g.font = `500 20px ${font}`;
+  g.fillText('Thank you for using theKapita', W / 2, H - 52);
+  g.fillText('This receipt was generated automatically.', W / 2, H - 24);
+  return c;
+}
+
+function canvasBlob(canvas, type = 'image/png', quality) {
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not draw the receipt.'))), type, quality));
+}
+
+/** One-page PDF that holds the receipt picture (JPEG, DCTDecode). */
+export async function receiptPdf(canvas) {
+  const jpeg = new Uint8Array(await (await canvasBlob(canvas, 'image/jpeg', 0.92)).arrayBuffer());
+  const pw = 420; // points, about A6 width
+  const ph = Math.round((pw * canvas.height) / canvas.width);
+  const enc = new TextEncoder();
+  const chunks = []; const offsets = []; let size = 0;
+  const push = (data) => { const b = typeof data === 'string' ? enc.encode(data) : data; chunks.push(b); size += b.length; };
+  const obj = (n, body) => { offsets[n] = size; push(`${n} 0 obj\n`); push(body); push('\nendobj\n'); };
+  const content = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+  push('%PDF-1.4\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+  offsets[4] = size;
+  push(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+  push(jpeg); push('\nendstream\nendobj\n');
+  obj(5, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  const xref = size;
+  push(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map((n) => `${String(offsets[n]).padStart(10, '0')} 00000 n \n`).join('')}`);
+  push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 function showReceipt(title, amount, rows) {
   if (typeof document === 'undefined') return;
   document.getElementById(ID)?.remove();
   injectStyle();
 
-  const text = [`theKapita ${title.toLowerCase()} receipt`, `Amount: ${money(amount)}`, ...rows.map(([key, value]) => `${key}: ${value}`)].join('\n');
+  const fileBase = `theKapita-receipt-${String(rows.find(([k]) => k === 'Reference')?.[1] || Date.now()).replace(/[^\w-]/g, '')}`;
   const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (event) => { if (event.key === 'Escape') close(); };
-  const share = h('button', { type: 'button', class: 'rc-share' }, navigator.share ? 'Share' : 'Copy');
+  const canvas = drawReceipt(title, amount, rows);
+  const share = h('button', { type: 'button', class: 'rc-share' }, 'Share');
+  const pdfBtn = h('button', { type: 'button', class: 'rc-share' }, 'Save PDF');
+  const flash = (btn, label, text) => { btn.textContent = label; setTimeout(() => { btn.textContent = text; }, 2000); };
+
   share.addEventListener('click', async () => {
     try {
-      if (navigator.share) await navigator.share({ title: 'theKapita receipt', text });
-      else { await navigator.clipboard.writeText(text); share.textContent = 'Copied'; }
-    } catch { /* User cancelled sharing or the clipboard was blocked. */ }
+      const blob = await canvasBlob(canvas);
+      const file = new File([blob], `${fileBase}.png`, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'theKapita receipt' });
+      else { download(blob, file.name); flash(share, 'Image saved', 'Share'); }
+    } catch (err) {
+      if (err?.name !== 'AbortError') flash(share, 'Could not share', 'Share');
+    }
+  });
+  pdfBtn.addEventListener('click', async () => {
+    try {
+      const blob = await receiptPdf(canvas);
+      const file = new File([blob], `${fileBase}.pdf`, { type: 'application/pdf' });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'theKapita receipt' });
+      else { download(blob, file.name); flash(pdfBtn, 'PDF saved', 'Save PDF'); }
+    } catch (err) {
+      if (err?.name !== 'AbortError') flash(pdfBtn, 'Could not save', 'Save PDF');
+    }
   });
 
   const overlay = h('div', { id: ID, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': `${ID}Title` },
@@ -55,7 +171,7 @@ function showReceipt(title, amount, rows) {
       h('h2', { id: `${ID}Title` }, title),
       h('div', { class: 'rc-amount' }, money(amount)),
       h('dl', {}, rows.map(([key, value]) => h('div', { class: 'rc-row' }, h('dt', {}, key), h('dd', {}, value)))),
-      h('div', { class: 'rc-actions' }, share, h('button', { type: 'button', class: 'rc-done', onclick: close }, 'Done'))));
+      h('div', { class: 'rc-actions' }, share, pdfBtn, h('button', { type: 'button', class: 'rc-done', onclick: close }, 'Done'))));
   overlay.addEventListener('click', (event) => { if (event.target === overlay) close(); });
   document.addEventListener('keydown', onKey);
   document.body.append(overlay);
