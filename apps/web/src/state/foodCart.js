@@ -13,7 +13,7 @@ export const MAX_LINES = 50; // matches OrderCreateIn.items max_length
 
 const STORAGE_KEY = 'kapita.foodCart.v1';
 const listeners = new Set();
-let cart = { slug: '', vendor: '', lines: [] }; // lines: { id, name, price, img, qty }
+let cart = { slug: '', vendor: '', lines: [] }; // lines: { key, id, name, price (dish + options), img, qty, options: [{ id, name, price }] }
 
 function store() {
   try {
@@ -21,6 +21,21 @@ function store() {
   } catch {
     return null;
   }
+}
+
+/** One cart line = one dish with one exact set of choices ("Jollof + chicken" and "Jollof + beef" are two lines). */
+export const lineKey = (id, optionIds = []) => `${id}:${[...optionIds].sort((a, b) => a - b).join(',')}`;
+
+function makeLine(src, qty) {
+  const options = (Array.isArray(src.options) ? src.options : [])
+    .filter((o) => Number.isInteger(o?.id)).map((o) => ({ id: o.id, name: String(o.name), price: Number(o.price) || 0 }));
+  return { key: lineKey(src.id, options.map((o) => o.id)), id: src.id, name: String(src.name), price: Number(src.price),
+    img: src.img || '', qty, options };
+}
+
+/** A line by its key, or (for a dish with no choices) by the dish id. */
+function findLine(ref) {
+  return typeof ref === 'string' ? cart.lines.find((l) => l.key === ref) : cart.lines.find((l) => l.id === ref && !l.options.length);
 }
 
 function persist() {
@@ -47,7 +62,7 @@ export function restoreCart() {
     if (saved && typeof saved.slug === 'string' && Array.isArray(saved.lines)) {
       const lines = saved.lines
         .filter((l) => Number.isInteger(l?.id) && Number.isFinite(Number(l.price)) && Number(l.qty) >= 1)
-        .map((l) => ({ id: l.id, name: String(l.name), price: Number(l.price), img: l.img || '', qty: Math.min(MAX_QTY, Math.floor(Number(l.qty))) }));
+        .map((l) => makeLine(l, Math.min(MAX_QTY, Math.floor(Number(l.qty)))));
       cart = lines.length ? { slug: saved.slug, vendor: String(saved.vendor || ''), lines } : { slug: '', vendor: '', lines: [] };
     }
   } catch {
@@ -79,17 +94,20 @@ export function subtotal() {
 }
 
 /**
- * Add `qty` of a dish. `restaurant` is { slug, name }; `item` is { id, name, price, img }.
+ * Add `qty` of a dish. `restaurant` is { slug, name }; `item` is { id, name, price, img } where price is the dish price
+ * and `options` the chosen extras [{ id, name, price }]; the line price becomes dish + extras.
  * Returns { ok: true } or { conflict: true } (cart holds another restaurant) or { full: true }.
  */
-export function addItem(restaurant, item, qty = 1) {
+export function addItem(restaurant, item, qty = 1, options = []) {
   if (cart.lines.length && cart.slug !== restaurant.slug) return { conflict: true };
-  const existing = cart.lines.find((l) => l.id === item.id);
+  const extras = options.reduce((n, o) => n + (Number(o.price) || 0), 0);
+  const line = makeLine({ ...item, options, price: Number(item.price) + extras }, Math.min(MAX_QTY, Math.max(1, qty)));
+  const existing = cart.lines.find((l) => l.key === line.key);
   if (!existing && cart.lines.length >= MAX_LINES) return { full: true };
   if (existing) {
     existing.qty = Math.min(MAX_QTY, existing.qty + qty);
   } else {
-    cart.lines.push({ id: item.id, name: item.name, price: Number(item.price), img: item.img || '', qty: Math.min(MAX_QTY, Math.max(1, qty)) });
+    cart.lines.push(line);
   }
   cart.slug = restaurant.slug;
   cart.vendor = restaurant.name;
@@ -98,22 +116,23 @@ export function addItem(restaurant, item, qty = 1) {
 }
 
 /** Throw away the current cart and start a new one (after the customer agreed to switch restaurants). */
-export function replaceWith(restaurant, item, qty = 1) {
+export function replaceWith(restaurant, item, qty = 1, options = []) {
   cart = { slug: '', vendor: '', lines: [] };
-  return addItem(restaurant, item, qty);
+  return addItem(restaurant, item, qty, options);
 }
 
-export function changeQty(id, delta) {
-  const line = cart.lines.find((l) => l.id === id);
+export function changeQty(ref, delta) {
+  const line = findLine(ref);
   if (!line) return;
   line.qty = Math.min(MAX_QTY, line.qty + delta);
-  if (line.qty < 1) cart.lines = cart.lines.filter((l) => l.id !== id);
+  if (line.qty < 1) cart.lines = cart.lines.filter((l) => l !== line);
   if (!cart.lines.length) cart = { slug: '', vendor: '', lines: [] };
   notify();
 }
 
-export function removeItem(id) {
-  cart.lines = cart.lines.filter((l) => l.id !== id);
+export function removeItem(ref) {
+  const line = findLine(ref);
+  cart.lines = cart.lines.filter((l) => l !== line);
   if (!cart.lines.length) cart = { slug: '', vendor: '', lines: [] };
   notify();
 }
@@ -123,7 +142,14 @@ export function clearCart() {
   notify();
 }
 
-/** The body fields POST /food/orders needs for this cart. */
-export function orderPayload(address) {
-  return { restaurant: cart.slug, items: cart.lines.map((l) => ({ id: l.id, qty: l.qty })), address };
+/** The body fields POST /food/orders needs for this cart. `extra` may carry { scheduled_for, promo_code }. */
+export function orderPayload(address, extra = {}) {
+  const body = {
+    restaurant: cart.slug,
+    items: cart.lines.map((l) => ({ id: l.id, qty: l.qty, ...(l.options.length ? { options: l.options.map((o) => o.id) } : {}) })),
+    address,
+  };
+  if (extra.scheduled_for) body.scheduled_for = extra.scheduled_for;
+  if (extra.promo_code) body.promo_code = extra.promo_code;
+  return body;
 }

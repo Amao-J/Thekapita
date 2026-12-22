@@ -11,6 +11,13 @@ import { withPhotoCredit } from '../ui/photoCredit.js';
 let orderKey = null;    // { fingerprint, key }: Idempotency-Key for the cart being placed (reused only for network retries)
 let restaurants = [];   // orderable vendors, from GET /food/restaurants?source=food
 let isOnline = navigator.onLine;
+const quick = { open: false, fast: false, fav: false }; // the "Open now / Under 30 min / Favourites" chips
+let favourites = new Set();        // slugs of the signed-in customer's favourite restaurants
+const infoCache = new Map();       // slug -> full restaurant (hours, fees, menu): the cart needs it for totals and pre-orders
+let promo = null;                  // { code, discount, forSubtotal } once a code has been checked
+let promoText = '';                // what is typed in the promo box (kept across cart repaints)
+let scheduleOn = false;            // "schedule for later" ticked (forced on while the restaurant is closed)
+let scheduleValue = '';            // datetime-local value, read as Nigerian time
 
 function requireLogin() {
   if (isAuthenticated()) return true;
@@ -131,9 +138,11 @@ async function fetchRealVendorData() {
   await locateQuietly();
   try {
     const params = withPosition(new URLSearchParams({ source: 'food', limit: VENDOR_LIMIT }));
-    const vendors = await request(`${ENDPOINTS.food.restaurants}?${params}`);
+    if (quick.open) params.set('open_now', 'true');
+    if (quick.fast) params.set('max_eta', '30');
+    const [vendors] = await Promise.all([request(`${ENDPOINTS.food.restaurants}?${params}`), loadFavourites()]);
     if (!Array.isArray(vendors)) throw new Error('The Eats catalogue returned an invalid response.');
-    restaurants = vendors;
+    restaurants = quick.fav ? vendors.filter((v) => favourites.has(v.slug)) : vendors;
     renderVendorCards(restaurants);
     populateReservationSelect();
   } catch (error) {
@@ -145,6 +154,7 @@ async function fetchRealVendorData() {
 
 /** The server filter for the directory section, from the mode tabs, the cuisine chip and the search box. */
 function directoryParams(offset) {
+  if (quick.open || quick.fast || quick.fav) return null; // directory places have no opening hours or delivery time to filter on
   return buildDirectoryQuery({ category: dir.category, chip: dir.chip, q: dir.q, offset, limit: DIRECTORY_PAGE, position: userPos });
 }
 
@@ -199,6 +209,51 @@ const CATEGORY_IMG = {
   bakery: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=200&q=80',
 };
 
+async function loadFavourites() {
+  if (!isAuthenticated()) { favourites = new Set(); return; }
+  try {
+    const rows = await authorizedRequest(ENDPOINTS.food.favourites);
+    favourites = new Set(rows.map((r) => r.slug));
+  } catch {
+    /* hearts are a convenience */
+  }
+}
+
+async function toggleFavourite(slug, btn) {
+  if (!requireLogin()) return;
+  const on = !favourites.has(slug);
+  on ? favourites.add(slug) : favourites.delete(slug); // optimistic
+  btn.setAttribute('aria-pressed', String(on));
+  try {
+    await authorizedRequest(ENDPOINTS.food.favourite(slug), { method: on ? 'POST' : 'DELETE' });
+    if (quick.fav && !on) fetchRealVendorData();
+  } catch (err) {
+    on ? favourites.delete(slug) : favourites.add(slug);
+    btn.setAttribute('aria-pressed', String(!on));
+    showNotification(err.message, 'error');
+  }
+}
+
+function toggleQuick(kind, btn) {
+  if (kind === 'fav' && !quick.fav && !requireLogin()) return;
+  quick[kind] = !quick[kind];
+  btn.setAttribute('aria-pressed', String(quick[kind]));
+  fetchRealVendorData();
+}
+
+function closedLabel(v) {
+  if (v.open_now) return null;
+  return el('span', { style: 'color:var(--danger);font-weight:700;' }, v.accepts_preorders ? '\u2022 Closed \u00B7 pre-order' : '\u2022 Closed');
+}
+
+function perks(v) {
+  const tags = [];
+  if (v.min_order > 0) tags.push(`Min ${naira(v.min_order)}`);
+  if (v.free_delivery_over != null) tags.push(`Free delivery over ${naira(v.free_delivery_over)}`);
+  if (v.hours_today && v.hours_today !== 'Closed today') tags.push(`Today ${v.hours_today}`);
+  return tags.length ? el('div', { class: 'vendor-perks' }, ...tags.map((t) => el('span', {}, t))) : null;
+}
+
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -240,13 +295,15 @@ function renderVendorCards(vendors, error = null) {
           el('div', { class: 'vendor-title-row' },
             el('h4', {}, v.name),
             el('span', { class: `vendor-type-tag ${v.category}` }, v.category_label.split(' ')[0]),
+            el('button', { type: 'button', class: 'fav-btn', 'aria-label': `Favourite ${v.name}`, 'aria-pressed': String(favourites.has(v.slug)), onclick: (e) => toggleFavourite(v.slug, e.currentTarget) }, '\u2665'),
           ),
           el('div', { class: 'vendor-meta-row' },
-            el('span', { class: 'vendor-rating' }, v.rating ? `\u2605 ${v.rating}` : 'New'),
+            el('span', { class: 'vendor-rating' }, v.rating ? `\u2605 ${v.rating} (${v.review_count})` : 'New'),
             el('span', {}, `\u2022 ${v.eta_min}-${v.eta_max} mins`),
             v.distance_km != null ? el('span', {}, `\u2022 ${v.distance_km} km`) : null,
-            v.is_open ? null : el('span', { style: 'color:var(--danger);font-weight:700;' }, '\u2022 Closed'),
+            closedLabel(v),
           ),
+          perks(v),
         ),
       ),
       el('div', { class: 'vendor-card-actions' },
@@ -393,12 +450,13 @@ function toggleDropdown() {
  * Add a dish to the cart. If the cart holds another restaurant's dishes, ask before replacing it
  * (escrow pays one restaurant per order). Returns true when the dish is now in the cart.
  */
-function addToCart(restaurant, item, qty = 1) {
-  let result = foodCart.addItem(restaurant, item, qty);
+function addToCart(restaurant, item, qty = 1, options = []) {
+  let result = foodCart.addItem(restaurant, item, qty, options);
   if (result.conflict) {
     const current = foodCart.getCart().vendor;
     if (!window.confirm(`Your cart has dishes from ${current}. Start a new cart with ${restaurant.name}?`)) return false;
-    result = foodCart.replaceWith(restaurant, item, qty);
+    promo = null;
+    result = foodCart.replaceWith(restaurant, item, qty, options);
   }
   if (result.full) {
     showNotification('Your cart is full. Remove a dish before adding another.', 'error');
@@ -432,8 +490,20 @@ async function showDish(dish) {
   await openCart();
 }
 
+async function ensureInfo(slug) {
+  if (infoCache.has(slug)) return infoCache.get(slug);
+  try {
+    const info = await request(ENDPOINTS.food.restaurant(slug));
+    infoCache.set(slug, info);
+    return info;
+  } catch {
+    return null; // the order itself is still checked by the server
+  }
+}
+
 async function openCart() {
   if (foodCart.isEmpty()) return showNotification('Your cart is empty. Add a dish from a menu first.', 'error');
+  await ensureInfo(foodCart.getCart().slug);
   renderCart();
   const address = document.getElementById('dishAddress');
   if (address && !address.value) {
@@ -483,15 +553,107 @@ function renderCart() {
   lines.replaceChildren(...cart.lines.map((line) => el('div', { class: 'cart-line', style: 'display:flex;align-items:center;gap:10px;' },
     el('div', { style: 'flex:1;min-width:0;' },
       el('div', { style: 'font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' }, line.name),
+      line.options.length ? el('div', { class: 'cart-opts' }, line.options.map((o) => o.name).join(', ')) : null,
       el('div', { style: 'font-size:12px;color:var(--text-muted);' }, `${naira(line.price)} each`)),
     el('div', { style: 'display:inline-flex;align-items:center;background:var(--surface-gray);border:1px solid var(--border-color);border-radius:10px;overflow:hidden;' },
-      el('button', { type: 'button', class: 'add-dish-btn', style: 'background:transparent;color:var(--text-dark);border-radius:0;', 'aria-label': `Remove one ${line.name}`, onclick: () => foodCart.changeQty(line.id, -1) }, line.qty === 1 ? '\u00D7' : '-'),
+      el('button', { type: 'button', class: 'add-dish-btn', style: 'background:transparent;color:var(--text-dark);border-radius:0;', 'aria-label': `Remove one ${line.name}`, onclick: () => foodCart.changeQty(line.key, -1) }, line.qty === 1 ? '\u00D7' : '-'),
       el('span', { style: 'width:32px;text-align:center;font-weight:800;font-size:14px;', 'aria-live': 'polite' }, String(line.qty)),
-      el('button', { type: 'button', class: 'add-dish-btn', style: 'background:transparent;color:var(--text-dark);border-radius:0;', 'aria-label': `Add one more ${line.name}`, onclick: () => foodCart.changeQty(line.id, 1) }, '+')),
+      el('button', { type: 'button', class: 'add-dish-btn', style: 'background:transparent;color:var(--text-dark);border-radius:0;', 'aria-label': `Add one more ${line.name}`, onclick: () => foodCart.changeQty(line.key, 1) }, '+')),
     el('div', { style: 'width:78px;text-align:right;font-weight:800;font-size:13px;' }, naira(line.price * line.qty)),
   )));
-  document.getElementById('cartSubtotal').textContent = naira(foodCart.subtotal());
-  document.getElementById('modalDishPrice').textContent = `${naira(foodCart.subtotal())} + delivery`;
+  renderCartExtras();
+}
+
+/** What the customer will pay, worked out the same way the server does (the server's figure is the one that counts). */
+function cartTotals() {
+  const info = infoCache.get(foodCart.getCart().slug);
+  const sub = foodCart.subtotal();
+  const free = Boolean(info && info.free_delivery_over != null && sub >= info.free_delivery_over);
+  const fee = info ? (free ? 0 : info.delivery_fee) : 0;
+  const discount = promo && promo.forSubtotal === sub ? promo.discount : 0;
+  return { info, sub, free, fee, discount, total: sub - discount + fee, short: info && info.min_order > sub ? info.min_order - sub : 0 };
+}
+
+function lagosLocalMin() {
+  // The earliest time a pre-order can be placed (30 min from now), as a datetime-local value.
+  const d = new Date(Date.now() + 35 * 60000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function renderCartExtras() {
+  const box = document.getElementById('cartExtras');
+  if (!box) return;
+  const t = cartTotals();
+  if (promo && promo.forSubtotal !== t.sub) applyPromo(promo.code, true); // the basket changed: re-check the code quietly
+  const rows = [
+    el('div', { class: 'cart-row' }, el('span', {}, 'Food'), el('span', {}, naira(t.sub))),
+    t.discount ? el('div', { class: 'cart-row good' }, el('span', {}, `Promo ${promo.code}`), el('span', {}, `-${naira(t.discount)}`)) : null,
+    el('div', { class: `cart-row${t.free ? ' good' : ''}` }, el('span', {}, 'Delivery'), el('span', {}, t.info ? (t.free ? 'Free' : naira(t.fee)) : 'added at checkout')),
+    t.info && !t.free && t.info.free_delivery_over != null
+      ? el('div', { class: 'cart-opts' }, `Add ${naira(t.info.free_delivery_over - t.sub)} more for free delivery`) : null,
+    t.short ? el('div', { class: 'cart-warn' }, `Minimum order is ${naira(t.info.min_order)}. Add ${naira(t.short)} more.`) : null,
+  ];
+  const input = el('input', { type: 'text', class: 'form-control', id: 'promoInput', placeholder: 'Promo code', maxlength: '30', autocomplete: 'off', value: promoText });
+  input.addEventListener('input', () => { promoText = input.value; });
+  rows.push(el('div', { class: 'promo-row' }, input,
+    el('button', { type: 'button', onclick: () => (promo ? removePromo() : applyPromo(input.value.trim())) }, promo ? 'Remove' : 'Apply')));
+
+  const info = t.info;
+  if (info && !info.open_now) {
+    const next = info.next_open ? ` It opens ${new Date(info.next_open).toLocaleString('en-NG', { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' })}.` : '';
+    scheduleOn = info.accepts_preorders;
+    rows.push(info.accepts_preorders
+      ? el('div', { class: 'schedule-box' }, el('strong', {}, `${info.name} is closed right now.${next}`), el('br'),
+        'Choose when you want it:', el('input', { type: 'datetime-local', id: 'scheduleInput', class: 'form-control', min: lagosLocalMin(), value: scheduleValue, style: 'margin-top:6px;' }))
+      : el('div', { class: 'cart-warn' }, `${info.name} is closed right now.${next} You can order when it opens.`));
+  } else if (info && info.accepts_preorders) {
+    rows.push(el('div', { class: 'schedule-box' },
+      el('label', { style: 'display:flex;gap:8px;align-items:center;font-weight:700;' },
+        el('input', { type: 'checkbox', id: 'scheduleToggle', ...(scheduleOn ? { checked: '' } : {}) }), 'Schedule for later'),
+      scheduleOn ? el('input', { type: 'datetime-local', id: 'scheduleInput', class: 'form-control', min: lagosLocalMin(), value: scheduleValue, style: 'margin-top:6px;' }) : null));
+  } else {
+    scheduleOn = false;
+  }
+  box.replaceChildren(...rows.filter(Boolean));
+  box.querySelector('#scheduleToggle')?.addEventListener('change', (e) => { scheduleOn = e.target.checked; if (!scheduleOn) scheduleValue = ''; renderCartExtras(); });
+  box.querySelector('#scheduleInput')?.addEventListener('input', (e) => { scheduleValue = e.target.value; });
+
+  document.getElementById('cartSubtotal').textContent = naira(t.sub);
+  document.getElementById('modalDishPrice').textContent = t.info ? `${naira(t.total)} total` : `${naira(t.sub)} + delivery`;
+  const btn = document.getElementById('cartPlaceOrderBtn');
+  if (btn && !btn.dataset.busy) {
+    btn.disabled = Boolean(t.short) || Boolean(info && !info.open_now && !info.accepts_preorders);
+    btn.textContent = scheduleOn ? 'Place Pre-order' : 'Place Escrow Order';
+  }
+}
+
+async function applyPromo(code, quiet = false) {
+  const { slug } = foodCart.getCart();
+  const sub = foodCart.subtotal();
+  if (!code) { if (!quiet) showNotification('Type a promo code first.', 'error'); return; }
+  if (!requireLogin()) return;
+  try {
+    const r = await authorizedRequest(ENDPOINTS.food.promoCheck, { method: 'POST', body: { restaurant: slug, code, subtotal: sub } });
+    if (!r.valid) {
+      promo = null;
+      if (!quiet) showNotification(r.message, 'error');
+    } else {
+      promo = { code: r.code, discount: r.discount, forSubtotal: sub };
+      promoText = r.code;
+      if (!quiet) showNotification(`${r.code} applied: you save ${naira(r.discount)}.`);
+    }
+  } catch (err) {
+    promo = null;
+    if (!quiet) showNotification(err.message, 'error');
+  }
+  renderCartExtras();
+}
+
+function removePromo() {
+  promo = null;
+  promoText = '';
+  renderCartExtras();
 }
 
 foodCart.subscribe(() => {
@@ -512,10 +674,18 @@ async function confirmOrderCheckout() {
 
   btn.innerHTML = `<span class="btn-spinner"></span> Processing...`;
   btn.disabled = true;
+  btn.dataset.busy = '1';
 
   try {
     // The key is tied to the exact cart + address: any change makes it a different order and gets a new key.
-    const body = foodCart.orderPayload(address);
+    const t = cartTotals();
+    if (t.short) throw new Error(`Minimum order is ${naira(t.info.min_order)}.`);
+    let scheduled = '';
+    if (scheduleOn) {
+      if (!scheduleValue) throw new Error('Choose the date and time you want your order.');
+      scheduled = `${scheduleValue}:00+01:00`; // Nigerian time
+    }
+    const body = foodCart.orderPayload(address, { scheduled_for: scheduled, promo_code: promo && promo.forSubtotal === t.sub ? promo.code : '' });
     const fingerprint = JSON.stringify(body);
     if (!orderKey || orderKey.fingerprint !== fingerprint) orderKey = { fingerprint, key: newIdempotencyKey() };
     const { order } = await withPin((pinHeaders) => authorizedRequest(ENDPOINTS.food.orders, {
@@ -524,17 +694,22 @@ async function confirmOrderCheckout() {
       body,
     }));
     orderKey = null;
+    promo = null; promoText = ''; scheduleOn = false; scheduleValue = '';
     foodCart.clearCart(); // also closes the checkout modal
     closeModal('dishModal');
-    showNotification(`Order ${order.reference} placed! ${naira(order.total)} is held in escrow until you confirm delivery.`);
+    showNotification(order.scheduled_for
+      ? `Pre-order ${order.reference} placed for ${new Date(order.scheduled_for).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' })}. ${naira(order.total)} is held in escrow.`
+      : `Order ${order.reference} placed! ${naira(order.total)} is held in escrow until you confirm delivery.`);
     loadActiveOrder();
   } catch (err) {
     // The server remembers a failed attempt under its key, so after a real answer (not a dropped connection) start fresh.
     if (err instanceof ApiError && err.status !== 0 && err.status !== 408) orderKey = null;
     showNotification(err.message || 'Failed to post order to network. Try again.', 'error');
   } finally {
+    delete btn.dataset.busy;
     btn.textContent = originalText;
     btn.disabled = false;
+    renderCartExtras();
   }
 }
 
@@ -568,7 +743,10 @@ async function loadActiveOrder() {
 
   card.querySelector('#activeOrderActions')?.remove();
   const actions = el('div', { id: 'activeOrderActions', style: 'display:flex;gap:8px;margin-top:12px;' },
-    el('span', { style: 'flex:1;font-size:12px;color:var(--text-muted);align-self:center;' }, `${active.restaurant} \u2022 ${naira(active.total)}`),
+    el('span', { style: 'flex:1;font-size:12px;color:var(--text-muted);align-self:center;' },
+      `${active.restaurant} \u2022 ${naira(active.total)}`,
+      active.scheduled_for ? ` \u2022 for ${new Date(active.scheduled_for).toLocaleString('en-NG', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' })}`
+        : (active.status === 'incoming' || active.status === 'preparing') ? ` \u2022 about ${active.eta_min}-${active.eta_max} min` : ''),
     active.status === 'incoming'
       ? el('button', { type: 'button', class: 'btn-secondary', onclick: () => orderAction(ENDPOINTS.food.cancelOrder(active.reference), 'Order cancelled and refunded.') }, 'Cancel')
       : null,
@@ -607,14 +785,162 @@ async function loadOrderHistory() {
       el('div', { style: 'display:flex;justify-content:space-between;font-weight:700;font-size:13px;margin-bottom:4px;' },
         el('span', {}, o.restaurant), el('span', { style: 'color: var(--emerald-dark);' }, naira(o.total))),
       el('p', { style: 'font-size:11px;color:var(--text-muted);margin-bottom:8px;' },
-        `${o.items.map((i) => `${i.qty}\u00D7 ${i.name}`).join(', ')} \u2022 ${o.status_label} \u2022 ${new Date(o.created_at).toLocaleDateString('en-NG', { dateStyle: 'medium' })}`),
+        `${o.items.map((i) => `${i.qty}\u00D7 ${i.name}${i.options.length ? ` (${i.options.map((x) => x.split(': ').pop()).join(', ')})` : ''}`).join(', ')} \u2022 ${o.status_label} \u2022 ${new Date(o.created_at).toLocaleDateString('en-NG', { dateStyle: 'medium' })}${o.discount ? ` \u2022 saved ${naira(o.discount)}` : ''}`),
       ['dispatch', 'handed_over'].includes(o.status)
         ? el('button', { type: 'button', class: 'add-dish-btn', style: 'width:100%;border-radius:8px;height:32px;font-size:12px;', onclick: () => orderAction(ENDPOINTS.food.confirmOrder(o.reference), 'Thanks! The restaurant has been paid.') }, 'I received this order')
         : null,
+      el('div', { class: 'history-actions' },
+        el('button', { type: 'button', class: 'add-dish-btn', style: 'flex:1;border-radius:8px;height:32px;font-size:12px;', onclick: () => reorderOrder(o) }, 'Order again'),
+        o.status === 'completed' && !o.reviewed
+          ? el('button', { type: 'button', class: 'add-dish-btn', style: 'flex:1;border-radius:8px;height:32px;font-size:12px;background:#f59e0b;', onclick: () => openReviewModal(o) }, 'Rate this order')
+          : (o.reviewed ? el('span', { style: 'flex:1;font-size:12px;align-self:center;text-align:center;color:var(--text-muted);' }, '\u2605 Reviewed') : null)),
     )));
   } catch (err) {
     list.replaceChildren(el('p', { style: 'font-size:13px;color:var(--danger);' }, err.message));
   }
+}
+
+/* Order again: put the dishes of an earlier order back in the cart, skipping what is gone today. */
+async function reorderOrder(o) {
+  try {
+    const re = await authorizedRequest(ENDPOINTS.food.reorder(o.reference));
+    const detail = await ensureInfo(re.restaurant_slug);
+    const usable = re.lines.filter((l) => l.available && l.item_id);
+    if (!detail || !usable.length) return showNotification('None of those dishes are available right now.', 'error');
+    const cart = foodCart.getCart();
+    if (cart.lines.length && cart.slug !== re.restaurant_slug) {
+      if (!window.confirm(`Your cart has dishes from ${cart.vendor}. Start a new cart with ${re.restaurant}?`)) return;
+      foodCart.clearCart();
+      promo = null;
+    }
+    for (const l of usable) {
+      const item = detail.menu.find((m) => m.id === l.item_id);
+      if (!item) continue;
+      const wanted = new Set(l.option_ids);
+      const options = item.option_groups.flatMap((g) => g.options).filter((x) => wanted.has(x.id)).map((x) => ({ id: x.id, name: x.name, price: x.price_delta }));
+      foodCart.addItem({ slug: re.restaurant_slug, name: re.restaurant }, { id: item.id, name: item.name, price: item.price, img: item.image_url || '' }, l.qty, options);
+    }
+    const skipped = re.lines.length - usable.length;
+    if (skipped) showNotification(`${skipped} dish${skipped === 1 ? ' is' : 'es are'} no longer available and was left out.`, 'error');
+    closeModal('historyModal');
+    openCart();
+  } catch (err) {
+    showNotification(err.message, 'error');
+  }
+}
+
+/* Reviews: after an order is completed the customer rates the restaurant and each dish. */
+function starInput(initial = 0) {
+  let value = initial;
+  const wrap = el('span', { class: 'star-input', role: 'radiogroup' });
+  const paint = () => wrap.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i < value));
+  for (let i = 1; i <= 5; i += 1) {
+    wrap.append(el('button', { type: 'button', 'aria-label': `${i} star${i === 1 ? '' : 's'}`, onclick: () => { value = i; paint(); } }, '\u2605'));
+  }
+  paint();
+  return { node: wrap, get: () => value };
+}
+
+function openReviewModal(order) {
+  let overlay = document.getElementById('reviewModal');
+  if (!overlay) {
+    overlay = el('div', { class: 'wallet-modal-overlay', id: 'reviewModal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Rate your order' });
+    document.body.append(overlay);
+  }
+  const main = starInput();
+  const comment = el('textarea', { class: 'form-control', maxlength: '500', rows: '3', placeholder: 'Tell others about the food and delivery (optional)', style: 'width:100%;margin:8px 0;' });
+  const dishes = [...new Map(order.items.filter((i) => i.menu_item_id).map((i) => [i.menu_item_id, i])).values()]
+    .map((i) => ({ item: i, stars: starInput() }));
+  const send = el('button', { type: 'button', class: 'btn-primary w-full', onclick: async () => {
+    if (!main.get()) return showNotification('Pick 1 to 5 stars for the restaurant.', 'error');
+    send.disabled = true;
+    try {
+      await authorizedRequest(ENDPOINTS.food.review(order.reference), { method: 'POST', body: {
+        rating: main.get(), comment: comment.value.trim(),
+        dishes: dishes.filter((d) => d.stars.get()).map((d) => ({ item_id: d.item.menu_item_id, rating: d.stars.get() })),
+      } });
+      closeModal('reviewModal');
+      showNotification('Thanks for your review!');
+      loadOrderHistory();
+    } catch (err) {
+      showNotification(err.message, 'error');
+      send.disabled = false;
+    }
+  } }, 'Submit review');
+  overlay.replaceChildren(el('div', { class: 'wallet-modal-card' },
+    el('div', { class: 'wallet-modal-header' }, el('div', {}, el('h3', {}, order.restaurant), el('p', { class: 'modal-sub' }, 'How was your order?')),
+      el('button', { type: 'button', class: 'modal-close-btn', 'aria-label': 'Close', onclick: () => closeModal('reviewModal') }, el('span', { class: 'material-symbols-outlined', 'aria-hidden': 'true' }, 'close'))),
+    main.node, comment,
+    ...(dishes.length ? [el('div', { style: 'font-weight:800;font-size:13px;margin:6px 0;' }, 'Rate the dishes (optional)')] : []),
+    ...dishes.map((d) => el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:13px;' }, el('span', {}, d.item.name), d.stars.node)),
+    el('div', { style: 'margin-top:12px;' }, send)));
+  openModal('reviewModal');
+}
+
+async function showReviews(slug, holder) {
+  holder.replaceChildren(el('p', { class: 'menu-item-meta' }, 'Loading reviews...'));
+  try {
+    const rows = await request(ENDPOINTS.food.reviews(slug));
+    holder.replaceChildren(...(rows.length
+      ? rows.map((r) => el('div', { class: 'review-card' }, el('strong', {}, `${'\u2605'.repeat(r.rating)} ${r.name}`), r.comment ? el('div', {}, r.comment) : null))
+      : [el('p', { class: 'menu-item-meta' }, 'No written reviews yet.')]));
+  } catch (err) {
+    holder.replaceChildren(el('p', { class: 'menu-item-meta' }, err.message));
+  }
+}
+
+/* Dish choices: sizes, extras, "no pepper". The server checks every rule again when the order is placed. */
+function openOptionsModal(r, item, img) {
+  const groups = item.option_groups;
+  const picked = new Map(groups.map((g) => [g.id, new Set()]));
+  let qty = 1;
+  const addBtn = document.getElementById('optionsAddBtn');
+  const body = document.getElementById('optionsBody');
+  document.getElementById('optionsTitle').textContent = item.name;
+  document.getElementById('optionsSub').textContent = item.description || r.name;
+
+  const chosen = () => groups.flatMap((g) => g.options.filter((o) => picked.get(g.id).has(o.id)));
+  const missing = () => groups.find((g) => g.required && picked.get(g.id).size === 0);
+  const unit = () => item.price + chosen().reduce((n, o) => n + o.price_delta, 0);
+  const paint = () => {
+    document.getElementById('optionsQty').textContent = String(qty);
+    const gap = missing();
+    addBtn.disabled = Boolean(gap);
+    addBtn.textContent = gap ? `Choose ${gap.name.toLowerCase()}` : `Add to cart \u2022 ${naira(unit() * qty)}`;
+  };
+
+  body.replaceChildren(...groups.map((g) => {
+    const single = g.max_select === 1;
+    const hint = g.required ? 'Required' : single ? 'Optional' : `Up to ${g.max_select}`;
+    return el('fieldset', { class: 'opt-group' },
+      el('legend', {}, g.name, el('small', {}, hint)),
+      ...g.options.map((o) => {
+        const input = el('input', { type: single && g.required ? 'radio' : 'checkbox', name: `grp${g.id}` });
+        input.addEventListener('change', () => {
+          const set = picked.get(g.id);
+          if (input.checked) {
+            if (single) { set.clear(); body.querySelectorAll(`input[name="grp${g.id}"]`).forEach((x) => { if (x !== input) x.checked = false; }); }
+            if (set.size >= g.max_select) { input.checked = false; showNotification(`Pick up to ${g.max_select} for ${g.name.toLowerCase()}.`, 'error'); return paint(); }
+            set.add(o.id);
+          } else {
+            set.delete(o.id);
+          }
+          paint();
+        });
+        return el('label', { class: 'opt-row' }, input, el('span', {}, o.name), el('span', {}, o.price_delta ? `+${naira(o.price_delta)}` : ''));
+      }));
+  }));
+  document.getElementById('optionsMinus').onclick = () => { qty = Math.max(1, qty - 1); paint(); };
+  document.getElementById('optionsPlus').onclick = () => { qty = Math.min(item.max_qty, qty + 1); paint(); };
+  addBtn.onclick = () => {
+    const options = chosen().map((o) => ({ id: o.id, name: o.name, price: o.price_delta }));
+    if (addToCart({ slug: r.slug, name: r.name }, { id: item.id, name: item.name, price: item.price, img }, qty, options)) {
+      closeModal('dishOptionsModal');
+      showNotification(`${item.name} added to your cart.`);
+    }
+  };
+  paint();
+  openModal('dishOptionsModal');
 }
 
 /* Table reservations */
@@ -741,7 +1067,7 @@ function toggleAiWidget() {
 
 function quickAiOrder() {
   // "Surprise me": open a random open restaurant's menu.
-  const open = restaurants.filter((r) => r.is_open);
+  const open = restaurants.filter((r) => r.open_now);
   if (!open.length) return showNotification('No restaurants are open right now.', 'error');
   openFullVendorMenu(open[Math.floor(Math.random() * open.length)].slug);
 }
@@ -788,8 +1114,57 @@ async function showDeliveryEstimate(restaurant, menuList) {
   }
 }
 
+function menuRow(r, item) {
+  const img = item.image_url || CATEGORY_IMG[r.category] || CATEGORY_IMG.buka;
+  const meta = [
+    item.rating ? `\u2605 ${item.rating} (${item.rating_count})` : null,
+    item.prep_minutes ? `~${item.prep_minutes} min extra` : null,
+    item.option_groups.length ? 'Customisable' : null,
+  ].filter(Boolean).join(' \u00B7 ');
+  return el('div', { class: `menu-list-item${item.sold_out ? ' sold-out' : ''}` },
+    item.video_url
+      ? el('video', { src: item.video_url, controls: '', playsinline: '', preload: 'metadata', class: 'menu-item-thumb', 'aria-label': `${item.name} video` })
+      : el('img', { src: img, alt: item.name, class: 'menu-item-thumb' }),
+    el('div', { class: 'menu-item-info' }, el('h4', {}, item.name),
+      item.description ? el('div', { class: 'menu-item-desc' }, item.description) : null,
+      el('span', { class: 'price' }, naira(item.price)),
+      item.sold_out ? el('div', { class: 'menu-item-meta sold-out-tag' }, 'Sold out today') : (meta ? el('div', { class: 'menu-item-meta' }, meta) : null)),
+    el('button', {
+      type: 'button', class: 'add-dish-btn', 'aria-label': `Add ${item.name}`, ...(item.sold_out ? { disabled: '' } : {}),
+      onclick: () => {
+        if (!r.is_open) return showNotification(`${r.name} isn't accepting orders right now.`, 'error');
+        if (!r.open_now && !r.accepts_preorders) return showNotification(`${r.name} is closed right now.`, 'error');
+        // Dishes with choices ask first; plain dishes go straight in. Either way the customer stays in the menu.
+        if (item.option_groups.length) return openOptionsModal(r, item, img);
+        if (addToCart({ slug: r.slug, name: r.name }, { id: item.id, name: item.name, price: item.price, img })) {
+          showNotification(`${item.name} added to your cart.`);
+        }
+      },
+    }, el('span', { class: 'material-symbols-outlined', style: 'font-size: 18px;', 'aria-hidden': 'true' }, 'add')),
+  );
+}
+
+function menuHeader(r) {
+  const reviewsBox = el('div', {});
+  const lines = [
+    el('div', {},
+      r.rating ? el('strong', {}, `\u2605 ${r.rating}`) : el('strong', {}, 'New'),
+      r.review_count ? ` (${r.review_count} review${r.review_count === 1 ? '' : 's'}) ` : ' ',
+      r.review_count ? el('button', { type: 'button', class: 'menu-link-btn', onclick: () => showReviews(r.slug, reviewsBox) }, 'Read reviews') : null),
+    el('div', {}, `${r.eta_min}-${r.eta_max} min \u2022 ${naira(r.delivery_fee)} delivery`
+      + (r.free_delivery_over != null ? ` (free over ${naira(r.free_delivery_over)})` : '')
+      + (r.min_order > 0 ? ` \u2022 min order ${naira(r.min_order)}` : '')),
+    r.hours_today ? el('div', {}, `Hours today: ${r.hours_today}`) : null,
+    !r.open_now ? el('div', { class: 'closed-note' }, r.accepts_preorders
+      ? 'Closed right now. You can pre-order for later.' : 'Closed right now.') : null,
+    reviewsBox,
+  ];
+  return el('div', { class: 'menu-info' }, ...lines.filter(Boolean));
+}
+
 async function openFullVendorMenu(slug) {
   document.getElementById('fullMenuEta')?.remove();
+  document.getElementById('menuInfoBox')?.remove();
   const menuList = document.getElementById('fullMenuList');
   menuList.replaceChildren(el('p', { style: 'text-align:center;color:var(--text-muted);font-size:13px;padding:20px;' }, 'Loading menu...'));
   document.getElementById('fullMenuVendorName').textContent = restaurants.find((r) => r.slug === slug)?.name || 'Vendor Menu';
@@ -797,31 +1172,31 @@ async function openFullVendorMenu(slug) {
 
   try {
     const r = await request(ENDPOINTS.food.restaurant(slug));
+    infoCache.set(slug, r);
     document.getElementById('fullMenuVendorName').textContent = r.name;
+    const header = menuHeader(r);
+    header.id = 'menuInfoBox';
+    menuList.before(header);
     showDeliveryEstimate(r, menuList); // in the background: never delay the menu
     if (!r.menu.length) {
       menuList.replaceChildren(el('p', { style: 'text-align:center;color:var(--text-muted);font-size:13px;padding:20px;' }, 'No menu items available yet.'));
       return;
     }
-    menuList.replaceChildren(...r.menu.map((item) => {
-      const img = item.image_url || CATEGORY_IMG[r.category] || CATEGORY_IMG.buka;
-      return el('div', { class: 'menu-list-item' },
-        item.video_url
-          ? el('video', { src: item.video_url, controls: '', playsinline: '', preload: 'metadata', class: 'menu-item-thumb', 'aria-label': `${item.name} video` })
-          : el('img', { src: img, alt: item.name, class: 'menu-item-thumb' }),
-        el('div', { class: 'menu-item-info' }, el('h4', {}, item.name), el('span', { class: 'price' }, naira(item.price))),
-        el('button', {
-          type: 'button', class: 'add-dish-btn', 'aria-label': `Add ${item.name}`,
-          onclick: () => {
-            if (!r.is_open) return showNotification(`${r.name} isn't accepting orders right now.`, 'error');
-            // Stay in the menu so several dishes can be added before checkout.
-            if (addToCart({ slug: r.slug, name: r.name }, { id: item.id, name: item.name, price: item.price, img })) {
-              showNotification(`${item.name} added to your cart.`);
-            }
-          },
-        }, el('span', { class: 'material-symbols-outlined', style: 'font-size: 18px;', 'aria-hidden': 'true' }, 'add')),
-      );
-    }));
+    const byId = new Map(r.menu.map((m) => [m.id, m]));
+    const popular = (r.popular || []).map((id) => byId.get(id)).filter((m) => m && !m.sold_out);
+    const sections = new Map(); // section name -> dishes, in menu order
+    for (const m of r.menu) {
+      const name = m.category || 'Menu';
+      if (!sections.has(name)) sections.set(name, []);
+      sections.get(name).push(m);
+    }
+    const nodes = [];
+    if (popular.length) nodes.push(el('h4', { class: 'menu-section-title' }, '\uD83D\uDD25 Popular'), ...popular.map((m) => menuRow(r, m)));
+    for (const [name, dishes] of sections) {
+      if (sections.size > 1 || popular.length) nodes.push(el('h4', { class: 'menu-section-title' }, name));
+      nodes.push(...dishes.map((m) => menuRow(r, m)));
+    }
+    menuList.replaceChildren(...nodes);
   } catch (err) {
     menuList.replaceChildren(el('p', { style: 'text-align:center;color:var(--danger);font-size:13px;padding:20px;' }, err.message));
   }
@@ -841,5 +1216,5 @@ window.addEventListener('offline', () => { isOnline = false; });
 Object.assign(window, {
   openModal, closeModal, toggleDropdown, confirmOrderCheckout, openCartFromMenu, addMoreFromCart, clearFoodCart, handleReservationSubmit,
   openReservationsListModal, handleFilterSearch, switchVendorCategory, filterByCuisine, toggleAiWidget,
-  quickAiOrder, handleVendorRegistration, openDishModal, openFullVendorMenu, fetchRealVendorData,
+  quickAiOrder, handleVendorRegistration, openDishModal, openFullVendorMenu, fetchRealVendorData, toggleQuick,
 });

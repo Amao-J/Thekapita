@@ -64,4 +64,24 @@ describe('food cart', () => {
     cart.addItem(mama, rice);
     expect(seen).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the same dish with different options on separate lines and prices them in', () => {
+    const large = { id: 7, name: 'Jollof', price: 1000 };
+    cart.addItem(mama, large, 1, [{ id: 1, name: 'Large', price: 500 }]);
+    cart.addItem(mama, large, 1, [{ id: 2, name: 'No pepper', price: 0 }]);
+    cart.addItem(mama, large, 1, [{ id: 1, name: 'Large', price: 500 }]);
+    const lines = cart.getCart().lines;
+    expect(lines).toHaveLength(2);
+    expect(lines[0].qty).toBe(2);
+    expect(lines[0].price).toBe(1500);
+    expect(cart.orderPayload('x').items[0]).toEqual({ id: 7, qty: 2, options: [1] });
+  });
+
+  it('only sends scheduled_for and promo_code when they are set', () => {
+    cart.addItem(mama, jollof);
+    expect(cart.orderPayload('x')).not.toHaveProperty('promo_code');
+    const body = cart.orderPayload('x', { scheduled_for: '2026-12-25T12:00:00+01:00', promo_code: 'WELCOME10' });
+    expect(body.scheduled_for).toBe('2026-12-25T12:00:00+01:00');
+    expect(body.promo_code).toBe('WELCOME10');
+  });
 });

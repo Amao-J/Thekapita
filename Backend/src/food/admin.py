@@ -7,7 +7,7 @@ from directory.admin_upload import (
 )
 
 from . import services
-from .models import FoodOrder, MenuItem, Reservation, Restaurant
+from .models import FoodOrder, Favourite, MenuItem, PromoCode, Reservation, Restaurant, Review
 
 
 class MenuItemInline(admin.TabularInline):
@@ -104,3 +104,25 @@ class FoodOrderAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Reservation)
+
+
+@admin.register(PromoCode)
+class PromoCodeAdmin(admin.ModelAdmin):
+    list_display = ("code", "restaurant", "kind", "value", "uses", "max_uses", "is_active", "expires_at")
+    list_filter = ("is_active", "kind")
+    search_fields = ("code", "restaurant__name")
+    raw_id_fields = ("restaurant",)
+
+
+@admin.register(Review)
+class ReviewAdmin(admin.ModelAdmin):
+    list_display = ("restaurant", "user", "rating", "created_at")
+    list_filter = ("rating",)
+    search_fields = ("restaurant__name", "comment")
+    raw_id_fields = ("order", "restaurant", "user")
+
+
+@admin.register(Favourite)
+class FavouriteAdmin(admin.ModelAdmin):
+    list_display = ("user", "restaurant", "created_at")
+    raw_id_fields = ("user", "restaurant")

@@ -132,3 +132,63 @@ def pin_locked(user, minutes):
            f"Someone entered the wrong transaction PIN too many times. Payments are paused for {minutes} minutes. "
            "If this wasn't you, change your password.",
            data={"screen": "profile", "path": "/profile.html", "cta": "Review security"})
+
+
+# ---- food orders ---------------------------------------------------------------------------
+
+def _food_items_text(order, limit=3):
+    lines = [f"{i.qty} x {i.name}" for i in order.items.all()]
+    return ", ".join(lines[:limit]) + (f" and {len(lines) - limit} more" if len(lines) > limit else "")
+
+
+def food_order_received(order):
+    """To the restaurant owner: a paid order is waiting for them to accept."""
+    when = ""
+    if order.scheduled_for:
+        from django.utils import timezone
+        when = f" Wanted for {timezone.localtime(order.scheduled_for).strftime('%a %d %b, %H:%M')}."
+    notify(order.restaurant.owner, "food_order_received", "New order: accept it now",
+           f"{_food_items_text(order)}. {naira(order.total)} paid.{when}",
+           data={"screen": "food-vendor", "reference": order.reference, "path": "/food-vendor-dashboard.html", "cta": "Open orders"},
+           dedupe_key=f"food-new-{order.reference}")
+
+
+_FOOD_STATUS_TEXT = {
+    "preparing": ("Your order was accepted", "{r} is preparing your food."),
+    "dispatch": ("Your order is ready", "{r} has your order ready and is arranging delivery."),
+    "handed_over": ("Your order is on its way", "{r} has handed your order over for delivery. Confirm it in the app once it arrives."),
+    "declined": ("Order declined, money refunded", "{r} couldn't take your order. {amt} was returned to your wallet."),
+}
+
+
+def food_order_status(order, status):
+    """To the customer when the restaurant moves their order along."""
+    title, body = _FOOD_STATUS_TEXT.get(status, (None, None))
+    if not title:
+        return
+    notify(order.customer, f"food_order_{status}", title,
+           body.format(r=order.restaurant.name, amt=naira(order.total)),
+           email=status in ("declined", "handed_over"),
+           data={"screen": "food", "reference": order.reference, "path": "/food.html", "cta": "View order"},
+           dedupe_key=f"food-{order.reference}-{status}")
+
+
+def food_order_cancelled(order):
+    notify(order.restaurant.owner, "food_order_cancelled", "An order was cancelled",
+           f"{display_name(order.customer)} cancelled {order.reference} before you started it.",
+           email=False, data={"screen": "food-vendor", "reference": order.reference, "path": "/food-vendor-dashboard.html"},
+           dedupe_key=f"food-cancel-{order.reference}")
+
+
+def food_order_paid(order):
+    notify(order.restaurant.owner, "food_order_paid", "Payment received",
+           f"{naira(order.total)} for {order.reference} is now in your wallet.",
+           data={"screen": "wallet", "reference": order.reference, "path": "/wallet.html", "cta": "View wallet"},
+           dedupe_key=f"food-paid-{order.reference}")
+
+
+def food_review_received(review):
+    notify(review.restaurant.owner, "food_review_received", f"New {review.rating}-star review",
+           review.comment[:140] or f"A customer rated {review.restaurant.name} {review.rating} out of 5.",
+           email=False, data={"screen": "food-vendor", "path": "/food-vendor-dashboard.html"},
+           dedupe_key=f"food-review-{review.pk}")

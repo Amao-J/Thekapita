@@ -72,6 +72,12 @@ export const ENDPOINTS = Object.freeze({
     orders: '/food/orders',
     confirmOrder: (ref) => `/food/orders/${encodeURIComponent(ref)}/confirm`,
     cancelOrder: (ref) => `/food/orders/${encodeURIComponent(ref)}/cancel`,
+    reviews: (slug) => `/food/restaurants/${encodeURIComponent(slug)}/reviews`, // GET
+    favourites: '/food/favourites', // GET my favourites
+    favourite: (slug) => `/food/favourites/${encodeURIComponent(slug)}`, // POST add / DELETE remove
+    promoCheck: '/food/promo/check', // POST { restaurant, code, subtotal } -> { valid, discount, message }
+    reorder: (ref) => `/food/orders/${encodeURIComponent(ref)}/reorder`, // GET what can be re-added
+    review: (ref) => `/food/orders/${encodeURIComponent(ref)}/review`, // POST { rating, comment, dishes: [{ item_id, rating }] }
     reservations: '/food/reservations',
     cancelReservation: (ref) => `/food/reservations/${encodeURIComponent(ref)}/cancel`,
     vendor: {
@@ -80,7 +86,12 @@ export const ENDPOINTS = Object.freeze({
       store: '/food/vendor/store',
       summary: '/food/vendor/summary',
       menu: '/food/vendor/menu',
-      menuItem: (id) => `/food/vendor/menu/${id}`,
+      menuItem: (id) => `/food/vendor/menu/${id}`, // PATCH / DELETE
+      menuReorder: '/food/vendor/menu/reorder', // POST { ids: [...] } in the new order
+      menuSoldOut: (id) => `/food/vendor/menu/${id}/sold-out`, // POST { sold_out }
+      menuOptions: (id) => `/food/vendor/menu/${id}/options`, // PUT { groups: [...] }
+      promos: '/food/vendor/promos', // GET / POST
+      promo: (id) => `/food/vendor/promos/${id}`, // PATCH / DELETE
       storeImageUploadUrl: '/food/vendor/store/image/upload-url',
       storeImage: '/food/vendor/store/image',
       dishImageUploadUrl: (id) => `/food/vendor/menu/${id}/image/upload-url`,

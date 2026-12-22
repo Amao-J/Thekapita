@@ -169,6 +169,11 @@
       </section>
 
       <!-- Cuisine Filter Chips -->
+      <div class="cuisine-filter-bar quick-filter-bar" role="group" aria-label="Quick filters">
+        <button type="button" class="cuisine-chip quick-chip" aria-pressed="false" onclick="toggleQuick('open', this)">Open now</button>
+        <button type="button" class="cuisine-chip quick-chip" aria-pressed="false" onclick="toggleQuick('fast', this)">Under 30 min</button>
+        <button type="button" class="cuisine-chip quick-chip" aria-pressed="false" onclick="toggleQuick('fav', this)">&#9829; Favourites</button>
+      </div>
       <div class="cuisine-filter-bar" role="region" aria-label="Cuisine Categories">
         <button type="button" class="cuisine-chip active" onclick="filterByCuisine('all', this)">All Vendors</button>
         <button type="button" class="cuisine-chip" onclick="filterByCuisine('buka', this)">Local Buka 🔥</button>
@@ -575,6 +580,7 @@
       </div>
 
       <div id="cartLines" style="display:flex;flex-direction:column;gap:10px;margin-bottom:12px;max-height:40vh;overflow-y:auto;"></div>
+      <div id="cartExtras"></div>
       <button type="button" id="cartAddMore" style="width:100%;margin-bottom:12px;padding:10px;border:1.5px solid var(--border-color);background:var(--surface-gray);color:var(--text-dark);border-radius:12px;font-weight:700;font-size:13px;cursor:pointer;" onclick="addMoreFromCart()">+ Add more dishes</button>
 
       <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--text-muted);margin-bottom:4px;"><span>Items</span><span id="cartSubtotal">&#8358;0</span></div>
@@ -587,6 +593,30 @@
         <button type="button" class="btn-primary w-full" id="cartPlaceOrderBtn" style="flex:1;padding: 12px 20px; border-radius: 12px; margin-top: 0;" onclick="confirmOrderCheckout()">
           Place Escrow Order
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Dish choices (sizes, extras, "no pepper") -->
+  <div class="wallet-modal-overlay" id="dishOptionsModal" role="dialog" aria-modal="true" aria-labelledby="optionsTitle">
+    <div class="wallet-modal-card" style="padding: 20px 16px;">
+      <div class="wallet-modal-header">
+        <div>
+          <h3 id="optionsTitle">Customise</h3>
+          <p class="modal-sub" id="optionsSub"></p>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeModal('dishOptionsModal')" aria-label="Close">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div id="optionsBody" style="max-height:52vh;overflow-y:auto;"></div>
+      <div class="options-footer">
+        <div class="qty-stepper" role="group" aria-label="Quantity">
+          <button type="button" id="optionsMinus" aria-label="One less">-</button>
+          <span id="optionsQty" aria-live="polite">1</span>
+          <button type="button" id="optionsPlus" aria-label="One more">+</button>
+        </div>
+        <button type="button" class="btn-primary" id="optionsAddBtn" style="flex:1;margin-top:0;border-radius:12px;"></button>
       </div>
     </div>
   </div>
@@ -647,4 +677,4 @@
   <!-- JavaScript State & Action Controller -->
   <script type="module" src="src/pages/food.js"></script>
 </body>
-</html>
+</html>

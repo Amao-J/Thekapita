@@ -21,7 +21,8 @@ const CATEGORY_SLUG = {
   'Bakery & Pastries': 'bakery',
 };
 
-const state = { store: null, orders: [], menu: [], busy: false };
+const state = { store: null, orders: [], menu: [], promos: [], busy: false, seen: null, editing: null };
+const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
 
 /* ---------- boot ---------- */
 
@@ -41,7 +42,7 @@ async function boot() {
     return;
   }
   renderStore();
-  await Promise.all([refreshOrders(), refreshMenu(), refreshSummary()]);
+  await Promise.all([refreshOrders(), refreshMenu(), refreshSummary(), refreshPromos()]);
   setInterval(() => {
     if (document.visibilityState === 'visible') { refreshOrders(); refreshSummary(); }
   }, POLL_MS);
@@ -57,6 +58,13 @@ function renderStore() {
   $('storeAddressInput').value = s.address;
   $('storePhoneInput').value = s.phone;
   $('storeHoursInput').value = s.hours || '';
+  $('storePreorders').checked = !!s.accepts_preorders;
+  $('storeMinOrder').value = s.min_order || '';
+  $('storeFreeOver').value = s.free_delivery_over || '';
+  $('storeDeliveryFee').value = s.delivery_fee ?? '';
+  $('storeEtaMin').value = s.eta_min || '';
+  $('storeEtaMax').value = s.eta_max || '';
+  paintHoursEditor();
   paintStorePhoto();
   paintStorePin();
   setText('storeCategoryText', s.category_label);
@@ -89,10 +97,42 @@ async function refreshSummary() {
 async function refreshOrders() {
   try {
     state.orders = await authorizedRequest(ENDPOINTS.food.vendor.orders);
+    alertNewOrders();
     renderKanbanBoard();
   } catch (err) {
     if (err instanceof ApiError && err.status === 403) window.location.replace('food.html');
   }
+}
+
+/* A short beep and a toast when an order we have not seen before arrives (the board polls every 15 s). */
+function alertNewOrders() {
+  const incoming = state.orders.filter((o) => o.status === 'incoming').map((o) => o.reference);
+  if (state.seen) {
+    const fresh = incoming.filter((r) => !state.seen.has(r));
+    if (fresh.length) {
+      toast(fresh.length === 1 ? `New order #${fresh[0]}` : `${fresh.length} new orders`, 'success');
+      beep();
+      announce('A new order has arrived.');
+    }
+  }
+  state.seen = new Set([...(state.seen || []), ...incoming]);
+}
+
+function beep() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    osc.frequency.value = 880;
+    osc.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.25);
+  } catch { /* browsers may block sound until the page has been tapped */ }
+}
+
+function whenText(iso) {
+  return new Date(iso).toLocaleString('en-NG', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 function orderCard(o, actions, note) {
@@ -102,7 +142,10 @@ function orderCard(o, actions, note) {
       h('span', { class: 'order-time' }, new Date(o.created_at).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })),
     ),
     h('div', { class: 'order-items' },
-      o.items.map((i) => h('div', {}, `${i.qty}\u00D7 ${i.name}`)),
+      o.scheduled_for ? h('div', { class: 'preorder-flag' }, `PRE-ORDER for ${whenText(o.scheduled_for)}`) : null,
+      o.items.map((i) => h('div', {}, `${i.qty}\u00D7 ${i.name}`,
+        (i.options || []).length ? h('div', { class: 'order-opts' }, i.options.join(' \u2022 ')) : null)),
+      o.discount > 0 ? h('div', { style: 'margin-top:6px;font-size:11px;' }, `Promo ${o.promo_code}: -${money(o.discount)}`) : null,
       o.note ? h('div', { style: 'margin-top:6px;font-style:italic;' }, `Note: ${o.note}`) : null,
       h('div', { style: 'margin-top:6px;font-size:11px;' }, `${o.customer_name} \u2022 ${o.delivery_address || 'No address given'}`),
       note,
@@ -160,23 +203,55 @@ async function refreshMenu() {
   } catch { /* keep empty */ }
 }
 
+function sectionNames() {
+  return [...new Set(state.menu.map((m) => (m.category || '').trim()).filter(Boolean))];
+}
+
 function renderMenu() {
   const q = ($('menuSearchInput')?.value || '').trim().toLowerCase();
-  const rows = state.menu.filter((m) => !q || m.name.toLowerCase().includes(q));
   const list = $('vendor-menu-list');
-  if (!rows.length) {
+  $('sectionList')?.replaceChildren(...sectionNames().map((n) => h('option', { value: n })));
+  if (!state.menu.length) {
     list.replaceChildren(h('p', { style: 'padding:20px;text-align:center;color:var(--text-muted);font-size:13px;' },
-      state.menu.length ? 'No dishes match your search.' : 'No dishes yet. Tap "Add Item" to publish your first one.'));
+      'No dishes yet. Tap "Add Item" to publish your first one.'));
     return;
   }
-  list.replaceChildren(...rows.map((m) => h('div', { class: 'menu-item-row' },
+  const rows = state.menu.filter((m) => !q || m.name.toLowerCase().includes(q));
+  if (!rows.length) {
+    list.replaceChildren(h('p', { style: 'padding:20px;text-align:center;color:var(--text-muted);font-size:13px;' }, 'No dishes match your search.'));
+    return;
+  }
+  const out = [];
+  let last = null;
+  rows.forEach((m) => {
+    const section = (m.category || '').trim() || 'No section';
+    if (section !== last) {
+      out.push(h('h4', { class: 'menu-section-title' }, section));
+      last = section;
+    }
+    out.push(menuRow(m, !q));
+  });
+  list.replaceChildren(...out);
+}
+
+function menuRow(m, canMove) {
+  const small = 'padding:4px 8px;font-size:11px;';
+  const groups = (m.option_groups || []).length;
+  return h('div', { class: 'menu-item-row' },
     h('div', { class: 'menu-item-left' },
       m.image_url ? h('img', { src: m.image_url, alt: '', class: 'menu-item-thumb', loading: 'lazy' }) : null,
-      h('button', { type: 'button', class: 'btn-action', style: 'padding:4px 8px;font-size:11px;', onclick: () => chooseDishPhoto(m) },
-        m.image_url ? 'Change photo' : 'Add photo'),
       h('div', { class: 'menu-item-info' },
-        h('h4', {}, m.name),
-        h('p', { style: 'color:var(--text-muted);font-weight:500;font-size:11px;' }, `${m.category || 'Uncategorised'} \u2022 ${money(m.price)}`),
+        h('h4', {}, m.name, m.sold_out ? h('span', { class: 'soldout-tag' }, 'Sold out today') : null),
+        h('p', { style: 'color:var(--text-muted);font-weight:500;font-size:11px;' },
+          `${money(m.price)}${m.prep_minutes ? ` \u2022 ${m.prep_minutes} min` : ''}${groups ? ` \u2022 ${groups} choice group${groups > 1 ? 's' : ''}` : ''}${m.rating ? ` \u2022 \u2605 ${m.rating.toFixed(1)} (${m.rating_count})` : ''}`),
+        h('div', { class: 'menu-row-actions' },
+          h('button', { type: 'button', class: 'btn-action', style: small, onclick: () => openDishEdit(m) }, 'Edit'),
+          h('button', { type: 'button', class: 'btn-action', style: small, onclick: () => chooseDishPhoto(m) }, m.image_url ? 'Change photo' : 'Add photo'),
+          h('button', { type: 'button', class: 'btn-action', style: small, onclick: () => toggleSoldOut(m) }, m.sold_out ? 'Back in stock' : 'Sold out today'),
+          canMove ? h('button', { type: 'button', class: 'btn-action', style: small, 'aria-label': `Move ${m.name} up`, onclick: () => moveDish(m, -1) }, '\u2191') : null,
+          canMove ? h('button', { type: 'button', class: 'btn-action', style: small, 'aria-label': `Move ${m.name} down`, onclick: () => moveDish(m, 1) }, '\u2193') : null,
+          h('button', { type: 'button', class: 'btn-action btn-reject', style: small, onclick: () => deleteDish(m) }, 'Delete'),
+        ),
       ),
     ),
     h('label', { class: 'switch', title: m.is_available ? 'On the menu' : 'Hidden from customers' },
@@ -184,7 +259,134 @@ function renderMenu() {
       h('span', { class: 'slider round', 'aria-hidden': 'true' }),
       h('span', { class: 'sr-only' }, `Show ${m.name} on the menu`),
     ),
-  )));
+  );
+}
+
+async function toggleSoldOut(item) {
+  try {
+    const updated = await authorizedRequest(ENDPOINTS.food.vendor.menuSoldOut(item.id), { method: 'POST', body: { sold_out: !item.sold_out } });
+    Object.assign(item, updated);
+    renderMenu();
+    toast(item.sold_out ? `${item.name} is sold out until tomorrow.` : `${item.name} is back in stock.`, 'success');
+  } catch (err) {
+    toast(errorMessage(err), 'error');
+  }
+}
+
+async function deleteDish(item) {
+  if (!window.confirm(`Delete "${item.name}" from your menu? Past orders keep their record.`)) return;
+  try {
+    await authorizedRequest(ENDPOINTS.food.vendor.menuItem(item.id), { method: 'DELETE' });
+    state.menu = state.menu.filter((m) => m.id !== item.id);
+    renderMenu();
+    toast(`"${item.name}" deleted.`, 'success');
+  } catch (err) {
+    toast(errorMessage(err), 'error');
+  }
+}
+
+/* Moves a dish up or down inside its own section, then saves the whole order. */
+async function moveDish(item, delta) {
+  const key = (m) => (m.category || '').trim();
+  const mates = state.menu.filter((m) => key(m) === key(item));
+  const at = mates.indexOf(item);
+  const swap = mates[at + delta];
+  if (!swap) return;
+  const i = state.menu.indexOf(item);
+  const j = state.menu.indexOf(swap);
+  [state.menu[i], state.menu[j]] = [state.menu[j], state.menu[i]];
+  renderMenu();
+  try {
+    await authorizedRequest(ENDPOINTS.food.vendor.menuReorder, { method: 'POST', body: { ids: state.menu.map((m) => m.id) } });
+  } catch (err) {
+    toast(errorMessage(err), 'error');
+    refreshMenu();
+  }
+}
+
+/* ---------- dish editor: details + choices ---------- */
+
+function openDishEdit(item) {
+  state.editing = item;
+  setText('dishEditTitle', `Edit ${item.name}`);
+  $('editName').value = item.name;
+  $('editPrice').value = item.price;
+  $('editCategory').value = item.category || '';
+  $('editDesc').value = item.description || '';
+  $('editPrep').value = item.prep_minutes || 0;
+  $('editMaxQty').value = item.max_qty || 20;
+  $('optionGroupsEditor').replaceChildren(...(item.option_groups || []).map(groupEditor));
+  openModal('dishEditModal');
+}
+
+function optionRow(o = {}) {
+  return h('div', { class: 'opt-row' },
+    h('input', { type: 'text', class: 'form-control opt-name', placeholder: 'e.g. Large, Extra chicken, No pepper', value: o.name || '', maxlength: '80' }),
+    h('input', { type: 'number', class: 'form-control opt-price', placeholder: '+\u20A6', min: '0', value: o.price_delta || '' }),
+    h('button', { type: 'button', class: 'btn-action btn-reject', 'aria-label': 'Remove choice', onclick: (e) => e.target.closest('.opt-row').remove() }, '\u00D7'),
+  );
+}
+
+function groupEditor(g = {}) {
+  const options = h('div', { class: 'opt-list' }, (g.options || [{}]).map(optionRow));
+  return h('div', { class: 'opt-group' },
+    h('div', { class: 'opt-group-head' },
+      h('input', { type: 'text', class: 'form-control grp-name', placeholder: 'Group name, e.g. Size or Extras', value: g.name || '', maxlength: '60' }),
+      h('button', { type: 'button', class: 'btn-action btn-reject', onclick: (e) => e.target.closest('.opt-group').remove() }, 'Remove group'),
+    ),
+    h('div', { class: 'opt-group-rules' },
+      h('label', { class: 'check-row' }, h('input', { type: 'checkbox', class: 'grp-required', checked: !!g.required }), 'Customer must choose'),
+      h('label', {}, 'Pick up to ', h('input', { type: 'number', class: 'form-control grp-max', min: '1', max: '10', value: g.max_select || 1, style: 'width:64px;display:inline-block;' })),
+    ),
+    options,
+    h('button', { type: 'button', class: 'btn-action', style: 'padding:4px 10px;font-size:11px;', onclick: () => options.append(optionRow()) }, '+ Add choice'),
+  );
+}
+
+function addOptionGroup() { $('optionGroupsEditor').append(groupEditor()); }
+
+function readGroups() {
+  return [...document.querySelectorAll('#optionGroupsEditor .opt-group')].map((g) => ({
+    name: g.querySelector('.grp-name').value.trim(),
+    required: g.querySelector('.grp-required').checked,
+    max_select: Math.max(1, Number(g.querySelector('.grp-max').value) || 1),
+    options: [...g.querySelectorAll('.opt-row')]
+      .map((r) => ({ name: r.querySelector('.opt-name').value.trim(), price_delta: Number(r.querySelector('.opt-price').value) || 0 }))
+      .filter((o) => o.name),
+  })).filter((g) => g.name || g.options.length);
+}
+
+async function saveDishEdit(e) {
+  e.preventDefault();
+  const item = state.editing;
+  if (!item) return;
+  const groups = readGroups();
+  const bad = groups.find((g) => !g.name || !g.options.length);
+  if (bad) { toast('Every choice group needs a name and at least one choice.', 'error'); return; }
+  const btn = $('dishEditSave');
+  btn.disabled = true;
+  try {
+    const updated = await authorizedRequest(ENDPOINTS.food.vendor.menuItem(item.id), {
+      method: 'PATCH',
+      body: {
+        name: $('editName').value.trim(),
+        price: Number($('editPrice').value),
+        category: $('editCategory').value.trim(),
+        description: $('editDesc').value.trim(),
+        prep_minutes: Number($('editPrep').value) || 0,
+        max_qty: Number($('editMaxQty').value) || 20,
+      },
+    });
+    Object.assign(item, updated);
+    Object.assign(item, await authorizedRequest(ENDPOINTS.food.vendor.menuOptions(item.id), { method: 'PUT', body: { groups } }));
+    closeModal('dishEditModal');
+    renderMenu();
+    toast(`"${item.name}" saved.`, 'success');
+  } catch (err) {
+    toast(errorMessage(err), 'error');
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function setAvailability(item, available) {
@@ -265,12 +467,120 @@ async function handleStoreUpdate(e) {
       address: $('storeAddressInput').value.trim(),
       phone: $('storePhoneInput').value.trim(),
       hours: $('storeHoursInput').value.trim(),
+      opening_hours: readHours(),
+      accepts_preorders: $('storePreorders').checked,
+      min_order: Number($('storeMinOrder').value) || 0,
+      free_delivery_over: Number($('storeFreeOver').value) || 0,
+      delivery_fee: Number($('storeDeliveryFee').value) || 0,
+      ...(Number($('storeEtaMin').value) ? { eta_min: Number($('storeEtaMin').value) } : {}),
+      ...(Number($('storeEtaMax').value) ? { eta_max: Number($('storeEtaMax').value) } : {}),
     });
     toast('Store profile updated', 'success');
   } catch (err) {
     toast(errorMessage(err), 'error');
   } finally {
     if (btn) btn.disabled = false;
+  }
+}
+
+/* ---------- opening hours editor: one row per day, one open/close pair (second range optional) ---------- */
+
+function paintHoursEditor() {
+  const saved = state.store.opening_hours || {};
+  $('hoursEditor').replaceChildren(...DAYS.map(([key, label]) => {
+    const ranges = saved[key] || [];
+    const [a = ['09:00', '21:00'], b] = ranges;
+    const time = (cls, value) => h('input', { type: 'time', class: `form-control ${cls}`, value, 'aria-label': `${label} ${cls}` });
+    return h('div', { class: 'hours-row', dataset: { day: key } },
+      h('label', { class: 'check-row hours-day' }, h('input', { type: 'checkbox', class: 'hours-on', checked: ranges.length > 0 }), label),
+      time('from1', a[0]), h('span', {}, 'to'), time('to1', a[1]),
+      time('from2', b ? b[0] : ''), h('span', {}, 'to'), time('to2', b ? b[1] : ''),
+    );
+  }));
+}
+
+/* Only ticked days are sent. If no day is ticked the result is {} = follow the "Accepting Orders" switch. */
+function readHours() {
+  const out = {};
+  document.querySelectorAll('#hoursEditor .hours-row').forEach((row) => {
+    if (!row.querySelector('.hours-on').checked) return;
+    const pairs = [['.from1', '.to1'], ['.from2', '.to2']]
+      .map(([f, t]) => [row.querySelector(f).value, row.querySelector(t).value])
+      .filter(([f, t]) => f && t);
+    if (pairs.length) out[row.dataset.day] = pairs;
+  });
+  return out;
+}
+
+/* ---------- promo codes ---------- */
+
+async function refreshPromos() {
+  try {
+    state.promos = await authorizedRequest(ENDPOINTS.food.vendor.promos);
+    renderPromos();
+  } catch { /* keep empty */ }
+}
+
+function renderPromos() {
+  const box = $('promoList');
+  if (!state.promos.length) {
+    box.replaceChildren(h('p', { class: 'hint-text' }, 'No codes yet.'));
+    return;
+  }
+  box.replaceChildren(...state.promos.map((p) => h('div', { class: 'promo-row' },
+    h('div', {},
+      h('strong', {}, p.code),
+      h('div', { class: 'hint-text' },
+        `${p.kind === 'percent' ? `${p.value}% off` : `${money(p.value)} off`}${p.min_order ? ` over ${moneyShort(p.min_order)}` : ''} \u2022 used ${p.uses}${p.max_uses ? `/${p.max_uses}` : ''} times`),
+    ),
+    h('label', { class: 'switch', title: p.is_active ? 'Active' : 'Switched off' },
+      h('input', { type: 'checkbox', checked: p.is_active, onchange: (e) => setPromoActive(p, e.target.checked) }),
+      h('span', { class: 'slider round', 'aria-hidden': 'true' }),
+      h('span', { class: 'sr-only' }, `Code ${p.code} active`),
+    ),
+    h('button', { type: 'button', class: 'btn-action btn-reject', style: 'padding:4px 8px;font-size:11px;', onclick: () => deletePromo(p) }, 'Delete'),
+  )));
+}
+
+async function handleAddPromo(e) {
+  e.preventDefault();
+  try {
+    const promo = await authorizedRequest(ENDPOINTS.food.vendor.promos, {
+      method: 'POST',
+      body: {
+        code: $('promoCode').value.trim(),
+        kind: $('promoKind').value,
+        value: Number($('promoValue').value),
+        min_order: Number($('promoMin').value) || 0,
+        max_uses: Number($('promoMax').value) || null,
+      },
+    });
+    state.promos.unshift(promo);
+    renderPromos();
+    e.target.reset();
+    toast(`Code ${promo.code} is live.`, 'success');
+  } catch (err) {
+    toast(errorMessage(err), 'error');
+  }
+}
+
+async function setPromoActive(promo, on) {
+  try {
+    Object.assign(promo, await authorizedRequest(ENDPOINTS.food.vendor.promo(promo.id), { method: 'PATCH', body: { is_active: on } }));
+  } catch (err) {
+    toast(errorMessage(err), 'error');
+    refreshPromos();
+  }
+}
+
+async function deletePromo(promo) {
+  if (!window.confirm(`Delete code ${promo.code}?`)) return;
+  try {
+    await authorizedRequest(ENDPOINTS.food.vendor.promo(promo.id), { method: 'DELETE' });
+    state.promos = state.promos.filter((p) => p.id !== promo.id);
+    renderPromos();
+  } catch (err) {
+    toast(errorMessage(err), 'error');
   }
 }
 
@@ -411,6 +721,7 @@ Object.assign(window, {
   switchTab, openModal, closeModal, toggleCustomDropdown, selectDropdownOption,
   toggleStoreStatus, handleWithdrawal, handleAddNewDish, handleStoreUpdate, filterMenuList,
   pinStoreOnMap, uploadStorePhoto, removeStorePhoto,
+  saveDishEdit, addOptionGroup, handleAddPromo,
 });
 
 boot();

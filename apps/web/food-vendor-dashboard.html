@@ -214,7 +214,35 @@
 
           <div class="form-group">
             <label for="storeHoursInput">Operating Hours</label>
-            <input type="text" id="storeHoursInput" class="form-control" value="Mon - Sat: 8:00 AM - 10:00 PM" required>
+            <input type="text" id="storeHoursInput" class="form-control" value="Mon - Sat: 8:00 AM - 10:00 PM">
+          </div>
+
+          <div class="form-group">
+            <label>Opening hours by day</label>
+            <p class="hint-text">Customers only see you as open inside these hours (Lagos time). Leave a day unticked to close it. Leave every day unticked to follow the "Accepting Orders" switch only.</p>
+            <div id="hoursEditor" class="hours-editor"></div>
+            <label class="check-row"><input type="checkbox" id="storePreorders"> Let customers pre-order for later while I am closed</label>
+          </div>
+
+          <div class="form-group">
+            <label for="storeMinOrder">Minimum order (&#8358;)</label>
+            <input type="number" id="storeMinOrder" class="form-control" min="0" step="100" placeholder="0 = no minimum">
+          </div>
+          <div class="form-group">
+            <label for="storeFreeOver">Free delivery over (&#8358;)</label>
+            <input type="number" id="storeFreeOver" class="form-control" min="0" step="100" placeholder="Leave empty to always charge delivery">
+          </div>
+          <div class="form-group">
+            <label for="storeDeliveryFee">Delivery fee (&#8358;)</label>
+            <input type="number" id="storeDeliveryFee" class="form-control" min="0" step="50">
+          </div>
+          <div class="form-group">
+            <label>Usual delivery time (minutes)</label>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input type="number" id="storeEtaMin" class="form-control" min="1" max="240" aria-label="Fastest">
+              <span>to</span>
+              <input type="number" id="storeEtaMax" class="form-control" min="1" max="240" aria-label="Slowest">
+            </div>
           </div>
 
           <div class="form-group">
@@ -226,6 +254,20 @@
 
           <button type="submit" id="storeSaveBtn" class="btn-action btn-accept" style="padding: 12px 24px; font-size: 13px;">Save Store Details</button>
         </form>
+      </div>
+
+      <div class="store-card" style="margin-top:20px;">
+        <h3 style="margin:0 0 6px;">Promo codes</h3>
+        <p class="hint-text">Customers type the code at checkout. The restaurant carries the discount; delivery is not discounted.</p>
+        <form id="promoForm" class="promo-form" onsubmit="handleAddPromo(event)">
+          <input type="text" id="promoCode" class="form-control" placeholder="CODE e.g. WELCOME10" maxlength="30" required>
+          <select id="promoKind" class="form-control" aria-label="Type"><option value="percent">% off</option><option value="fixed">&#8358; off</option></select>
+          <input type="number" id="promoValue" class="form-control" min="1" placeholder="Value" required>
+          <input type="number" id="promoMin" class="form-control" min="0" placeholder="Min order">
+          <input type="number" id="promoMax" class="form-control" min="1" placeholder="Max uses">
+          <button type="submit" class="btn-action btn-accept">Add code</button>
+        </form>
+        <div id="promoList"></div>
       </div>
     </section>
 
@@ -278,6 +320,29 @@
   </div>
 
   <!-- MODAL: Bank Withdrawal Form -->
+  <div class="wallet-modal-overlay" id="dishEditModal" role="dialog" aria-modal="true" aria-labelledby="dishEditTitle">
+    <div class="wallet-modal-card" style="max-height:90vh;overflow:auto;">
+      <div class="modal-header">
+        <h3 id="dishEditTitle">Edit dish</h3>
+        <button type="button" class="modal-close-btn" onclick="closeModal('dishEditModal')" aria-label="Close modal"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+      </div>
+      <form id="dishEditForm" onsubmit="saveDishEdit(event)">
+        <div class="form-group"><label for="editName">Name</label><input type="text" id="editName" class="form-control" required></div>
+        <div class="form-group"><label for="editPrice">Price (&#8358;)</label><input type="number" id="editPrice" class="form-control" min="1" required></div>
+        <div class="form-group"><label for="editCategory">Menu section</label><input type="text" id="editCategory" class="form-control" list="sectionList" placeholder="Rice, Soups, Drinks..."><datalist id="sectionList"></datalist></div>
+        <div class="form-group"><label for="editDesc">Description</label><input type="text" id="editDesc" class="form-control" maxlength="300"></div>
+        <div class="form-group"><label for="editPrep">Preparation time (minutes)</label><input type="number" id="editPrep" class="form-control" min="0" max="180"></div>
+        <div class="form-group"><label for="editMaxQty">Most a customer can order at once</label><input type="number" id="editMaxQty" class="form-control" min="1" max="50"></div>
+        <div class="form-group">
+          <label>Choices (sizes, extras, "no pepper")</label>
+          <div id="optionGroupsEditor"></div>
+          <button type="button" class="btn-action" style="margin-top:8px;" onclick="addOptionGroup()">+ Add a choice group</button>
+        </div>
+        <button type="submit" id="dishEditSave" class="btn-action btn-accept" style="width:100%;padding:14px;">Save dish</button>
+      </form>
+    </div>
+  </div>
+
   <div class="wallet-modal-overlay" id="withdrawModal" role="dialog" aria-modal="true" aria-labelledby="withdrawModalTitle">
     <div class="wallet-modal-card">
       <div class="modal-header">
@@ -323,4 +388,4 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script type="module" src="src/pages/food-vendor.js"></script>
 </body>
-</html>
+</html>
