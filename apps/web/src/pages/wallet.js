@@ -5,7 +5,7 @@ import { refreshBalance, getBalance, getBalanceDisplay, verifyFunding, sendMoney
 import { isAuthenticated, getCurrentUser, hydrateProfile, authorizedRequest } from '../state/session.js';
 import { formatCurrency } from '@thekapita/shared/currency';
 import { renderKapitaQr } from '../ui/kapitaQr.js';
-import { showTransferReceipt } from '../ui/receipt.js';
+import { showTransferReceipt, exportReceipt } from '../ui/receipt.js';
 import { BrowserQRCodeReader } from '@zxing/browser';
 import { ApiError, newIdempotencyKey } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
@@ -26,6 +26,7 @@ let qrScannerControls = null;
 let qrReader = null;
 let recipientsData = [];
 let transactions = [];
+let currentTxReceipt = null;
 let txFilter = 'all';
 
 function notify(message, type = 'info', duration) {
@@ -648,8 +649,37 @@ function viewTxDetail(txId, fallbackRecipient, fallbackType, fallbackAmount, fal
     set('txDetailDate', fallbackDate || '—');
     set('txDetailRef', txId || '—');
   }
+  currentTxReceipt = tx
+    ? {
+        title: tx.status === 'pending' ? 'Payment pending' : tx.status === 'failed' ? 'Payment failed' : tx.kind === 'credit' ? 'Money received' : 'Transfer successful',
+        amount: tx.amount,
+        rows: [
+          [tx.kind === 'credit' ? 'From' : 'To', tx.counterparty || '—'],
+          ['Date', formatTxDate(tx.created_at)],
+          ['Reference', tx.id],
+          ['Status', tx.status === 'success' ? 'Successful' : tx.status === 'pending' ? 'Pending' : 'Failed'],
+          ['Payment method', 'theKapita Pay Wallet'],
+        ],
+      }
+    : {
+        title: fallbackType || 'Transaction',
+        amount: Number(String(fallbackAmount || 0).replace(/,/g, '')) || 0,
+        rows: [['To', fallbackRecipient || '—'], ['Date', fallbackDate || '—'], ['Reference', txId || '—'], ['Payment method', 'theKapita Pay Wallet']],
+      };
   modal.classList.add('active');
   modal.removeAttribute('aria-hidden');
+}
+
+/** Download (PDF) or share (image) the receipt of the transaction open in the detail sheet. Balance is never included. */
+async function exportTxReceipt(format) {
+  if (!currentTxReceipt) return;
+  try {
+    const { title, amount, rows } = currentTxReceipt;
+    const result = await exportReceipt(title, amount, rows, format);
+    if (result === 'saved') notify(format === 'pdf' ? 'Receipt PDF saved.' : 'Receipt image saved.', 'success');
+  } catch {
+    notify('Could not create the receipt. Please try again.', 'error');
+  }
 }
 
 function closeTxModal(e) {
@@ -1344,6 +1374,7 @@ window.openWalletModal = openWalletModal;
 window.closeWalletModal = closeWalletModal;
 window.viewTxDetail = viewTxDetail;
 window.closeTxModal = closeTxModal;
+window.exportTxReceipt = exportTxReceipt;
 window.setQuickAmount = setQuickAmount;
 window.executeFunding = executeFunding;
 window.executeSend = executeSend;

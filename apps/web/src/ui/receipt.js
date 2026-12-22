@@ -131,39 +131,39 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
+/** Shares the receipt as a PNG ('image') or a PDF ('pdf'); downloads the file where the device cannot share files. Returns what happened. */
+export async function exportReceipt(title, amount, rows, format = 'image') {
+  const ref = String(rows.find(([k]) => k === 'Reference')?.[1] || Date.now()).replace(/[^\w-]/g, '');
+  const canvas = drawReceipt(title, amount, rows);
+  const pdf = format === 'pdf';
+  const blob = pdf ? await receiptPdf(canvas) : await canvasBlob(canvas);
+  const file = new File([blob], `theKapita-receipt-${ref}.${pdf ? 'pdf' : 'png'}`, { type: pdf ? 'application/pdf' : 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'theKapita receipt' }); } catch (err) { if (err?.name !== 'AbortError') throw err; }
+    return 'shared';
+  }
+  download(blob, file.name);
+  return 'saved';
+}
+
 function showReceipt(title, amount, rows) {
   if (typeof document === 'undefined') return;
   document.getElementById(ID)?.remove();
   injectStyle();
 
-  const fileBase = `theKapita-receipt-${String(rows.find(([k]) => k === 'Reference')?.[1] || Date.now()).replace(/[^\w-]/g, '')}`;
   const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (event) => { if (event.key === 'Escape') close(); };
-  const canvas = drawReceipt(title, amount, rows);
   const share = h('button', { type: 'button', class: 'rc-share' }, 'Share');
   const pdfBtn = h('button', { type: 'button', class: 'rc-share' }, 'Save PDF');
   const flash = (btn, label, text) => { btn.textContent = label; setTimeout(() => { btn.textContent = text; }, 2000); };
-
-  share.addEventListener('click', async () => {
+  const wire = (btn, format, text) => btn.addEventListener('click', async () => {
     try {
-      const blob = await canvasBlob(canvas);
-      const file = new File([blob], `${fileBase}.png`, { type: 'image/png' });
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'theKapita receipt' });
-      else { download(blob, file.name); flash(share, 'Image saved', 'Share'); }
-    } catch (err) {
-      if (err?.name !== 'AbortError') flash(share, 'Could not share', 'Share');
-    }
+      const result = await exportReceipt(title, amount, rows, format);
+      if (result === 'saved') flash(btn, 'Saved', text);
+    } catch { flash(btn, 'Could not save', text); }
   });
-  pdfBtn.addEventListener('click', async () => {
-    try {
-      const blob = await receiptPdf(canvas);
-      const file = new File([blob], `${fileBase}.pdf`, { type: 'application/pdf' });
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'theKapita receipt' });
-      else { download(blob, file.name); flash(pdfBtn, 'PDF saved', 'Save PDF'); }
-    } catch (err) {
-      if (err?.name !== 'AbortError') flash(pdfBtn, 'Could not save', 'Save PDF');
-    }
-  });
+  wire(share, 'image', 'Share');
+  wire(pdfBtn, 'pdf', 'Save PDF');
 
   const overlay = h('div', { id: ID, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': `${ID}Title` },
     h('div', { class: 'rc-card' },
