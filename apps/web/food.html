@@ -60,7 +60,7 @@
         <div class="header-nav-dropdown-menu" id="navDropdown" role="menu">
           <a href="wallet.html" class="dropdown-balance-card" title="Cleared Escrow Balance" role="menuitem">
             <div class="balance-card-sub">Cleared Escrow Wallet</div>
-            <div class="balance-card-val" id="escrowWalletVal">₦48,500.00</div>
+            <div class="balance-card-val" id="escrowWalletVal">—</div>
           </a>
           <div class="dropdown-divider" role="separator"></div>
           
@@ -135,15 +135,11 @@
             </button>
           </div>
           
-          <button type="button" class="ai-card-body" onclick="quickAiOrder()" aria-label="Order usual Abula Combo from Iya Basira for ₦3,800">
+          <button type="button" class="ai-card-body" onclick="quickAiOrder()" aria-label="Open a random open restaurant">
             <span class="ai-pill-text">
-              Time for your usual Abula Combo from <strong>Iya Basira</strong>?
-            </span>
-            <span class="ai-pill-action">
-              <span>₦3,800</span>
-              <span class="material-symbols-outlined" aria-hidden="true">arrow_forward_ios</span>
-            </span>
-          </button>
+Not sure what to eat? Open a random restaurant.
+</span>
+</button>
         </div>
 
         <button type="button" class="ai-float-trigger-btn" onclick="toggleAiWidget()" aria-label="Open theKapita AI recommendation">
@@ -230,44 +226,6 @@
       </div>
       <p class="directory-credit-note" id="restaurantDirectoryAttribution" hidden></p>
 
-      <!-- 6. Digital Menu Grid -->
-      <section class="bills-section-title">
-        <div>
-          <h3>Featured Menu Selection</h3>
-          <p>Order directly for instant pickup or door delivery</p>
-        </div>
-      </section>
-
-      <div class="menu-items-grid" id="menuItemsGrid" aria-live="polite">
-        <article class="menu-dish-card">
-          <div class="dish-img-wrapper">
-            <img src="https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=400&q=80" alt="Special Smoked Jollof served with plantains and chicken">
-          </div>
-          <div class="dish-details">
-            <h4>Special Smoked Jollof</h4>
-            <p>Served with fried plantains, grilled chicken &amp; coleslaw.</p>
-          </div>
-          <div class="dish-bottom-row">
-            <span class="dish-price">₦4,500</span>
-            <button type="button" class="add-dish-btn" aria-label="Add Special Smoked Jollof to cart" onclick="openDishModal('Special Smoked Jollof', 4500, 'The Kapita Grand Bistro', 'https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=400&q=80')">+</button>
-          </div>
-        </article>
-
-        <article class="menu-dish-card">
-          <div class="dish-img-wrapper">
-            <img src="https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=400&q=80" alt="Abula Combo Buka Special">
-          </div>
-          <div class="dish-details">
-            <h4>Abula Combo (Buka Special)</h4>
-            <p>Hot Amala with Gbegiri, Ewedu and tender goat meat.</p>
-          </div>
-          <div class="dish-bottom-row">
-            <span class="dish-price">₦3,800</span>
-            <button type="button" class="add-dish-btn" aria-label="Add Abula Combo to cart" onclick="openDishModal('Abula Combo (Buka Special)', 3800, 'Iya Basira Local Buka', 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=400&q=80')">+</button>
-          </div>
-        </article>
-      </div>
-
       <!-- 7. Live Logistics Tracking Card -->
       <section class="bills-section-title" id="activeOrderTitle" style="display:none;">
         <div>
@@ -282,7 +240,7 @@
             <div class="pulse-dot"></div>
             <span>RIDER EN ROUTE</span>
           </div>
-          <span class="tracking-code">Order #TK-8842</span>
+          <span class="tracking-code"></span>
         </div>
 
         <div class="tracking-progress-timeline" role="region" aria-label="Delivery progress timeline">
@@ -306,24 +264,9 @@
           </div>
         </div>
 
-        <div class="courier-driver-box">
-          <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80" alt="Dispatch Rider Sani Ibrahim" class="driver-img">
-          <div class="driver-details">
-            <h4>Sani Ibrahim</h4>
-            <p>Logistics Dispatch Rider • Honda Ace</p>
-          </div>
-          <button type="button" class="driver-call-btn" aria-label="Call Dispatch Rider Sani Ibrahim" onclick="alert('Calling Dispatch Rider: Sani Ibrahim (+234-800-KAPITA)...')">
-            <span class="material-symbols-outlined" aria-hidden="true">call</span>
-          </button>
         </div>
 
-        <div class="proof-of-delivery-box">
-          <span class="material-symbols-outlined icon" aria-hidden="true">key</span>
-          <div>Give Delivery PIN to Rider: <span class="otp-code">5924</span></div>
-        </div>
-      </div>
-
-      <!-- Action Button -->
+<!-- Action Button -->
       <button type="button" class="confirm-service-btn" onclick="openModal('reservationModal')">
         Reserve a Table
       </button>

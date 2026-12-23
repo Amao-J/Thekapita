@@ -59,7 +59,7 @@
         <div class="header-nav-dropdown-menu" id="headerNavDropdownMenu" role="menu" aria-labelledby="headerNavMenuBtn">
           <div class="dropdown-balance-card" onclick="window.location.href='wallet.html'" tabindex="0" role="menuitem" aria-label="Available Wallet Balance 245,500 Naira" onkeydown="if(event.key==='Enter'||event.key===' ') window.location.href='wallet.html'">
             <div class="balance-card-sub">Available Wallet Balance</div>
-            <div class="balance-card-val" id="headerWalletDisplay">₦245,500.00</div>
+            <div class="balance-card-val" id="headerWalletDisplay">—</div>
           </div>
           <div class="dropdown-divider" role="separator"></div>
           <div class="header-dropdown-item" role="menuitem" tabindex="0" onclick="switchMainService('ride')" onkeydown="if(event.key==='Enter'||event.key===' ') switchMainService('ride')">
@@ -359,66 +359,15 @@
           <div class="map-widget-header">
             <div class="map-target-selector">
               <span class="material-symbols-outlined" aria-hidden="true">my_location</span>
-              <select id="trackingWaypointSelect" class="waypoint-dropdown" onchange="changeTrackingWaypoint(this.value)" aria-label="Select active trip waypoint">
-                <option value="waypoint1">Waybill #KPT-LOG-99201 (Musa Ibrahim - Victoria Island)</option>
-                <option value="waypoint2">Ride #KPT-RIDE-44012 (theKapita Go - Lekki Phase 1)</option>
-              </select>
+              <span>Map</span>
             </div>
-            <span class="live-radar-tag"><span class="pulse-dot"></span> LIVE GPS</span>
           </div>
 
           <!-- Real OpenStreetMap / Leaflet Map Container -->
           <div class="interactive-map-canvas" id="liveTrackingMap" role="region" aria-label="Live GPS Map Tracker"></div>
-          
-          <div class="map-footer-status">
-            <span>🟢 Driver connected via secure WebSockets</span>
-            <span id="mapEtaDisplay">ETA: 6 mins (2.4 km away)</span>
-          </div>
         </div>
 
-        <!-- Live Delivery Status Card -->
-        <div class="active-shipment-card">
-          <div class="shipment-status-header">
-            <div class="status-badge live">
-              <span class="pulse-dot" aria-hidden="true"></span> LIVE IN TRANSIT
-            </div>
-            <span class="tracking-code">Waybill #KPT-LOG-99201</span>
-          </div>
-
-          <div class="tracking-progress-timeline" aria-label="Delivery Progress">
-            <div class="timeline-step completed">
-              <div class="step-circle"><span class="material-symbols-outlined" aria-hidden="true">check</span></div>
-              <span>Picked Up</span>
-            </div>
-            <div class="timeline-step active">
-              <div class="step-circle"><span class="material-symbols-outlined" aria-hidden="true">local_shipping</span></div>
-              <span>On The Way</span>
-            </div>
-            <div class="timeline-step">
-              <div class="step-circle"><span class="material-symbols-outlined" aria-hidden="true">home</span></div>
-              <span>Delivered</span>
-            </div>
-          </div>
-
-          <div class="courier-driver-box">
-            <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=60" alt="Musa Ibrahim Driver Avatar" class="driver-img" />
-            <div class="driver-details">
-              <h3>Musa Ibrahim <span class="rating" aria-label="Rating 4.9 stars">★ 4.9</span></h3>
-              <p>Honda Rider • Bike License: KJA-881-QB</p>
-            </div>
-            <button type="button" class="driver-call-btn" aria-label="Call Musa Ibrahim" onclick="alert('Calling Musa Ibrahim (+234 812 000 9988)...')">
-              <span class="material-symbols-outlined" aria-hidden="true">call</span>
-            </button>
-          </div>
-
-          <div class="proof-of-delivery-box">
-            <span class="material-symbols-outlined icon" aria-hidden="true">verified_user</span>
-            <div>
-              <strong>Digital OTP Verification Required:</strong>
-              <p>Share this 4-digit code with the rider upon arrival: <span class="otp-code">8842</span></p>
-            </div>
-          </div>
-        </div>
+        
 
       </section>
 

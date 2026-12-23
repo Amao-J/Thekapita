@@ -6,6 +6,7 @@ export default function OthersLayout() {
     <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       <Stack.Screen name="Marketplace" />
       <Stack.Screen name="Bills" />
+      <Stack.Screen name="FoodVendor" />
       <Stack.Screen name="Haven" />
       <Stack.Screen name="Care" />
       <Stack.Screen name="Directories" />

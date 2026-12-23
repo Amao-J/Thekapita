@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Share, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { Text } from './Text.jsx';
 import { Btn, Card, ErrorBox, Field, errorMessage, naira, useStyles } from './ui.jsx';
 import { newIdempotencyKey } from '../api/client.js';
 import { canAfford, sendMoney } from '../state/ledger.js';
 import { useRecipientCheck } from './wallet/useRecipientCheck.js';
 import { fonts, spacing } from '../theme/tokens.js';
+import { shareReceipt } from '../utils/receipt.js';
 
 /**
  * Send money, native. Mirrors the web wallet (apps/web/src/pages/wallet.js):
@@ -85,7 +86,6 @@ export default function SendMoney({ onClose, onSent, initialRecipient = '' }) {
       receipt.total !== undefined ? ['Total debited', naira(receipt.total)] : null,
       // No balance row, on purpose: a receipt is shared and must not reveal what is left in the wallet.
     ].filter(Boolean);
-    const shareText = ['theKapita transfer receipt', `Amount: ${naira(receipt.amount)}`, ...rows.map(([k, v]) => `${k}: ${v}`)].join('\n');
     return (
       <View style={{ gap: spacing.md }}>
         <View style={{ alignItems: 'center', gap: 4 }}>
@@ -102,7 +102,13 @@ export default function SendMoney({ onClose, onSent, initialRecipient = '' }) {
           ))}
         </Card>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Btn style={{ flex: 1 }} variant="ghost" title="Share" onPress={() => Share.share({ message: shareText }).catch(() => {})} />
+          <Btn
+            style={{ flex: 1 }}
+            variant="ghost"
+            title="Share receipt"
+            onPress={() => shareReceipt({ title: 'Transfer successful', amount: naira(receipt.amount), rows })
+              .catch(() => Alert.alert('Could not share', 'The receipt could not be created. Please try again.'))}
+          />
           <Btn style={{ flex: 1 }} title="Done" onPress={onClose} />
         </View>
       </View>

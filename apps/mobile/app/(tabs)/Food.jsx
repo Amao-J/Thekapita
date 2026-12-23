@@ -231,10 +231,6 @@ export default function FoodScreen() {
   const [time, setTime] = useState('19:00');
   const [guests, setGuests] = useState('2');
 
-  const [vendorName, setVendorName] = useState('');
-  const [vendorType, setVendorType] = useState('Authentic Local Buka');
-  const [vendorAddress, setVendorAddress] = useState('');
-  const [vendorPhone, setVendorPhone] = useState('');
 
   const [budget, setBudget] = useState('4000');
   const [preference, setPreference] = useState('Surprise Me With Anything');
@@ -332,25 +328,6 @@ export default function FoodScreen() {
       'Reservation request saved',
       `Your table request for ${restaurant} has been recorded in this demo.`,
     );
-  };
-
-  const applyVendor = () => {
-    if (!vendorName.trim() || !vendorAddress.trim() || !vendorPhone.trim()) {
-      return Alert.alert(
-        'Missing information',
-        'Please complete all vendor application fields.',
-      );
-    }
-
-    setModal('');
-    Alert.alert(
-      'Application received',
-      'Your vendor application has been recorded in this demo.',
-    );
-
-    setVendorName('');
-    setVendorAddress('');
-    setVendorPhone('');
   };
 
   const spin = () => {
@@ -557,15 +534,15 @@ export default function FoodScreen() {
         {/* Vendor partnership banner */}
         <Pressable
           style={s.vendorBanner}
-          onPress={() => show('vendor')}
+          onPress={() => openModule(router, 'vendor')}
         >
           <View style={{ flex: 1 }}>
-            <Text style={s.vendorTitle}>Are you a Food Vendor?</Text>
+            <Text style={s.vendorTitle}>Sell food on theKapita</Text>
             <Text style={s.vendorSub}>
               List dishes, get orders, and dispatch fast.
             </Text>
           </View>
-          <Text style={s.partner}>Partner Up</Text>
+          <Text style={s.partner}>Dashboard</Text>
         </Pressable>
 
         {/* Restaurant list */}
@@ -867,63 +844,6 @@ export default function FoodScreen() {
         <Button
           title="Make a Reservation"
           onPress={() => setModal('reservation')}
-        />
-      </Sheet>
-
-      {/* Vendor registration */}
-      <Sheet
-        visible={modal === 'vendor'}
-        title="Join as a Food Vendor"
-        subtitle="Grow your restaurant or buka with theKapita Escrow & Logistics."
-        close={() => setModal('')}
-      >
-        <Text style={s.label}>BUSINESS / RESTAURANT NAME</Text>
-        <TextInput
-          value={vendorName}
-          onChangeText={setVendorName}
-          style={s.input}
-          placeholder="e.g. Iya Basira Local Buka"
-        />
-
-        <Text style={s.label}>ESTABLISHMENT TYPE</Text>
-        {[
-          'Authentic Local Buka',
-          'Fine Dining Restaurant',
-          'Grills & Suya Spot',
-          'Bakery & Pastries',
-        ].map(v => (
-          <Pressable
-            key={v}
-            onPress={() => setVendorType(v)}
-            style={[
-              s.option,
-              vendorType === v && s.optionActive,
-            ]}
-          >
-            <Text style={s.body}>{v}</Text>
-          </Pressable>
-        ))}
-
-        <Text style={s.label}>KITCHEN / STORE ADDRESS</Text>
-        <TextInput
-          value={vendorAddress}
-          onChangeText={setVendorAddress}
-          style={s.input}
-          placeholder="Business address"
-        />
-
-        <Text style={s.label}>WHATSAPP / CONTACT PHONE</Text>
-        <TextInput
-          value={vendorPhone}
-          onChangeText={setVendorPhone}
-          keyboardType="phone-pad"
-          style={s.input}
-          placeholder="08000000000"
-        />
-
-        <Button
-          title="Submit Vendor Application"
-          onPress={applyVendor}
         />
       </Sheet>
 

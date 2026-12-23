@@ -24,6 +24,7 @@ export const MODULE_ROUTES = {
   wallet: '/(tabs)/WalletScreen',
   rides: '/(tabs)/Rides', ride: '/(tabs)/Rides', logistics: '/(tabs)/Rides',
   eats: '/(tabs)/Food', food: '/(tabs)/Food',
+  vendor: '/(others)/FoodVendor',
   market: '/(others)/Marketplace', marketplace: '/(others)/Marketplace',
   bills: '/(others)/Bills', split: '/(others)/Bills',
   haven: '/(others)/Haven',

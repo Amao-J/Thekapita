@@ -58,7 +58,7 @@
         <div class="header-nav-dropdown-menu" id="headerNavDropdownMenu" role="menu" aria-labelledby="headerNavMenuBtn">
           <div class="dropdown-balance-card" onclick="window.location.href='wallet.html'" tabindex="0" role="menuitem" aria-label="View Available Wallet Balance" onkeydown="if(event.key==='Enter'||event.key===' ') window.location.href='wallet.html'">
             <div class="balance-card-sub">Available Wallet Balance</div>
-            <div class="balance-card-val" id="headerWalletBalanceDisplay">₦245,500.00</div>
+            <div class="balance-card-val" id="headerWalletBalanceDisplay">—</div>
           </div>
 
           <div class="dropdown-divider" role="separator"></div>
@@ -388,46 +388,10 @@
         </div>
 
         <div class="autopay-card-list">
-          <div class="autopay-item-card">
-            <div class="autopay-left">
-              <div class="bill-icon-wrapper bg-blue">
-                <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
-              </div>
-              <div>
-                <h3>Ikeja Electric (Prepaid)</h3>
-                <p>Meter: 4509-2819-0012 • ₦15,000 monthly</p>
-                <span class="status-tag active"><span class="dot"></span> Next Run: Sept 28, 2026</span>
-              </div>
-            </div>
-            <div class="autopay-actions">
-              <label class="switch" aria-label="Toggle Auto-Pay for Ikeja Electric">
-                <input type="checkbox" checked onchange="toggleAutopayState(this, 'Ikeja Electric')">
-                <span class="slider round"></span>
-              </label>
-            </div>
-          </div>
+<p class="hint-text" style="padding:16px;text-align:center;">No scheduled bills yet.</p>
+</div>
 
-          <div class="autopay-item-card">
-            <div class="autopay-left">
-              <div class="bill-icon-wrapper bg-purple">
-                <span class="material-symbols-outlined" aria-hidden="true">tv</span>
-              </div>
-              <div>
-                <h3>DStv Compact Plus</h3>
-                <p>Smartcard: 702910293 • ₦25,000 monthly</p>
-                <span class="status-tag active"><span class="dot"></span> Next Run: Oct 02, 2026</span>
-              </div>
-            </div>
-            <div class="autopay-actions">
-              <label class="switch" aria-label="Toggle Auto-Pay for DStv Subscription">
-                <input type="checkbox" checked onchange="toggleAutopayState(this, 'DStv Subscription')">
-                <span class="slider round"></span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <button type="button" class="add-autopay-btn" onclick="openBillModal('airtime')">
+<button type="button" class="add-autopay-btn" onclick="openBillModal('airtime')">
           <span class="material-symbols-outlined" aria-hidden="true">add_circle</span> Schedule New Auto-Pay Bill
         </button>
       </section>
@@ -440,41 +404,9 @@
         </div>
 
         <div class="bill-history-table" id="billHistoryContainer" aria-live="polite">
-          <!-- Rendered dynamically from live API/Cache -->
-          <div class="history-item">
-            <div class="history-left">
-              <div class="bill-icon-wrapper bg-blue">
-                <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
-              </div>
-              <div>
-                <h3>Ikeja Electric Prepaid Token</h3>
-                <span class="history-meta">Sept 12, 2026 • Ref: KPT-BL-88190</span>
-                <div class="token-code-box">Token: <strong>4910 - 2819 - 9918 - 2049</strong></div>
-              </div>
-            </div>
-            <div class="history-right">
-              <strong class="price">₦15,000.00</strong>
-              <button type="button" class="copy-btn" onclick="copyTokenText('4910281999182049', this)">Copy Token</button>
-            </div>
-          </div>
-
-          <div class="history-item">
-            <div class="history-left">
-              <div class="bill-icon-wrapper bg-emerald">
-                <span class="material-symbols-outlined" aria-hidden="true">smartphone</span>
-              </div>
-              <div>
-                <h3>MTN 10GB Data Top-Up</h3>
-                <span class="history-meta">Sept 04, 2026 • Ref: KPT-BL-74910</span>
-              </div>
-            </div>
-            <div class="history-right">
-              <strong class="price">₦4,500.00</strong>
-              <span class="status-success">Successful</span>
-            </div>
-          </div>
-        </div>
-      </section>
+<p class="hint-text" style="padding:16px;text-align:center;">No bill payments yet.</p>
+</div>
+</section>
 
     </div>
   </main>

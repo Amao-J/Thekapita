@@ -12,6 +12,7 @@ import {
   Badge, Btn, Card, Empty, ErrorBox, Field, Loading, Screen, Tabs, errorMessage, naira, useLoad, useStyles,
 } from '../../components/ui.jsx';
 import { spacing } from '../../theme/tokens.js';
+import { shareReceipt } from '../../utils/receipt.js';
 
 /**
  * Bills & Pay, native. Same API and rules as apps/web/src/pages/billsLive.js: providers and plans come from the
@@ -244,6 +245,25 @@ function Receipt({ payment, onDone, onHistory }) {
     catch (err) { Alert.alert('Could not refresh', errorMessage(err)); }
     finally { setBusy(false); }
   }
+  async function share() {
+    const date = new Date(live.created_at);
+    const rows = [
+      ['Biller', live.biller_name],
+      live.item_name ? ['Plan / item', live.item_name] : null,
+      ['Customer', live.customer_name ? `${live.customer_name} (${live.customer_id})` : live.customer_id],
+      Number.isFinite(date.getTime()) ? ['Date', date.toLocaleString('en-NG')] : null,
+      ['Reference', live.reference],
+      ['Status', live.status_label],
+      live.fee > 0 ? ['Fee', naira(live.fee)] : null,
+      ['Total', naira(live.total)],
+    ].filter(Boolean);
+    const tone = live.status === 'successful' ? 'good' : live.status === 'failed' ? 'bad' : 'warn';
+    try {
+      await shareReceipt({ title: live.status_label, amount: naira(live.amount), rows, token: live.token, tone });
+    } catch (err) {
+      Alert.alert('Could not share', errorMessage(err, 'The receipt could not be created. Please try again.'));
+    }
+  }
   async function savePayee() {
     const p = payment._payee;
     try {
@@ -280,6 +300,7 @@ function Receipt({ payment, onDone, onHistory }) {
       {live.status === 'pending' ? <Btn title="Check status" variant="ghost" onPress={refresh} busy={busy} /> : null}
       {payment._canSave && !saved && live.status === 'successful' ? <Btn title="Save payee for next time" variant="ghost" onPress={savePayee} /> : null}
       {saved ? <Badge text="Payee saved" /> : null}
+      <Btn title="Share receipt" variant="ghost" onPress={share} />
       <Btn title="Done" onPress={onDone} />
       <Btn title="View history" variant="ghost" onPress={onHistory} />
     </>

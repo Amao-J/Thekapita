@@ -72,7 +72,7 @@ function drawReceipt(title, amount, rows) {
   g.fillStyle = '#0b6b3a'; g.fillRect(0, 0, W, 14);
   g.textBaseline = 'alphabetic';
   g.fillStyle = '#0b6b3a'; g.font = `800 30px ${font}`; g.textAlign = 'left'; g.fillText('theKapita', 48, 74);
-  g.fillStyle = '#667085'; g.font = `500 22px ${font}`; g.textAlign = 'right'; g.fillText('Payment receipt', W - 48, 74);
+  g.fillStyle = '#667085'; g.font = `500 22px ${font}`; g.textAlign = 'right'; g.fillText('Payment Receipt', W - 48, 74);
   g.beginPath(); g.arc(W / 2, 150, 34, 0, Math.PI * 2); g.fillStyle = '#0b6b3a'; g.fill();
   g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round'; g.lineJoin = 'round';
   g.beginPath(); g.moveTo(W / 2 - 15, 151); g.lineTo(W / 2 - 4, 162); g.lineTo(W / 2 + 16, 138); g.stroke();
@@ -92,7 +92,7 @@ function drawReceipt(title, amount, rows) {
   g.setLineDash([]);
   g.textAlign = 'center'; g.fillStyle = '#98a2b3'; g.font = `500 20px ${font}`;
   g.fillText('Thank you for using theKapita', W / 2, H - 52);
-  g.fillText('This receipt was generated automatically.', W / 2, H - 24);
+  
   return c;
 }
 

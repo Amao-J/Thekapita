@@ -700,6 +700,7 @@ async function confirmOrderCheckout() {
     showNotification(order.scheduled_for
       ? `Pre-order ${order.reference} placed for ${new Date(order.scheduled_for).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' })}. ${naira(order.total)} is held in escrow.`
       : `Order ${order.reference} placed! ${naira(order.total)} is held in escrow until you confirm delivery.`);
+    paintWalletBalance();
     loadActiveOrder();
   } catch (err) {
     // The server remembers a failed attempt under its key, so after a real answer (not a dropped connection) start fresh.
@@ -715,6 +716,15 @@ async function confirmOrderCheckout() {
 
 /* Orders: escrow only pays the restaurant when the customer confirms. */
 const STEP_INDEX = { incoming: 0, preparing: 1, dispatch: 2, handed_over: 2, completed: 3 };
+
+async function paintWalletBalance() {
+  const node = document.getElementById('escrowWalletVal');
+  if (!node || !isAuthenticated()) return;
+  try {
+    const { balance } = await authorizedRequest(ENDPOINTS.wallet.balance);
+    node.textContent = naira(balance);
+  } catch { /* keep the dash */ }
+}
 
 async function loadActiveOrder() {
   const card = document.getElementById('activeOrderCard');

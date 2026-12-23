@@ -155,6 +155,7 @@ function orderCard(o, actions, note) {
 }
 
 function renderKanbanBoard() {
+  renderNewOrders();
   const by = (status) => state.orders.filter((o) => o.status === status);
   const incoming = by('incoming');
   const preparing = by('preparing');
@@ -177,6 +178,24 @@ function renderKanbanBoard() {
         ? orderCard(o, [btn('btn-reject', 'Mark Handed Over', () => setOrderStatus(o, 'handed_over'), { style: 'width:100%;' })])
         : orderCard(o, [], h('span', { style: 'display:block;margin-top:8px;color:var(--warning);' }, 'Handed over \u2014 waiting for the customer to confirm. You are paid when they do.')))),
   );
+}
+
+/* The orders badge and the Overview's recent activity, both from the live order list. */
+function renderNewOrders() {
+  const fresh = state.orders.filter((o) => o.status === 'incoming');
+  const badge = $('ordersBadge');
+  if (badge) {
+    badge.hidden = !fresh.length;
+    badge.textContent = String(fresh.length);
+    badge.setAttribute('aria-label', `${fresh.length} pending orders`);
+  }
+  $('recentActivity')?.replaceChildren(...(fresh.length
+    ? fresh.slice(0, 3).map((o) => h('div', { class: 'menu-item-row' },
+      h('div', { class: 'menu-item-info' },
+        h('h4', {}, `New order #${o.reference}`),
+        h('p', { class: 'activity-meta-text' }, `${money(o.total)} \u2022 ${o.items.map((i) => `${i.name} \u00D7${i.qty}`).join(', ')}`)),
+      h('button', { type: 'button', class: 'btn-action btn-accept', onclick: () => switchTab('orders', document.querySelectorAll('.nav-item')[1]) }, 'View')))
+    : [h('p', { class: 'hint-text' }, 'No new orders right now.')]));
 }
 
 async function setOrderStatus(order, status) {

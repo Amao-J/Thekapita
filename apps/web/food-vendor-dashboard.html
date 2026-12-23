@@ -29,10 +29,9 @@
         <span class="prefix">the</span>Kapita<span class="merchant-tag">Merchant</span>
       </div>
       <div class="store-profile">
-        <img src="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=100&q=80" alt="Iya Basira Store logo" class="store-avatar" id="sidebarStoreAvatar">
+        <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%23cbd5e1'/%3E%3C/svg%3E" alt="Store logo" class="store-avatar" id="sidebarStoreAvatar">
         <div class="store-info">
-          <h4 id="sidebarStoreName">Iya Basira Local Buka</h4>
-          <p>ID: KPT-MER-884</p>
+          <h4 id="sidebarStoreName">Your store</h4>
         </div>
       </div>
     </div>
@@ -45,7 +44,7 @@
       <button type="button" class="nav-item" onclick="switchTab('orders', this)">
         <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
         <span>Orders</span>
-        <span class="nav-badge" aria-label="2 pending orders">2</span>
+        <span class="nav-badge" id="ordersBadge" hidden></span>
       </button>
       <button type="button" class="nav-item" onclick="switchTab('menu', this)">
         <span class="material-symbols-outlined" aria-hidden="true">restaurant_menu</span>
@@ -104,18 +103,7 @@
       </div>
 
       <h3 class="section-subheading">Recent Activity</h3>
-      <div class="menu-item-row activity-alert-row" style="cursor: pointer;" onclick="switchTab('orders', document.querySelectorAll('.nav-item')[1])" role="button" tabindex="0">
-        <div class="menu-item-left">
-          <div class="activity-icon-box alert-amber">
-            <span class="material-symbols-outlined" aria-hidden="true">notifications_active</span>
-          </div>
-          <div class="menu-item-info">
-            <h4>New Order Received! (#TK-9921)</h4>
-            <p class="activity-meta-text">₦8,400 • Abula Combo x2</p>
-          </div>
-        </div>
-        <button type="button" class="btn-action btn-accept">View</button>
-      </div>
+      <div id="recentActivity"><p class="hint-text">No new orders right now.</p></div>
     </section>
 
     <!-- VIEW 2: ORDER MANAGEMENT -->
@@ -151,19 +139,6 @@
         <button type="button" class="btn-action btn-accept" style="margin-top: 16px;" onclick="openModal('withdrawModal')">Withdraw to Bank</button>
       </div>
 
-      <h3 class="section-subheading">Recent Escrow Payouts</h3>
-      <div class="menu-item-row">
-        <div class="menu-item-left">
-          <div class="activity-icon-box payout-sky">
-            <span class="material-symbols-outlined" aria-hidden="true">account_balance</span>
-          </div>
-          <div class="menu-item-info">
-            <h4>Withdrawal to GTBank</h4>
-            <p class="payout-date-text">Oct 7, 2026</p>
-          </div>
-        </div>
-        <div class="payout-amount">-₦150,000</div>
-      </div>
     </section>
 
     <!-- VIEW 5: STORE DETAILS -->
@@ -176,7 +151,7 @@
         <form id="storeDetailsForm" onsubmit="handleStoreUpdate(event)">
           <div class="form-group">
             <label for="storeNameInput">Business / Restaurant Name</label>
-            <input type="text" id="storeNameInput" class="form-control" value="Iya Basira Local Buka" required>
+            <input type="text" id="storeNameInput" class="form-control" value="" required>
           </div>
 
           <div class="form-group">
@@ -198,7 +173,7 @@
 
           <div class="form-group">
             <label for="storeAddressInput">Kitchen / Store Address</label>
-            <input type="text" id="storeAddressInput" class="form-control" value="14 Herbert Macaulay Way, Yaba, Lagos" required>
+            <input type="text" id="storeAddressInput" class="form-control" value="" required>
           </div>
 
           <div class="form-group">
@@ -209,12 +184,12 @@
 
           <div class="form-group">
             <label for="storePhoneInput">WhatsApp / Support Phone</label>
-            <input type="tel" id="storePhoneInput" class="form-control" value="08031234567" required>
+            <input type="tel" id="storePhoneInput" class="form-control" value="" required>
           </div>
 
           <div class="form-group">
             <label for="storeHoursInput">Operating Hours</label>
-            <input type="text" id="storeHoursInput" class="form-control" value="Mon - Sat: 8:00 AM - 10:00 PM">
+            <input type="text" id="storeHoursInput" class="form-control" value="">
           </div>
 
           <div class="form-group">
