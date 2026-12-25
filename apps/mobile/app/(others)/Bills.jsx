@@ -298,6 +298,7 @@ function Receipt({ payment, onDone, onHistory }) {
         </Card>
       ) : null}
       {live.status === 'pending' ? <Btn title="Check status" variant="ghost" onPress={refresh} busy={busy} /> : null}
+      {live.token_pending ? <Btn title="Get my token" variant="ghost" onPress={refresh} busy={busy} /> : null}
       {payment._canSave && !saved && live.status === 'successful' ? <Btn title="Save payee for next time" variant="ghost" onPress={savePayee} /> : null}
       {saved ? <Badge text="Payee saved" /> : null}
       <Btn title="Share receipt" variant="ghost" onPress={share} />

@@ -1,18 +1,24 @@
 import io
 import json
 import urllib.error
+from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.management import call_command
+from django.utils import timezone
 from django.test import TestCase, override_settings
 
 from app import ledger
 from app.auth import issue_token_pair
 from app.models import LedgerEntry, Wallet, WalletFundingRequest
 
+from notifications.models import Notification
+
 from . import flutterwave as flw
+from . import services
 from .models import BillBeneficiary, BillPayment, Withdrawal
 
 User = get_user_model()
@@ -171,6 +177,96 @@ class PayBillTests(BillsTestBase):
     @override_settings(FLW_SECRET_KEY="")
     def test_unconfigured_server_says_unavailable(self):
         self.assertEqual(self.pay().status_code, 503)
+
+
+class LateTokenTests(BillsTestBase):
+    def buy_without_token(self):
+        self.m_status.return_value = {"status": "successful", "extra": None}
+        r = self.pay(biller_code="BIL112", item_code="UB1", customer_id="45076454185", amount=2000, category="UTILITYBILLS")
+        self.assertEqual(r.status_code, 201, r.content)
+        BillPayment.objects.update(last_checked_at=None)   # step past the polling throttle
+        return r.json()
+
+    def get(self, ref):
+        return self.client.get(f"/api/bills/{ref}", **self.h).json()
+
+    def token_notices(self):
+        return Notification.objects.filter(user=self.user, kind="bill_token").count()
+
+    def test_success_without_token_says_so(self):
+        body = self.buy_without_token()
+        self.assertEqual((body["status"], body["token"], body["token_pending"]), ("successful", "", True))
+
+    def test_polling_picks_up_a_late_token_from_any_field_and_notifies_once(self):
+        for i, late in enumerate(({"extra": "1111-2222"}, {"token": "3333-4444"}, {"recharge_token": "5555"},
+                                  {"extra": {"token": "6666"}})):
+            body = self.buy_without_token() if i == 0 else None
+            ref = body["reference"] if body else BillPayment.objects.get().reference
+            BillPayment.objects.update(token="", last_checked_at=None)
+            self.m_status.return_value = late
+            got = self.get(ref)
+            self.assertTrue(got["token"] and not got["token_pending"], late)
+        self.assertEqual(self.token_notices(), 1)
+
+    def test_placeholder_values_are_not_tokens(self):
+        body = self.buy_without_token()
+        self.m_status.return_value = {"extra": "N/A", "token": ""}
+        self.assertEqual(self.get(body["reference"])["token"], "")
+
+    def test_falls_back_to_flutterwave_reference(self):
+        body = self.buy_without_token()
+        self.m_status.side_effect = lambda ref: {"token": "7777"} if ref == "CF-FLYAPI-1" else {}
+        self.assertEqual(self.get(body["reference"])["token"], "7777")
+
+    def test_recovery_never_refunds_a_successful_payment(self):
+        body = self.buy_without_token()
+        before = self.balance()
+        for effect in ([{"status": "failed"}] * 2, flw.FlutterwaveError("Not found", definitive=True)):
+            BillPayment.objects.update(last_checked_at=None)
+            self.m_status.side_effect = effect
+            self.assertEqual(self.get(body["reference"])["status"], "successful")
+        self.assertEqual(self.balance(), before)
+
+    def test_polling_is_throttled(self):
+        body = self.buy_without_token()
+        self.get(body["reference"])
+        calls = self.m_status.call_count
+        self.get(body["reference"])
+        self.assertEqual(self.m_status.call_count, calls)
+
+    def test_webhook_fetches_token_for_a_successful_payment(self):
+        body = self.buy_without_token()
+        self.m_status.return_value = {"extra": "8888"}
+        r = self.client.post("/api/payments/flutterwave/webhook", {"event": "singlebillpayment.status",
+                             "data": {"customer_reference": body["reference"]}},
+                             content_type="application/json", HTTP_VERIF_HASH="s3cret")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(BillPayment.objects.get().token, "8888")
+
+    def test_recover_tokens_command_reaches_old_payments(self):
+        self.buy_without_token()
+        BillPayment.objects.update(created_at=timezone.now() - timedelta(days=60))
+        self.m_status.return_value = {"extra": "9999"}
+        call_command("reconcile_bills", stdout=io.StringIO())
+        self.assertEqual(BillPayment.objects.get().token, "")    # cron only looks at recent ones
+        out = io.StringIO()
+        call_command("recover_tokens", "--dry-run", stdout=out)
+        self.assertIn("waiting=1", out.getvalue())
+        self.assertEqual(BillPayment.objects.get().token, "")
+        call_command("recover_tokens", stdout=io.StringIO())
+        self.assertEqual(BillPayment.objects.get().token, "9999")
+
+    def test_stale_copy_cannot_blank_a_stored_token(self):
+        self.m_status.return_value = {"status": "pending"}
+        self.pay(biller_code="BIL112", item_code="UB1", customer_id="45076454185", amount=2000, category="UTILITYBILLS")
+        stale = BillPayment.objects.get()
+        BillPayment.objects.update(token="1234")
+        self.m_status.return_value = {"status": "successful"}
+        services.refresh_bill(stale, force=True)
+        self.assertEqual(BillPayment.objects.get().token, "1234")
+
+    def test_other_bills_are_not_chased(self):
+        self.assertFalse(self.pay().json()["token_pending"])
 
 
 class CatalogueTests(BillsTestBase):

@@ -83,6 +83,7 @@ class PaymentOut(Schema):
     status: str
     status_label: str
     token: str
+    token_pending: bool    # electricity paid for, token not received yet: poll GET /bills/{reference}
     message: str
     created_at: str
 
@@ -132,6 +133,7 @@ def _out(p: BillPayment):
         "customer_id": p.customer_id, "customer_name": p.customer_name,
         "amount": float(p.amount), "fee": float(p.fee), "total": float(p.total),
         "status": p.status, "status_label": p.get_status_display(), "token": p.token,
+        "token_pending": services.needs_token(p),
         "message": p.provider_message, "created_at": p.created_at.isoformat(),
     }
 
@@ -263,12 +265,14 @@ def delete_bill_beneficiary(request, beneficiary_id: int):
 
 @router.get("/{reference}", response=PaymentOut, auth=JWTAuth())
 def get_payment(request, reference: str):
-    """Poll a payment. If it is still pending this asks Flutterwave and settles it (success or refund)."""
+    """Poll a payment. Pending: asks Flutterwave and settles it. Paid but no token yet: asks for the token."""
     p = BillPayment.objects.filter(user=request.auth, reference=reference).first()
     if not p:
         raise HttpError(404, "Payment not found.")
     if p.status == BillPayment.Status.PENDING and flw.configured():
         p = services.refresh_bill(p)
+    elif flw.configured():
+        p = services.recover_token(p)
     return _out(p)
 
 
@@ -338,7 +342,10 @@ def webhook(request):
                 from django.db.models import Q
                 bill = BillPayment.objects.filter(Q(reference__in=refs) | Q(flw_tx_ref__in=refs)).first()
                 if bill:
-                    services.refresh_bill(bill, force=True)
+                    if bill.status == BillPayment.Status.PENDING:
+                        services.refresh_bill(bill, force=True)
+                    else:
+                        services.recover_token(bill, force=True)   # the token often follows the success
     except FlutterwaveError as exc:
         log.warning("Webhook processing deferred: %s", exc)
         raise HttpError(503, "Temporarily unable to verify; retry later.")
@@ -596,6 +603,8 @@ def split_get(request, reference: str):
     if split.bill_payment_id and split.status == BillSplit.Status.PAYING and flw.configured():
         services.refresh_bill(split.bill_payment)
         split.refresh_from_db()
+    elif split.bill_payment_id and flw.configured():
+        services.recover_token(split.bill_payment)
     return _split_out(split, request.auth)
 
 

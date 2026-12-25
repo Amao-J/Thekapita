@@ -514,6 +514,9 @@ function handlePaid(payment) {
   if (payment.status === 'successful') {
     announceAccessibilityMessage(`${label} payment confirmed.`);
     showBillReceipt(payment);
+    if (payment.token_pending) {
+      watchPayment(payment.reference, document.getElementById('billHistoryContainer'), showBillReceipt);
+    }
   } else {
     announceAccessibilityMessage(`${label} is processing.`);
     showSuccessAlert(`${label} is processing.\nYou have been charged \u20A6${Number(payment.total).toLocaleString()}. If it can't be completed you'll be refunded automatically. We'll update your history shortly.`);

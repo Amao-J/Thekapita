@@ -22,3 +22,8 @@ class Command(BaseCommand):
             settled += p.status != before
         still = BillPayment.objects.filter(status=BillPayment.Status.PENDING).count()
         self.stdout.write(f"settled={settled} still_pending={still}")
+
+        # Recent purchases still waiting for a token. Older ones: `manage.py recover_tokens`.
+        recent = BillPayment.objects.filter(services.awaiting_token_q(), created_at__gte=timezone.now() - timedelta(days=3))
+        found = sum(bool(services.recover_token(p, force=True).token) for p in recent)
+        self.stdout.write(f"tokens_recovered={found}")

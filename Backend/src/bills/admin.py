@@ -11,13 +11,21 @@ class BillPaymentAdmin(admin.ModelAdmin):
     list_filter = ("status", "category")
     search_fields = ("reference", "flw_tx_ref", "flw_ref", "customer_id", "user__email")
     readonly_fields = [f.name for f in BillPayment._meta.fields]
-    actions = ["recheck"]
+    actions = ["recheck", "fetch_tokens"]
 
     def has_add_permission(self, request):
         return False
 
     def has_delete_permission(self, request, obj=None):
         return False  # money records are never deleted
+
+    @admin.action(description="Fetch missing electricity tokens")
+    def fetch_tokens(self, request, queryset):
+        if not flw.configured():
+            return self.message_user(request, "Flutterwave is not configured.", level="error")
+        waiting = list(queryset.filter(services.awaiting_token_q()))
+        found = sum(bool(services.recover_token(p, force=True).token) for p in waiting)
+        self.message_user(request, f"Recovered {found} of {len(waiting)} missing token(s).")
 
     @admin.action(description="Re-check with Flutterwave (settles or refunds pending ones)")
     def recheck(self, request, queryset):

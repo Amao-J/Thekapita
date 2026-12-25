@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from app import ledger
@@ -19,6 +20,8 @@ from notifications import events
 log = logging.getLogger(__name__)
 CATALOGUE_TTL = 600  # seconds; billers and plans change rarely
 NO_VALIDATION = {"AIRTIME", "MOBILEDATA"}  # Flutterwave: validation isn't required for airtime or data
+TOKEN_WAITING = "Payment received. Your token is still on its way."
+TOKEN_CHECK_EVERY_S = 15
 
 
 class BillError(Exception):
@@ -164,7 +167,7 @@ def submit_payment(payment):
         return payment
 
     _apply_provider_data(payment, data)
-    payment.save()
+    _save_provider_state(payment)
     return refresh_bill(payment, force=True)
 
 
@@ -179,9 +182,84 @@ def _replay(existing, biller_code, item_code, customer_id, amount):
 def _apply_provider_data(payment, data):
     payment.flw_tx_ref = str(data.get("tx_ref") or payment.flw_tx_ref or "")[:80]
     payment.flw_ref = str(data.get("flw_ref") or payment.flw_ref or "")[:80]
-    token = data.get("recharge_token") or data.get("extra")
-    if isinstance(token, str) and token.strip():
-        payment.token = token.strip()[:120]
+    token = _extract_token(data)
+    if token:
+        payment.token = token
+
+
+def _extract_token(data):
+    """Flutterwave names the token differently by endpoint and docs page: `recharge_token` (purchase),
+    `token` or `extra` (status; `extra` is sometimes an object). A value with no digit ("N/A") is not a token."""
+    extra = data.get("extra")
+    nested = extra.get("token") if isinstance(extra, dict) else None
+    for value in (data.get("recharge_token"), data.get("token"), nested, extra):
+        if isinstance(value, str) and any(c.isdigit() for c in value):
+            return value.strip()[:120]
+    return ""
+
+
+def _save_provider_state(payment):
+    """Save what the provider told us. A copy loaded before the token arrived must never blank a stored token."""
+    fields = ["status", "provider_message", "flw_tx_ref", "flw_ref", "last_checked_at", "updated_at"]
+    if payment.token:
+        fields.append("token")
+    payment.save(update_fields=fields)
+
+
+# ---- late electricity tokens ------------------------------------------------------------
+# Flutterwave can confirm a prepaid purchase before the DisCo has issued the token, so a successful payment
+# may still need asking again. Nothing here changes a payment's status or moves money.
+
+def awaiting_token_q():
+    """Successful prepaid electricity purchases that still have no token."""
+    electricity = Q(category="UTILITYBILLS") | Q(category="", item_name__icontains="prepaid")
+    postpaid = Q(item_name__icontains="postpaid") | Q(biller_name__icontains="postpaid")
+    return Q(status=BillPayment.Status.SUCCESSFUL, token="") & electricity & ~postpaid
+
+
+def needs_token(payment) -> bool:
+    names = f"{payment.item_name} {payment.biller_name}".lower()
+    electricity = payment.category == "UTILITYBILLS" or (not payment.category and "prepaid" in payment.item_name.lower())
+    return (payment.status == BillPayment.Status.SUCCESSFUL and not payment.token
+            and electricity and "postpaid" not in names)
+
+
+def recover_token(payment, force=False) -> BillPayment:
+    """Ask Flutterwave again for the token of a successful purchase, and tell the buyer when it turns up."""
+    if not needs_token(payment):
+        return payment
+    if not force and payment.last_checked_at and \
+            (timezone.now() - payment.last_checked_at).total_seconds() < TOKEN_CHECK_EVERY_S:
+        return payment
+
+    token, seen = "", set()
+    # dict.fromkeys: try our reference, then Flutterwave's, without asking twice if they are the same.
+    for ref in dict.fromkeys(r for r in (payment.reference, payment.flw_tx_ref) if r):
+        try:
+            data = flw.bill_status(ref)
+        except FlutterwaveError as exc:
+            log.info("Bill %s token check failed: %s", payment.reference, exc)
+            continue
+        if isinstance(data, dict):
+            seen.update(data)
+            token = _extract_token(data)
+        if token:
+            break
+
+    now = timezone.now()
+    rows = BillPayment.objects.filter(pk=payment.pk)
+    rows.update(last_checked_at=now)
+    if token:
+        # Only the request that actually stores the token sends the notification.
+        stored = rows.filter(token="").update(token=token, provider_message="Completed.", updated_at=now)
+        payment.refresh_from_db()
+        if stored:
+            events.bill_token(payment)
+    else:
+        # Field names only, never values: shows where Flutterwave put things if it uses a name we don't read.
+        log.warning("Bill %s still has no token; status fields returned: %s", payment.reference, sorted(seen))
+        payment.refresh_from_db()
+    return payment
 
 
 def _fail_and_refund(payment, message):
@@ -233,15 +311,17 @@ def refresh_bill(payment, force=False) -> BillPayment:
     if state in SUCCESS:
         payment.status = BillPayment.Status.SUCCESSFUL
         payment.provider_message = "Completed."
-        payment.save()
+        if needs_token(payment):
+            payment.provider_message = TOKEN_WAITING
+        _save_provider_state(payment)
         from . import splits
         if splits.split_for_payment(payment):
             splits.mark_paid_for_payment(payment)   # tells the split's members
         else:
             events.bill_successful(payment)
     elif state in FAILURE:
-        payment.save()
+        _save_provider_state(payment)
         return _fail_and_refund(payment, f"Provider reported {state}.")
     else:
-        payment.save()
+        _save_provider_state(payment)
     return payment

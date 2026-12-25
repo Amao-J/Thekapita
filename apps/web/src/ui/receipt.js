@@ -257,6 +257,7 @@ export function showBillReceipt(payment) {
     Number(payment.fee) > 0 ? ['Fee', money(payment.fee)] : null,
     payment.total !== undefined ? ['Total', money(payment.total)] : null,
     payment.token ? ['Token', payment.token] : null,
+    payment.token_pending ? ['Token', 'On the way'] : null,
     payment.message ? ['Message', payment.message] : null,
   ].filter(Boolean);
   showReceipt(title, payment.amount, rows);

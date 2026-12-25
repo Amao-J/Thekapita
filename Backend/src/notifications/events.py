@@ -66,6 +66,13 @@ def bill_successful(p):
            dedupe_key=f"bill-ok-{p.reference}")
 
 
+def bill_token(p):
+    notify(p.user, "bill_token", "Your electricity token is ready",
+           f"Token for meter {p.customer_id}: {p.token}",
+           data={"screen": "bills", "reference": p.reference, "path": f"/bills.html?receipt={p.reference}", "cta": "View receipt"},
+           dedupe_key=f"bill-token-{p.reference}")
+
+
 def bill_failed(p):
     notify(p.user, "bill_failed", "Bill payment failed",
            f"Your payment to {_bill_label(p)} didn't go through. {naira(p.total)} was returned to your wallet.",

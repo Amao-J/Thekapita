@@ -501,7 +501,8 @@ function historyRow(p) {
         h('h3', {}, p.title),
         h('span', { class: 'history-meta' },
           `${new Date(p.created_at).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })} • ${p.customer_id} • Ref: ${p.reference}`),
-        p.token && h('div', { class: 'token-code-box' }, 'Token: ', h('strong', {}, p.token)))),
+        p.token && h('div', { class: 'token-code-box' }, 'Token: ', h('strong', {}, p.token)),
+        p.token_pending && h('div', { class: 'token-code-box' }, 'Token on the way. Open this page again to check.'))),
     h('div', { class: 'history-right' },
       h('strong', { class: 'price' }, naira(p.total)),
       pending
@@ -533,7 +534,11 @@ export async function renderBillHistory(container, { settlePending = true, onOpe
   container.replaceChildren(...(rows.length
     ? rows.map(historyRow)
     : [h('p', { style: 'padding:16px;color:#64748b' }, 'No bill payments yet. Your receipts and tokens will appear here.')]));
-  if (settlePending) rows.filter((r) => r.status === 'pending').forEach((r) => watchPayment(r.reference, container));
+  if (settlePending) {
+    rows.filter((r) => r.status === 'pending').forEach((r) => watchPayment(r.reference, container));
+    // Capped so a backlog of old purchases doesn't turn one page view into dozens of pollers.
+    rows.filter((r) => r.token_pending).slice(0, 3).forEach((r) => watchPayment(r.reference, container));
+  }
   return true;
 }
 
@@ -544,7 +549,7 @@ export function watchPayment(reference, container, onSettled) {
     tries += 1;
     try {
       const p = await authorizedRequest(ENDPOINTS.bills.payment(reference));
-      if (p.status !== 'pending') {
+      if (p.status !== 'pending' && !p.token_pending) {
         onSettled?.(p);
         if (container) renderBillHistory(container, { settlePending: false });
         return;
