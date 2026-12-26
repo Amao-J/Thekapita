@@ -1306,7 +1306,8 @@ function openRequestedAction() {
 
 async function handleFundingReturn() {
   const params = new URLSearchParams(window.location.search);
-  const txRef = params.get('tx_ref');
+  // Flutterwave returns tx_ref; Monnify returns paymentReference.
+  const txRef = params.get('tx_ref') || params.get('paymentReference');
   if (!txRef) return;
   const flwStatus = params.get('status');
   const transactionId = params.get('transaction_id');

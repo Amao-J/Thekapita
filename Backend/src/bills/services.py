@@ -1,4 +1,5 @@
 """Bill payment orchestration. The only module that mixes the wallet ledger with Flutterwave calls."""
+import hashlib
 import logging
 import uuid
 from decimal import Decimal, InvalidOperation
@@ -12,7 +13,7 @@ from django.utils import timezone
 from app import ledger
 from app.ledger import LedgerError
 
-from . import flutterwave as flw
+from . import providers
 from .flutterwave import FlutterwaveError
 from .models import BillPayment
 from notifications import events
@@ -22,6 +23,7 @@ CATALOGUE_TTL = 600  # seconds; billers and plans change rarely
 NO_VALIDATION = {"AIRTIME", "MOBILEDATA"}  # Flutterwave: validation isn't required for airtime or data
 TOKEN_WAITING = "Payment received. Your token is still on its way."
 TOKEN_CHECK_EVERY_S = 15
+VALIDATION_TTL = 600
 
 
 class BillError(Exception):
@@ -61,40 +63,55 @@ def _cached(key, loader):
 
 # ---- catalogue (what the app shows in dropdowns) ---------------------------------------
 
+def _gateway():
+    name = providers.active("bills")
+    return name, providers.client(name)
+
+
 def categories():
-    return _cached("flw:cats", flw.bill_categories)
+    name, gw = _gateway()
+    return _cached(f"{name}:cats", gw.bill_categories)
 
 
 def billers(category_code):
-    return _cached(f"flw:billers:{category_code}", lambda: flw.billers(category_code))
+    name, gw = _gateway()
+    return _cached(f"{name}:billers:{category_code}", lambda: gw.billers(category_code))
 
 
-def items(biller_code):
-    return _cached(f"flw:items:{biller_code}", lambda: flw.bill_items(biller_code))
+def items(biller_code, provider=None):
+    name = provider or providers.active("bills")
+    return _cached(f"{name}:items:{biller_code}", lambda: providers.client(name).bill_items(biller_code))
 
 
-def find_item(biller_code, item_code):
-    for it in items(biller_code):
+def find_item(biller_code, item_code, provider=None):
+    for it in items(biller_code, provider):
         if it.get("item_code") == item_code:
             return it
     raise BillError("That plan or package is not available for this provider.")
 
 
-def validate_customer(biller_code, item_code, customer_id):
+def _validation_key(provider, biller_code, item_code, customer_id):
+    raw = f"{provider}|{biller_code}|{item_code}|{customer_id}"
+    return "bills:valid:" + hashlib.sha256(raw.encode()).hexdigest()
+
+
+def validate_customer(biller_code, item_code, customer_id, provider=None):
+    name = provider or providers.active("bills")
     try:
-        data = flw.validate_customer(item_code, biller_code, customer_id)
+        data = providers.client(name).validate_customer(item_code, biller_code, customer_id)
     except FlutterwaveError as exc:
         if exc.definitive:
             raise BillError(str(exc))
         raise BillError("Could not verify this number right now. Try again shortly.", 502)
     if str(data.get("response_code", "00")) not in {"00", "0"}:
         raise BillError(data.get("response_message") or "This number could not be verified.")
+    cache.set(_validation_key(name, biller_code, item_code, customer_id), data, VALIDATION_TTL)
     return data
 
 
 # ---- paying -----------------------------------------------------------------------------
 
-def prepare_bill(*, biller_code, item_code, customer_id, amount, category):
+def prepare_bill(*, biller_code, item_code, customer_id, amount, category, provider=None):
     """Validate a bill request the same way for a single payment and for a split. Never trusts the client for price.
 
     -> dict(amount, customer_id, item, fee, customer_name)
@@ -105,15 +122,19 @@ def prepare_bill(*, biller_code, item_code, customer_id, amount, category):
         raise BillError("Enter a valid phone, meter or smartcard number.")
     if amount <= 0 or amount > settings.BILLS_MAX_AMOUNT:
         raise BillError(f"Amount must be between ₦1 and ₦{settings.BILLS_MAX_AMOUNT:,}.")
-    item = find_item(biller_code, item_code)
+    provider = provider or providers.active("bills")
+    item = find_item(biller_code, item_code, provider)
     fixed = _money(item.get("amount") or 0, "plan price")
     if fixed > 0 and fixed != amount:
         raise BillError("That amount doesn't match the selected plan.")
     fee = _money(item.get("fee") or 0, "fee")
     customer_name = ""
     if category not in NO_VALIDATION:
-        customer_name = validate_customer(biller_code, item_code, customer_id).get("name") or ""
-    return {"amount": amount, "customer_id": customer_id, "item": item, "fee": fee, "customer_name": customer_name}
+        checked = cache.get(_validation_key(provider, biller_code, item_code, customer_id)) \
+            or validate_customer(biller_code, item_code, customer_id, provider)
+        customer_name = checked.get("name") or ""
+    return {"amount": amount, "customer_id": customer_id, "item": item, "fee": fee, "customer_name": customer_name,
+            "provider": provider}
 
 
 def pay_bill(user, *, biller_code, item_code, customer_id, amount, category, idempotency_key) -> BillPayment:
@@ -136,6 +157,7 @@ def pay_bill(user, *, biller_code, item_code, customer_id, amount, category, ide
         with transaction.atomic():
             payment = BillPayment.objects.create(
                 user=user, reference=reference, idempotency_key=idempotency_key, category=category or "",
+                provider=prepared["provider"],
                 biller_code=biller_code, biller_name=(item.get("biller_name") or item.get("name") or "")[:120],
                 item_code=item_code, item_name=(item.get("name") or item.get("short_name") or "")[:160],
                 customer_id=customer_id, customer_name=customer_name[:160], amount=amount, fee=fee,
@@ -151,11 +173,9 @@ def pay_bill(user, *, biller_code, item_code, customer_id, amount, category, ide
 
 
 def submit_payment(payment):
-    """Send an already-funded BillPayment to Flutterwave. A definitive refusal refunds; anything unclear stays pending."""
+    """Send an already-funded BillPayment to its provider. A definitive refusal refunds; anything unclear stays pending."""
     try:
-        data = flw.create_bill_payment(payment.biller_code, payment.item_code, customer_id=payment.customer_id,
-                                       amount=payment.amount, reference=payment.reference,
-                                       callback_url=settings.FLW_BILLS_CALLBACK_URL)
+        data = _buy(payment)
     except FlutterwaveError as exc:
         if exc.definitive:
             _fail_and_refund(payment, str(exc))
@@ -166,9 +186,35 @@ def submit_payment(payment):
         payment.save(update_fields=["provider_message", "updated_at"])
         return payment
 
+    if payment.provider == providers.MONNIFY:
+        # The purchase reply already carries the outcome and token.
+        payment = _settle(payment, data)
+        if payment.status == BillPayment.Status.FAILED:
+            raise BillError("The provider declined this payment. You have not been charged.")
+        return payment if payment.status == BillPayment.Status.SUCCESSFUL else refresh_bill(payment, force=True)
     _apply_provider_data(payment, data)
     _save_provider_state(payment)
     return refresh_bill(payment, force=True)
+
+
+def _buy(payment):
+    gw = providers.client(payment.provider)
+    if payment.provider != providers.MONNIFY:
+        return gw.create_bill_payment(payment.biller_code, payment.item_code, customer_id=payment.customer_id,
+                                      amount=payment.amount, reference=payment.reference,
+                                      callback_url=settings.FLW_BILLS_CALLBACK_URL)
+    # Monnify needs a customer check before every purchase. Its validation reference is used once.
+    key = _validation_key(payment.provider, payment.biller_code, payment.item_code, payment.customer_id)
+    checked = cache.get(key)
+    cache.delete(key)
+    if not checked:
+        try:
+            checked = gw.validate_customer(payment.item_code, payment.biller_code, payment.customer_id)
+        except FlutterwaveError as exc:
+            raise FlutterwaveError(str(exc), definitive=True)     # nothing was bought
+    ref = checked.get("validation_reference") if checked.get("require_ref") else ""
+    return gw.vend(payment.item_code, customer_id=payment.customer_id, amount=payment.amount,
+                   reference=payment.reference, validation_reference=ref)
 
 
 def _replay(existing, biller_code, item_code, customer_id, amount):
@@ -234,9 +280,10 @@ def recover_token(payment, force=False) -> BillPayment:
 
     token, seen = "", set()
     # dict.fromkeys: try our reference, then Flutterwave's, without asking twice if they are the same.
-    for ref in dict.fromkeys(r for r in (payment.reference, payment.flw_tx_ref) if r):
+    refs = (payment.reference, payment.flw_tx_ref if payment.provider == providers.FLUTTERWAVE else "")
+    for ref in dict.fromkeys(r for r in refs if r):
         try:
-            data = flw.bill_status(ref)
+            data = providers.client(payment.provider).bill_status(ref)
         except FlutterwaveError as exc:
             log.info("Bill %s token check failed: %s", payment.reference, exc)
             continue
@@ -292,19 +339,24 @@ def refresh_bill(payment, force=False) -> BillPayment:
         return payment
     if not force and payment.last_checked_at and (timezone.now() - payment.last_checked_at).total_seconds() < 15:
         return payment
+    gw = providers.client(payment.provider)
     try:
         try:
-            data = flw.bill_status(payment.reference)
+            data = gw.bill_status(payment.reference)
         except FlutterwaveError as exc:
-            if not (exc.definitive and payment.flw_tx_ref):
+            if not (exc.definitive and payment.flw_tx_ref and payment.provider == providers.FLUTTERWAVE):
                 raise
-            data = flw.bill_status(payment.flw_tx_ref)
+            data = gw.bill_status(payment.flw_tx_ref)
     except FlutterwaveError as exc:
         log.info("Bill %s status check failed: %s", payment.reference, exc)
         payment.last_checked_at = timezone.now()
         payment.save(update_fields=["last_checked_at", "updated_at"])
         return payment
+    return _settle(payment, data)
 
+
+def _settle(payment, data):
+    """Fold the provider's answer into the payment."""
     state = str(data.get("status") or "").lower()
     _apply_provider_data(payment, data)
     payment.last_checked_at = timezone.now()

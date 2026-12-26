@@ -1,4 +1,5 @@
 """Routers: /api/bills/* (catalogue, validate, pay, history) and /api/payments/flutterwave/* (verify, webhook)."""
+import hashlib
 import hmac
 import json
 import logging
@@ -14,7 +15,7 @@ from app.auth import JWTAuth
 from app.throttles import user_throttle
 
 from . import flutterwave as flw
-from . import funding, services, splits, withdrawals
+from . import funding, providers, services, splits, withdrawals
 from .flutterwave import FlutterwaveError
 from .models import BillBeneficiary, BillPayment, BillSplit, Withdrawal
 from .services import BillError
@@ -24,6 +25,7 @@ router = Router()
 flw_router = Router()
 withdraw_router = Router()
 split_router = Router()
+monnify_router = Router()
 
 
 # ---- schemas -----------------------------------------------------------------------------
@@ -139,7 +141,7 @@ def _out(p: BillPayment):
 
 
 def _guard():
-    if not flw.configured():
+    if not providers.configured(providers.active("bills")):
         raise HttpError(503, "Bill payments are not available right now.")
 
 
@@ -215,7 +217,9 @@ def history(request, limit: int = 30, offset: int = 0):
 
 @router.get("/beneficiaries", response=list[BillBeneficiaryOut], auth=JWTAuth())
 def list_bill_beneficiaries(request):
-    return [_bill_beneficiary_out(item) for item in BillBeneficiary.objects.filter(user=request.auth)]
+    # Saved codes only work with the provider they came from.
+    return [_bill_beneficiary_out(item)
+            for item in BillBeneficiary.objects.filter(user=request.auth, provider=providers.active("bills"))]
 
 
 @router.post("/beneficiaries", response=BillBeneficiaryOut, auth=JWTAuth())
@@ -236,9 +240,9 @@ def save_bill_beneficiary(request, payload: BillBeneficiaryIn):
     limits = {
         "name": 80,
         "category": 30,
-        "biller_code": 30,
+        "biller_code": 80,
         "biller_name": 120,
-        "item_code": 40,
+        "item_code": 80,
         "item_name": 160,
         "customer_id": 60,
         "customer_name": 160,
@@ -250,7 +254,7 @@ def save_bill_beneficiary(request, payload: BillBeneficiaryIn):
         biller_code=values["biller_code"],
         item_code=values["item_code"],
         customer_id=values["customer_id"],
-        defaults=values,
+        defaults={**values, "provider": providers.active("bills")},
     )
     return _bill_beneficiary_out(beneficiary)
 
@@ -269,9 +273,9 @@ def get_payment(request, reference: str):
     p = BillPayment.objects.filter(user=request.auth, reference=reference).first()
     if not p:
         raise HttpError(404, "Payment not found.")
-    if p.status == BillPayment.Status.PENDING and flw.configured():
+    if p.status == BillPayment.Status.PENDING and providers.configured(p.provider):
         p = services.refresh_bill(p)
-    elif flw.configured():
+    elif providers.configured(p.provider):
         p = services.recover_token(p)
     return _out(p)
 
@@ -352,6 +356,38 @@ def webhook(request):
     return {"ok": True}
 
 
+# ---- Monnify webhook -------------------------------------------------------------------------
+
+@monnify_router.post("/webhook")
+def monnify_webhook(request):
+    """Authenticated by `monnify-signature`: HMAC-SHA512 of the raw body with the secret key. As with
+    Flutterwave, the payload only tells us what to re-check with the provider."""
+    secret = settings.MONNIFY_SECRET_KEY
+    given = request.headers.get("monnify-signature", "")
+    expected = hmac.new(secret.encode(), request.body, hashlib.sha512).hexdigest() if secret else ""
+    if not expected or not hmac.compare_digest(given.lower().encode(), expected.encode()):
+        raise HttpError(401, "Invalid signature.")
+    try:
+        payload = json.loads(request.body or b"{}")
+        data = payload.get("eventData") or {}
+        event = str(payload.get("eventType") or "")
+    except (ValueError, AttributeError):
+        raise HttpError(400, "Invalid payload.")
+    if not isinstance(data, dict):
+        return {"ok": True}
+    try:
+        if "DISBURSEMENT" in event:
+            wd = Withdrawal.objects.filter(reference=str(data.get("reference") or ""), provider=providers.MONNIFY).first()
+            if wd:
+                withdrawals.refresh_withdrawal(wd, force=True)
+        elif data.get("paymentReference"):
+            funding.confirm_funding(data["paymentReference"])
+    except FlutterwaveError as exc:
+        log.warning("Monnify webhook processing deferred: %s", exc)
+        raise HttpError(503, "Temporarily unable to verify; retry later.")
+    return {"ok": True}
+
+
 # ---- withdrawals (wallet -> bank account) ----------------------------------------------------
 
 class BankOut(Schema):
@@ -426,7 +462,7 @@ def _wd_out(w: Withdrawal):
 
 
 def _wd_guard():
-    if not flw.configured():
+    if not providers.configured(providers.active("withdrawal")):
         raise HttpError(503, "Withdrawals are not available right now.")
 
 
@@ -481,7 +517,7 @@ def get_withdrawal(request, reference: str):
     w = Withdrawal.objects.filter(user=request.auth, reference=reference).first()
     if not w:
         raise HttpError(404, "Withdrawal not found.")
-    if w.status == Withdrawal.Status.PENDING and flw.configured():
+    if w.status == Withdrawal.Status.PENDING and providers.configured(w.provider):
         w = withdrawals.refresh_withdrawal(w)
     return _wd_out(w)
 
@@ -572,7 +608,7 @@ def _split_action(request, reference, fn):
 @split_router.post("/new", response={201: SplitOut}, auth=JWTAuth(), throttle=[user_throttle("split_create", "20/h")])
 def split_create(request, payload: SplitCreateIn):
     """Start a split: the bill is validated and priced here, shares are computed here, nobody is charged yet."""
-    if not flw.configured():
+    if not providers.configured(providers.active("bills")):
         raise HttpError(503, "Bill payments are not available right now.")
     key = request.headers.get("Idempotency-Key")
     if not key:
@@ -600,10 +636,10 @@ def split_get(request, reference: str):
     if split.status == BillSplit.Status.OPEN:
         splits.expire_due()
         split.refresh_from_db()
-    if split.bill_payment_id and split.status == BillSplit.Status.PAYING and flw.configured():
+    if split.bill_payment_id and split.status == BillSplit.Status.PAYING and providers.configured(split.provider):
         services.refresh_bill(split.bill_payment)
         split.refresh_from_db()
-    elif split.bill_payment_id and flw.configured():
+    elif split.bill_payment_id and providers.configured(split.provider):
         services.recover_token(split.bill_payment)
     return _split_out(split, request.auth)
 

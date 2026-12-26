@@ -19,7 +19,7 @@ from app import ledger
 from app.ledger import LedgerError
 from app.models import Wallet
 
-from . import flutterwave as flw
+from . import providers
 from .flutterwave import FlutterwaveError
 from .models import Withdrawal
 from .services import BillError, _money
@@ -30,7 +30,7 @@ CENT = Decimal("0.01")
 BANKS_TTL = 24 * 3600
 
 SUCCESS = {"SUCCESSFUL", "SUCCESS", "COMPLETED"}
-FAILURE = {"FAILED", "FAILURE", "ERROR", "REVERSED", "CANCELLED"}
+FAILURE = {"FAILED", "FAILURE", "ERROR", "REVERSED", "CANCELLED", "EXPIRED"}
 
 
 # ---- helpers ----------------------------------------------------------------------------
@@ -39,17 +39,23 @@ def platform_fee(amount: Decimal) -> Decimal:
     return (amount * Decimal(str(settings.WITHDRAWAL_FEE_RATE))).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def _gateway():
+    name = providers.active("withdrawal")
+    return name, providers.client(name)
+
+
 def banks():
-    hit = cache.get("flw:banks:NG")
+    name, gw = _gateway()     # bank codes can differ between providers
+    hit = cache.get(f"{name}:banks:NG")
     if hit:
         return hit
     try:
-        rows = flw.banks()
+        rows = gw.banks()
     except FlutterwaveError:
         raise BillError("Bank list is unavailable right now. Try again shortly.", 502)
     out = sorted(({"code": str(b["code"]), "name": b["name"]} for b in rows if b.get("code") and b.get("name")),
                  key=lambda b: b["name"].lower())
-    cache.set("flw:banks:NG", out, BANKS_TTL)
+    cache.set(f"{name}:banks:NG", out, BANKS_TTL)
     return out
 
 
@@ -108,7 +114,7 @@ def _resolve(user, bank_code, account_number):
     if not bank:
         raise BillError("Choose a bank from the list.")
     try:
-        account_name = (flw.resolve_account(account_number, bank_code).get("account_name") or "").strip()
+        account_name = (_gateway()[1].resolve_account(account_number, bank_code).get("account_name") or "").strip()
     except FlutterwaveError as exc:
         if exc.definitive:
             raise BillError("We couldn't find that account. Check the number and bank.")
@@ -147,12 +153,12 @@ def _prepare(user, bank_code, account_number, amount):
     bank, account_name = _resolve(user, bank_code, account_number)
 
     try:
-        flw_fee = _money(flw.transfer_fee(amount), "fee")
+        flw_fee = _money(_gateway()[1].transfer_fee(amount), "fee")   # the provider's charge, whichever it is
     except FlutterwaveError:
         raise BillError("Could not work out the fee right now. Try again shortly.", 502)
     pfee = platform_fee(amount)
     return {"amount": amount, "bank_code": bank_code, "bank_name": bank["name"], "account_number": account_number,
-            "account_name": account_name, "platform_fee": pfee, "flw_fee": flw_fee,
+            "account_name": account_name, "provider": providers.active("withdrawal"), "platform_fee": pfee, "flw_fee": flw_fee,
             "fee": pfee + flw_fee, "total": amount + pfee + flw_fee}
 
 
@@ -183,6 +189,7 @@ def withdraw(user, *, bank_code, account_number, amount, idempotency_key, expect
                 raise BillError(f"This would exceed your Tier {tier} daily withdrawal limit.", 422)
             w = Withdrawal.objects.create(
                 user=user, reference=reference, idempotency_key=idempotency_key, bank_code=q["bank_code"],
+                provider=q["provider"],
                 bank_name=q["bank_name"][:120], account_number=q["account_number"], account_name=q["account_name"][:160],
                 amount=q["amount"], platform_fee=q["platform_fee"], flw_fee=q["flw_fee"],
             )
@@ -193,12 +200,14 @@ def withdraw(user, *, bank_code, account_number, amount, idempotency_key, expect
         return _replay(Withdrawal.objects.get(user=user, idempotency_key=idempotency_key), bank_code, account_number, amount)
 
     try:
-        data = flw.create_transfer(bank_code=w.bank_code, account_number=w.account_number, amount=w.amount,
-                                   reference=reference, narration="theKapita wallet withdrawal")
+        extra = {"account_name": w.account_name} if w.provider == providers.MONNIFY else {}
+        data = providers.client(w.provider).create_transfer(
+            bank_code=w.bank_code, account_number=w.account_number, amount=w.amount, reference=reference,
+            narration="theKapita wallet withdrawal", **extra)
     except FlutterwaveError as exc:
         if exc.definitive:
             _fail_and_refund(w, str(exc))
-            log.error("Withdrawal %s refused by Flutterwave: %s", reference, exc)
+            log.error("Withdrawal %s refused by %s: %s", reference, w.provider, exc)
             raise BillError("The transfer could not be completed. You have not been charged.", 502)
         log.warning("Withdrawal %s outcome unknown: %s", reference, exc)   # may have been sent: do NOT refund
         w.provider_message = "Waiting for confirmation from the bank."
@@ -261,7 +270,8 @@ def refresh_withdrawal(w, force=False, missing_after_minutes=None) -> Withdrawal
     if not force and w.last_checked_at and (timezone.now() - w.last_checked_at).total_seconds() < 15:
         return w
     try:
-        data = flw.get_transfer(w.flw_transfer_id) if w.flw_transfer_id else flw.find_transfer(w.reference)
+        gw = providers.client(w.provider)
+        data = gw.get_transfer(w.flw_transfer_id) if w.flw_transfer_id else gw.find_transfer(w.reference)
     except FlutterwaveError as exc:
         log.info("Withdrawal %s status check failed: %s", w.reference, exc)
         w.last_checked_at = timezone.now()

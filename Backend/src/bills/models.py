@@ -17,11 +17,12 @@ class BillPayment(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="bill_payments")
     reference = models.CharField(max_length=40, unique=True)        # ours; sent to Flutterwave as `reference`
+    provider = models.CharField(max_length=12, default="flutterwave")  # who processes this record
     idempotency_key = models.CharField(max_length=255)
     category = models.CharField(max_length=30, blank=True)          # AIRTIME, MOBILEDATA, CABLEBILLS, UTILITYBILLS...
-    biller_code = models.CharField(max_length=30)
+    biller_code = models.CharField(max_length=80)
     biller_name = models.CharField(max_length=120, blank=True)
-    item_code = models.CharField(max_length=40)
+    item_code = models.CharField(max_length=80)
     item_name = models.CharField(max_length=160, blank=True)
     customer_id = models.CharField(max_length=60)                   # phone, meter, smartcard...
     customer_name = models.CharField(max_length=160, blank=True)    # from validation, when available
@@ -50,11 +51,12 @@ class BillPayment(models.Model):
 
 class BillBeneficiary(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="bill_beneficiaries")
+    provider = models.CharField(max_length=12, default="flutterwave")  # whose biller / item codes these are
     name = models.CharField(max_length=80)
     category = models.CharField(max_length=30)
-    biller_code = models.CharField(max_length=30)
+    biller_code = models.CharField(max_length=80)
     biller_name = models.CharField(max_length=120, blank=True)
-    item_code = models.CharField(max_length=40)
+    item_code = models.CharField(max_length=80)
     item_name = models.CharField(max_length=160, blank=True)
     customer_id = models.CharField(max_length=60)
     customer_name = models.CharField(max_length=160, blank=True)
@@ -89,6 +91,7 @@ class Withdrawal(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="withdrawals")
     reference = models.CharField(max_length=40, unique=True)
+    provider = models.CharField(max_length=12, default="flutterwave")  # who processes this record
     idempotency_key = models.CharField(max_length=255)
     bank_code = models.CharField(max_length=20)
     bank_name = models.CharField(max_length=120, blank=True)
@@ -136,13 +139,14 @@ class BillSplit(models.Model):
         REFUNDED = "refunded", "Refunded"
 
     organizer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="organized_splits")
+    provider = models.CharField(max_length=12, default="flutterwave")  # who processes this record
     reference = models.CharField(max_length=40, unique=True)
     idempotency_key = models.CharField(max_length=255)
     title = models.CharField(max_length=120, blank=True)
     category = models.CharField(max_length=30, blank=True)
-    biller_code = models.CharField(max_length=30)
+    biller_code = models.CharField(max_length=80)
     biller_name = models.CharField(max_length=120, blank=True)
-    item_code = models.CharField(max_length=40)
+    item_code = models.CharField(max_length=80)
     item_name = models.CharField(max_length=160, blank=True)
     customer_id = models.CharField(max_length=60)
     customer_name = models.CharField(max_length=160, blank=True)

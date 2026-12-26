@@ -39,6 +39,7 @@ class WalletFundingRequest(models.Model):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     reference = models.CharField(max_length=40, unique=True)
     idempotency_key = models.CharField(max_length=255)
+    provider = models.CharField(max_length=12, default="flutterwave")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

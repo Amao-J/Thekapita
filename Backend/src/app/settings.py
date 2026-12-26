@@ -322,6 +322,21 @@ FLW_PROXY_URL = _env("FLW_PROXY_URL", default="")  # optional static-IP proxy, e
 FLW_REDIRECT_URL = _env("FLW_REDIRECT_URL", default=("http://localhost:5173" if DEBUG else "https://thekapita.com") + "/wallet.html")  # where checkout sends people back
 # Optional: public URL of POST /api/payments/flutterwave/webhook, passed as callback_url on bill payments.
 FLW_BILLS_CALLBACK_URL = _env("FLW_BILLS_CALLBACK_URL", default="")
+# ---- Monnify (primary provider) -------------------------------------------------------
+# Dashboard > Developers > API keys & contracts. Set the webhook URL to POST /api/payments/monnify/webhook.
+MONNIFY_API_KEY = _env("MONNIFY_API_KEY", default="")
+MONNIFY_SECRET_KEY = _env("MONNIFY_SECRET_KEY", default="")
+MONNIFY_CONTRACT_CODE = _env("MONNIFY_CONTRACT_CODE", default="")
+MONNIFY_BASE_URL = _env("MONNIFY_BASE_URL", default=(
+    "https://api.monnify.com" if MONNIFY_API_KEY.startswith("MK_PROD") else "https://sandbox.monnify.com"))
+MONNIFY_ALLOW_SANDBOX = _env("MONNIFY_ALLOW_SANDBOX", default="") == "1"   # test servers only
+MONNIFY_WALLET_ACCOUNT = _env("MONNIFY_WALLET_ACCOUNT", default="")        # account withdrawals are paid from
+MONNIFY_TRANSFER_FEE = _env("MONNIFY_TRANSFER_FEE", default="")            # naira per transfer, as agreed with Monnify
+# "monnify" or "flutterwave". The three per-service settings override PAYMENT_PROVIDER.
+PAYMENT_PROVIDER = _env("PAYMENT_PROVIDER", default="monnify")
+BILLS_PROVIDER = _env("BILLS_PROVIDER", default="")
+FUNDING_PROVIDER = _env("FUNDING_PROVIDER", default="")
+WITHDRAWAL_PROVIDER = _env("WITHDRAWAL_PROVIDER", default="")
 WALLET_TOPUP_MIN = int(_env("WALLET_TOPUP_MIN", default="100"))        # naira
 WALLET_TOPUP_MAX = int(_env("WALLET_TOPUP_MAX", default="1000000"))     # naira, per top-up
 WALLET_TRANSFER_FREE_DAILY_COUNT = int(_env("WALLET_TRANSFER_FREE_DAILY_COUNT", default="3"))

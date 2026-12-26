@@ -19,11 +19,11 @@ export function validateTopupAmount(amount) {
   return null;
 }
 
-/** Only ever send the browser to Flutterwave's own https checkout. */
+/** Only ever send the browser to our payment providers' own https checkout. */
 export function safeCheckoutUrl(link) {
   try {
     const url = new URL(link);
-    return url.protocol === 'https:' && /(^|\.)flutterwave\.com$/.test(url.hostname) ? url.href : null;
+    return url.protocol === 'https:' && /(^|\.)(flutterwave|monnify)\.com$/.test(url.hostname) ? url.href : null;
   } catch {
     return null;
   }

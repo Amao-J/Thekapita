@@ -17,6 +17,7 @@ from app.models import WalletFundingRequest
 from notifications import events
 
 from . import flutterwave as flw
+from . import providers
 
 log = logging.getLogger(__name__)
 
@@ -24,12 +25,22 @@ PAYMENT_OPTIONS = {"card": "card", "bank_transfer": "banktransfer", "ussd": "uss
 
 
 def start_checkout(user, funding: WalletFundingRequest) -> str:
-    """Returns the hosted payment URL. Raises FlutterwaveError."""
+    """Returns the hosted payment URL from the record's provider. Raises FlutterwaveError (or a subclass)."""
     try:
         phone = user.profile.phone
     except Exception:  # profile is created lazily for some accounts
         phone = ""
     name = " ".join(p for p in (user.first_name, user.last_name) if p) or user.email or user.get_username()
+    if funding.provider == providers.MONNIFY:
+        methods = {"card": ["CARD"], "bank_transfer": ["ACCOUNT_TRANSFER"], "ussd": ["USSD"]}
+        link = providers.client(funding.provider).create_checkout(
+            tx_ref=funding.reference, amount=funding.amount, email=user.email, name=name,
+            redirect_url=settings.FLW_REDIRECT_URL,
+            methods=methods.get(funding.channel, ["CARD", "ACCOUNT_TRANSFER", "USSD"]),
+        ).get("link")
+        if not link:
+            raise flw.FlutterwaveError("Monnify did not return a payment link.", definitive=True)
+        return link
     data = flw.create_checkout(
         tx_ref=funding.reference, amount=funding.amount, email=user.email, name=name, phone=phone,
         redirect_url=settings.FLW_REDIRECT_URL, options=PAYMENT_OPTIONS.get(funding.channel, "card,banktransfer,ussd"),
@@ -57,11 +68,14 @@ def confirm_funding(tx_ref, transaction_id=None, user=None) -> str:
     if funding.status == WalletFundingRequest.Status.FAILED:
         return "failed"    # closed: expired, or the payment didn't match the request (needs a human)
 
+    gw = providers.client(funding.provider)
+    if funding.provider != providers.FLUTTERWAVE:
+        transaction_id = None    # looked up by our own reference
     try:
-        tx = flw.verify_transaction(transaction_id) if transaction_id else flw.verify_by_reference(funding.reference)
+        tx = gw.verify_transaction(transaction_id) if transaction_id else gw.verify_by_reference(funding.reference)
     except flw.FlutterwaveError as exc:
         if not transaction_id and exc.definitive:
-            return "pending"   # Flutterwave has no payment attempt for this reference (yet)
+            return "pending"   # the provider has no payment attempt for this reference (yet)
         raise
     state = str(tx.get("status") or "").lower()
     if state in {"pending", "processing", ""}:

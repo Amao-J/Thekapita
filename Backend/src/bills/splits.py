@@ -116,6 +116,7 @@ def create_split(organizer, *, title, category, biller_code, item_code, customer
         with transaction.atomic():
             split = BillSplit.objects.create(
                 organizer=organizer, reference=reference, idempotency_key=idempotency_key, title=(title or "")[:120],
+                provider=prepared["provider"],
                 category=category or "", biller_code=biller_code,
                 biller_name=(item.get("biller_name") or item.get("name") or "")[:120], item_code=item_code,
                 item_name=(item.get("name") or item.get("short_name") or "")[:160], customer_id=prepared["customer_id"],
@@ -271,7 +272,7 @@ def _settle_if_complete(reference):
             return split
         payment = BillPayment.objects.create(
             user=split.organizer, reference=f"KB-{uuid.uuid4().hex[:14].upper()}", idempotency_key=f"split-{split.reference}",
-            category=split.category, biller_code=split.biller_code, biller_name=split.biller_name,
+            provider=split.provider, category=split.category, biller_code=split.biller_code, biller_name=split.biller_name,
             item_code=split.item_code, item_name=split.item_name, customer_id=split.customer_id,
             customer_name=split.customer_name, amount=split.amount, fee=split.fee,
         )
