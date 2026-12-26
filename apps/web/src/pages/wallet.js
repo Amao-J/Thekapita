@@ -432,13 +432,6 @@ function openWalletModal(actionType, recipientId = '') {
     title.textContent = 'Add Money to Wallet';
     subtitle.textContent = 'Fund your wallet via Card, Bank Transfer, or USSD';
     content.innerHTML = `
-      <div class="pending-ledger-notice">
-        <span class="material-symbols-outlined notice-icon" aria-hidden="true">info</span>
-        <div>
-          <strong>Backend Ledger Integration Active:</strong>
-          <p>Top-ups are submitted as <em>Pending Verification</em> until final bank ledger settlement clears.</p>
-        </div>
-      </div>
       <form class="wallet-modal-form" id="fundingForm" onsubmit="executeFunding(event)" novalidate>
         <div class="form-group">
           <label for="fundAmount">Amount (₦)</label>
