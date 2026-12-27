@@ -54,3 +54,14 @@ class WithdrawalAdmin(admin.ModelAdmin):
             withdrawals.refresh_withdrawal(w, force=True)
             n += 1
         self.message_user(request, f"Re-checked {n} processing withdrawal(s).")
+
+
+from .models import ScheduledBill
+
+
+@admin.register(ScheduledBill)
+class ScheduledBillAdmin(admin.ModelAdmin):
+    list_display = ("pk", "user", "biller_name", "amount", "frequency", "status", "next_run_at", "failures")
+    list_filter = ("status", "frequency")
+    search_fields = ("user__email", "customer_id")
+    readonly_fields = [f.name for f in ScheduledBill._meta.fields if f.name != "status"]

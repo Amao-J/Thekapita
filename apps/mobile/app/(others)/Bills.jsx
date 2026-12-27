@@ -6,6 +6,7 @@ import { ENDPOINTS } from '@thekapita/shared/endpoints';
 import { newIdempotencyKey } from '../../api/client.js';
 import { authorizedRequest } from '../../state/session.js';
 import { withPin } from '../../state/security.js';
+import ScheduledList from '../../components/ScheduledList.jsx';
 import SplitsList from '../../components/SplitsList.jsx';
 import { refreshBalanceQuietly } from '../../state/ledger.js';
 import {
@@ -22,6 +23,10 @@ import { shareReceipt } from '../../utils/receipt.js';
 const ICONS = { AIRTIME: '📱', MOBILEDATA: '📶', UTILITYBILLS: '💡', CABLEBILLS: '📺' };
 const NO_VALIDATION = new Set(['AIRTIME', 'MOBILEDATA']);
 const iconFor = (code) => ICONS[code] || (/internet|^INT/i.test(code) ? '🌐' : '🧾');
+const WHEN = [
+  { value: 'now', label: 'Now' }, { value: 'once', label: 'Once' }, { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' },
+];
 const tone = (status) => (status === 'successful' ? 'good' : status === 'pending' ? 'warn' : 'bad');
 
 export default function BillsScreen() {
@@ -42,11 +47,13 @@ export default function BillsScreen() {
 
   return (
     <Screen title="Bills & Pay">
-      <Tabs tabs={[{ value: 'pay', label: 'Pay a bill' }, { value: 'splits', label: 'Splits' }, { value: 'history', label: 'History' }]} value={tab} onChange={(t) => { setTab(t); setReceipt(null); }} />
+      <Tabs tabs={[{ value: 'pay', label: 'Pay a bill' }, { value: 'scheduled', label: 'Scheduled' }, { value: 'splits', label: 'Splits' }, { value: 'history', label: 'History' }]} value={tab} onChange={(t) => { setTab(t); setReceipt(null); }} />
       {receipt ? (
         <Receipt payment={receipt} onDone={() => setReceipt(null)} onHistory={() => { setReceipt(null); setTab('history'); }} />
       ) : tab === 'pay' ? (
-        <PayFlow onPaid={setReceipt} />
+        <PayFlow onPaid={setReceipt} onScheduled={() => setTab('scheduled')} />
+      ) : tab === 'scheduled' ? (
+        <ScheduledList />
       ) : tab === 'splits' ? (
         <SplitsList />
       ) : (
@@ -56,7 +63,7 @@ export default function BillsScreen() {
   );
 }
 
-function PayFlow({ onPaid }) {
+function PayFlow({ onPaid, onScheduled }) {
   const { colors } = useStyles();
   const [category, setCategory] = useState(null);
   const [biller, setBiller] = useState(null);
@@ -66,7 +73,7 @@ function PayFlow({ onPaid }) {
   const saved = useLoad(() => authorizedRequest(ENDPOINTS.bills.beneficiaries), []);
 
   if (biller) {
-    return <PayForm category={category} biller={biller} preset={preset} onBack={() => { setBiller(null); setPreset(null); }} onPaid={onPaid} />;
+    return <PayForm category={category} biller={biller} preset={preset} onBack={() => { setBiller(null); setPreset(null); }} onPaid={onPaid} onScheduled={onScheduled} />;
   }
   if (category) {
     return <Billers category={category} onBack={() => setCategory(null)} onPick={setBiller} />;
@@ -125,7 +132,7 @@ function Billers({ category, onBack, onPick }) {
   );
 }
 
-function PayForm({ category, biller, preset, onBack, onPaid }) {
+function PayForm({ category, biller, preset, onBack, onPaid, onScheduled }) {
   const { colors } = useStyles();
   const items = useLoad(() => authorizedRequest(ENDPOINTS.bills.items(biller.biller_code)), [biller.biller_code]);
   const [itemCode, setItemCode] = useState(preset?.item_code || '');
@@ -134,6 +141,9 @@ function PayForm({ category, biller, preset, onBack, onPaid }) {
   const [verified, setVerified] = useState(null); // { name, address } once validated for this customer + plan
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [when, setWhen] = useState('now');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('09:00');
 
   const list = items.data || [];
   const item = list.find((i) => i.item_code === itemCode) || (list.length === 1 ? list[0] : null);
@@ -141,7 +151,7 @@ function PayForm({ category, biller, preset, onBack, onPaid }) {
   const needsValidation = !NO_VALIDATION.has(category.code);
   const payAmount = fixed ? item.amount : Number(amount);
   const total = (Number.isFinite(payAmount) ? payAmount : 0) + (item?.fee || 0);
-  const idemKey = useMemo(() => newIdempotencyKey(), [item?.item_code, customer, payAmount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const idemKey = useMemo(() => newIdempotencyKey(), [item?.item_code, customer, payAmount, when, date, time]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function validate() {
     setError('');
@@ -156,12 +166,14 @@ function PayForm({ category, biller, preset, onBack, onPaid }) {
   }
 
   const verifiedOk = !needsValidation || (verified && verified.key === `${item?.item_code}|${customer.trim()}`);
-  const ready = item && customer.trim().length >= 3 && payAmount > 0 && verifiedOk;
+  const later = when !== 'now';
+  const validWhen = !later || (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^([01]\d|2[0-3]):[0-5]\d$/.test(time));
+  const ready = item && customer.trim().length >= 3 && payAmount > 0 && verifiedOk && validWhen;
 
   function confirm() {
-    Alert.alert('Confirm payment', `${item.name} for ${customer.trim()}${verified?.name ? ` (${verified.name})` : ''}\n\nTotal ${naira(total)} from your wallet.`, [
+    Alert.alert('Confirm payment', `${item.name} for ${customer.trim()}${verified?.name ? ` (${verified.name})` : ''}\n\n${later ? `${naira(total)} from your wallet, ${WHEN.find((w) => w.value === when).label.toLowerCase()} from ${date} ${time}. Nothing is charged today.` : `Total ${naira(total)} from your wallet.`}`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Pay', onPress: pay },
+      { text: later ? 'Schedule' : 'Pay', onPress: pay },
     ]);
   }
 
@@ -169,11 +181,13 @@ function PayForm({ category, biller, preset, onBack, onPaid }) {
     setError('');
     setBusy(true);
     try {
-      const payment = await withPin((pinHeaders) => authorizedRequest(ENDPOINTS.bills.pay, {
+      const details = { biller_code: biller.biller_code, item_code: item.item_code, customer_id: customer.trim(), amount: String(payAmount), category: category.code };
+      const payment = await withPin((pinHeaders) => authorizedRequest(later ? ENDPOINTS.bills.schedules : ENDPOINTS.bills.pay, {
         method: 'POST',
         headers: { 'Idempotency-Key': idemKey, ...pinHeaders },
-        body: { biller_code: biller.biller_code, item_code: item.item_code, customer_id: customer.trim(), amount: String(payAmount), category: category.code },
+        body: later ? { ...details, frequency: when, first_run_at: `${date}T${time}:00+01:00` } : details,
       }));
+      if (later) { onScheduled(); return; }
       refreshBalanceQuietly(); // the wallet was debited (and refunded if it fails)
       onPaid({ ...payment, _canSave: !preset, _payee: { biller, item, customer: customer.trim(), customerName: verified?.name || '', category: category.code } });
     } catch (err) {
@@ -215,8 +229,16 @@ function PayForm({ category, biller, preset, onBack, onPaid }) {
             {item.fee > 0 ? <Row label="Fee" value={naira(item.fee)} /> : null}
             <Row label="Total" value={naira(total)} strong />
           </Card>
+          <Text style={{ color: colors.ink, fontWeight: '700', fontSize: 13 }}>When</Text>
+          <Tabs tabs={WHEN} value={when} onChange={setWhen} />
+          {later ? (
+            <>
+              <Field label="First payment date (YYYY-MM-DD)" value={date} onChangeText={setDate} placeholder="2027-01-31" keyboardType="numbers-and-punctuation" />
+              <Field label="Time, Nigerian (24-hour HH:MM)" value={time} onChangeText={setTime} placeholder="09:00" keyboardType="numbers-and-punctuation" />
+            </>
+          ) : null}
           <ErrorBox message={error} />
-          <Btn title={`Pay ${naira(total)}`} onPress={confirm} busy={busy} disabled={!ready} />
+          <Btn title={later ? 'Schedule payment' : `Pay ${naira(total)}`} onPress={confirm} busy={busy} disabled={!ready} />
         </>
       ) : null}
     </>

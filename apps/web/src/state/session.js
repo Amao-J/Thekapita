@@ -9,6 +9,7 @@
  */
 import { request, ApiError } from '../api/client.js';
 import { ENDPOINTS } from '@thekapita/shared/endpoints';
+import { clearActivity, isIdle, markActive, startIdleWatch } from './idle.js';
 
 const STORAGE_KEY = 'kapita.session.v1';
 
@@ -71,12 +72,14 @@ function applyTokens(tokens) {
 
 export async function login(identifier, password) {
   const tokens = await request(ENDPOINTS.auth.login, { method: 'POST', body: { identifier, password } });
+  markActive();
   applyTokens(tokens);
   await hydrateProfile();
 }
 
 export async function loginWithGoogle(credential) {
   const tokens = await request(ENDPOINTS.auth.google, { method: 'POST', body: { credential } });
+  markActive();
   applyTokens(tokens);
   await hydrateProfile();
 }
@@ -99,6 +102,7 @@ export async function register({ fullName, email, phone, password, acceptTerms =
     method: 'POST',
     body: { full_name: fullName, email, phone, password, accept_terms: acceptTerms },
   });
+  markActive();
   applyTokens(tokens);
   await hydrateProfile();
 }
@@ -164,6 +168,7 @@ export function logout() {
     request(ENDPOINTS.auth.logout, { method: 'POST', body: { refresh_token: refreshToken } }).catch(() => {});
   }
   localStorage.removeItem('kapita.ride.active.v1');
+  clearActivity();
   state = emptyState();
   persist();
 }
@@ -184,7 +189,8 @@ function refreshTokens() {
       method: 'POST',
       body: { refresh_token: state.refreshToken },
     })
-      .then(applyTokens)
+      // Signed out while we were waiting (e.g. idle timeout): don't bring the session back.
+      .then((tokens) => { if (state.refreshToken) applyTokens(tokens); })
       .finally(() => {
         refreshInFlight = null;
       });
@@ -252,6 +258,33 @@ export async function authorizedRequest(path, opts = {}) {
     }
     throw err;
   }
+}
+
+function goToSignIn(timedOut) {
+  const page = window.location.pathname.split('/').pop();
+  if (page === 'auth.html' && !timedOut) return;
+  const next = page && page !== 'auth.html' ? `&next=${encodeURIComponent(page)}` : '';
+  window.location.href = timedOut ? `auth.html?timeout=1${next}` : 'auth.html';
+}
+
+/** Signs out after 10 minutes without activity. Returns true when there is no longer a session to keep alive. */
+function checkIdle() {
+  if (!state.accessToken) return true;
+  if (!load().accessToken) { // another tab signed out
+    state = emptyState();
+    goToSignIn(false);
+    return true;
+  }
+  if (!isIdle()) return false;
+  logout();
+  goToSignIn(true);
+  return true;
+}
+
+// Must run before anything below uses the stored session.
+if (typeof document !== 'undefined') {
+  if (state.accessToken && !checkIdle() && !localStorage.getItem('kapita.lastActive')) markActive();
+  startIdleWatch(checkIdle);
 }
 
 // On every page load: pick up the legal status for users whose cached profile predates it, and re-show the

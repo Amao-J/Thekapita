@@ -80,6 +80,14 @@ def bill_failed(p):
            dedupe_key=f"bill-fail-{p.reference}")
 
 
+def scheduled_bill_problem(s, occurrence, reason):
+    paused = " It is now paused." if s.status == "paused" else ""
+    notify(s.user, "scheduled_bill_failed", "Scheduled payment not made",
+           f"Your {naira(s.amount)} payment to {s.biller_name or s.item_name or 'a biller'} was not made. {reason}{paused}",
+           data={"screen": "bills", "path": "/bills.html?tab=autopay", "cta": "View scheduled payments"},
+           dedupe_key=f"sched-fail-{s.pk}-{int(occurrence.timestamp())}")
+
+
 # ---- split bills -------------------------------------------------------------------------
 
 def _split_path(split, cta="Open split", amount=None):

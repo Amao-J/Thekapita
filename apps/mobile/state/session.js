@@ -19,6 +19,13 @@ const ACCESS_KEY = 'kapita.accessToken';
 const REFRESH_KEY = 'kapita.refreshToken';
 
 let state = { accessToken: null, refreshToken: null, user: null };
+
+// Automatic sign-out after 10 minutes without activity, including time spent in the background or closed.
+export const IDLE_LIMIT_MS = 10 * 60 * 1000;
+const ACTIVE_KEY = 'kapita.lastActive';
+let lastActive = 0;
+let lastSaved = 0;
+let signedOutForIdle = false;
 const listeners = new Set();
 
 const webSessionStorage = {
@@ -65,7 +72,11 @@ export async function restoreSession() {
     secureStorage.getItemAsync(REFRESH_KEY),
   ]);
   state = { ...state, accessToken, refreshToken };
-  if (accessToken) {
+  const stored = Number(await secureStorage.getItemAsync(ACTIVE_KEY)) || 0;
+  if (accessToken && stored && Date.now() - stored >= IDLE_LIMIT_MS) {
+    await logout({ idle: true });
+  } else if (accessToken) {
+    markActive();
     try {
       await hydrateProfile();
       registerForPush(authorizedRequest); // fire and forget; never blocks startup
@@ -89,6 +100,7 @@ async function applyTokens(tokens) {
 
 export async function login(identifier, password) {
   const tokens = await request(ENDPOINTS.auth.login, { method: 'POST', body: { identifier, password } });
+  markActive();
   await applyTokens(tokens);
   await hydrateProfile();
   registerForPush(authorizedRequest);
@@ -96,6 +108,7 @@ export async function login(identifier, password) {
 
 async function loginWithSocialProvider(path, body) {
   const tokens = await request(path, { method: 'POST', body });
+  markActive();
   await applyTokens(tokens);
   await hydrateProfile();
   registerForPush(authorizedRequest);
@@ -117,6 +130,7 @@ export async function register({ fullName, email, phone, password, acceptTerms =
     method: 'POST',
     body: { full_name: fullName, email, phone, password, accept_terms: acceptTerms },
   });
+  markActive();
   await applyTokens(tokens);
   await hydrateProfile();
   registerForPush(authorizedRequest);
@@ -161,16 +175,56 @@ export async function closeAccount() {
   await logout();
 }
 
-export async function logout() {
-  if (state.accessToken) {
+export function markActive() {
+  lastActive = Date.now();
+  if (lastActive - lastSaved > 15000) {
+    lastSaved = lastActive;
+    secureStorage.setItemAsync(ACTIVE_KEY, String(lastActive)).catch(() => {});
+  }
+}
+
+/** Signs out if the limit has passed. */
+export function checkIdle() {
+  if (state.accessToken && lastActive && Date.now() - lastActive >= IDLE_LIMIT_MS) {
+    logout({ idle: true }).catch((error) => console.warn('Idle sign-out failed:', error));
+    return true;
+  }
+  return false;
+}
+
+/** Call on every touch. Checks first, so the tap that wakes a stale phone can't revive the session. */
+export function noteActivity() {
+  if (state.accessToken && !checkIdle()) markActive();
+}
+
+/** True once after an automatic sign-out, so the UI can explain what happened. */
+export function consumeIdleNotice() {
+  const was = signedOutForIdle;
+  signedOutForIdle = false;
+  return was;
+}
+
+/** `idle` sign-outs hide the screens at once and keep push on, so scheduled-payment alerts still arrive. */
+export async function logout({ idle = false } = {}) {
+  const { refreshToken } = state;
+  if (idle) {
+    signedOutForIdle = true;
+    state = { accessToken: null, refreshToken: null, user: null };
+    notify();
+  } else if (state.accessToken) {
     try {
       await unregisterPush(authorizedRequest);
     } catch (error) {
       console.warn('Could not unregister this device from push notifications:', error);
     }
   }
+  // Best-effort revoke on the server; never block sign-out on it.
+  const token = state.refreshToken || refreshToken;
+  if (token) request(ENDPOINTS.auth.logout, { method: 'POST', body: { refresh_token: token } }).catch(() => {});
+  lastActive = 0;
+  lastSaved = 0;
   state = { accessToken: null, refreshToken: null, user: null };
-  await Promise.all([secureStorage.deleteItemAsync(ACCESS_KEY), secureStorage.deleteItemAsync(REFRESH_KEY)]);
+  await Promise.all([ACCESS_KEY, REFRESH_KEY, ACTIVE_KEY].map((key) => secureStorage.deleteItemAsync(key)));
   notify();
 }
 
@@ -191,6 +245,7 @@ export async function authorizedRequest(path, opts = {}) {
         method: 'POST',
         body: { refresh_token: state.refreshToken },
       });
+      if (!state.refreshToken) throw err; // signed out while refreshing: stay signed out
       await applyTokens(tokens);
       return attempt();
     }

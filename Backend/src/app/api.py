@@ -411,6 +411,7 @@ def delete_profile(request):
     WalletBeneficiary.objects.filter(Q(owner=user) | Q(beneficiary=user)).delete()
     PasswordResetCode.objects.filter(user=user).delete()
     user.notifications.all().delete()
+    user.scheduled_bills.all().delete()
     user.push_devices.all().delete()
 
     user.username = f"closed-account-{user.pk}-{uuid.uuid4().hex}"

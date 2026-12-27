@@ -121,6 +121,10 @@ export const ENDPOINTS = Object.freeze({
     history: '/bills/history',
     beneficiaries: '/bills/beneficiaries',
     beneficiary: (id) => `/bills/beneficiaries/${id}`,
+    schedules: '/bills/schedules', // GET list, POST create (PIN + Idempotency-Key)
+    schedule: (id) => `/bills/schedules/${id}`, // DELETE
+    schedulePause: (id) => `/bills/schedules/${id}/pause`,
+    scheduleResume: (id) => `/bills/schedules/${id}/resume`,
     payment: (reference) => `/bills/${reference}`, // polling settles pending payments
   },
   withdrawals: {

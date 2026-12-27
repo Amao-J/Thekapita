@@ -12,6 +12,7 @@ import {
   renderBillHistory, renderSavedBillBeneficiaries, watchPayment,
 } from './billsLive.js';
 import { openSplitHub } from './splitBills.js';
+import { renderScheduledBills } from './scheduledBills.js';
 
 // Global State
 let isOnline = navigator.onLine;
@@ -22,6 +23,10 @@ document.addEventListener('DOMContentLoaded', () => {
   initNetworkListeners();
   fetchLiveWalletBalance();
   fetchLivePaymentHistory();
+  void renderScheduledBills();
+  if (new URLSearchParams(window.location.search).get('tab') === 'autopay') {
+    switchBillsTab('autopay', document.getElementById('btnTabAutopay'));
+  }
   document.getElementById('repeatFrequentBill')?.addEventListener('click', (event) => {
     const { kind, account, provider, service, itemName, itemCode, billerCode } = event.currentTarget.dataset;
     if (kind) openBillModal(
@@ -198,6 +203,20 @@ function switchBillsTab(tabKey, btnElement) {
 
 /* 4. Dynamic Form & Accessibility Pass */
 /* 4. Dynamic Form & Accessibility Pass */
+function openScheduleBill() {
+  openBillModal('airtime');
+  const when = document.getElementById('liveWhen');
+  if (!when) return;
+  when.value = 'monthly';
+  when.dispatchEvent(new Event('change'));
+}
+
+function handleScheduled() {
+  switchBillsTab('autopay', document.getElementById('btnTabAutopay'));
+  void renderScheduledBills();
+  announceAccessibilityMessage('Payment scheduled.');
+}
+
 function openBillModal(serviceType, defaultAccount = '', defaultProvider = '', defaultService = '', defaultItem = '', defaultItemCode = '', defaultBillerCode = '') {
   const modal = document.getElementById('billActionModal');
   const title = document.getElementById('billModalTitle');
@@ -220,6 +239,7 @@ function openBillModal(serviceType, defaultAccount = '', defaultProvider = '', d
     },
       { modal, title, subtitle, content }, {
         onPaid: handlePaid,
+        onScheduled: handleScheduled,
         onBeneficiarySaved: () => renderSavedBillBeneficiaries(openBillModal),
       });
     return;
@@ -614,5 +634,5 @@ function filterBillServices() {
 // The page's inline onclick/onsubmit handlers look these up on window (this file is an ES module).
 Object.assign(window, {
   closeBillModal, copyTokenText, filterBillServices, handleBillSubmit,
-  openBillModal, retryLastOperation, switchBillsTab, toggleAutopayState, toggleHeaderNavMenu,
+  openBillModal, openScheduleBill, retryLastOperation, switchBillsTab, toggleAutopayState, toggleHeaderNavMenu,
 });

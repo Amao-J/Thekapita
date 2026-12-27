@@ -1,6 +1,7 @@
 """Routers: /api/bills/* (catalogue, validate, pay, history) and /api/payments/flutterwave/* (verify, webhook)."""
 import hashlib
 import hmac
+import datetime as dt
 import json
 import logging
 from decimal import Decimal
@@ -15,9 +16,9 @@ from app.auth import JWTAuth
 from app.throttles import user_throttle
 
 from . import flutterwave as flw
-from . import funding, providers, services, splits, withdrawals
+from . import funding, providers, schedules, services, splits, withdrawals
 from .flutterwave import FlutterwaveError
-from .models import BillBeneficiary, BillPayment, BillSplit, Withdrawal
+from .models import BillBeneficiary, BillPayment, BillSplit, ScheduledBill, Withdrawal
 from .services import BillError
 
 log = logging.getLogger(__name__)
@@ -265,6 +266,90 @@ def delete_bill_beneficiary(request, beneficiary_id: int):
     if not deleted:
         raise HttpError(404, "Bill beneficiary not found.")
     return {"status": "deleted"}
+
+
+# ---- scheduled payments (declared before /{reference}, which would otherwise swallow the path) ------
+
+class ScheduleIn(PayIn):
+    frequency: str                  # once | daily | weekly | monthly
+    first_run_at: dt.datetime       # Lagos time if no offset is sent
+
+
+class ScheduleOut(Schema):
+    id: int
+    biller_name: str
+    item_name: str
+    customer_id: str
+    customer_name: str
+    amount: float
+    fee: float
+    frequency: str
+    frequency_label: str
+    next_run_at: str
+    status: str
+    status_label: str
+    last_error: str
+
+
+def _sched_out(s: ScheduledBill):
+    return {
+        "id": s.pk, "biller_name": s.biller_name, "item_name": s.item_name, "customer_id": s.customer_id,
+        "customer_name": s.customer_name, "amount": float(s.amount), "fee": float(s.fee),
+        "frequency": s.frequency, "frequency_label": s.get_frequency_display(),
+        "next_run_at": s.next_run_at.isoformat(), "status": s.status, "status_label": s.get_status_display(),
+        "last_error": s.last_error,
+    }
+
+
+def _own_schedule(request, schedule_id):
+    s = ScheduledBill.objects.filter(user=request.auth, pk=schedule_id).exclude(status="cancelled").first()
+    if not s:
+        raise HttpError(404, "Scheduled payment not found.")
+    return s
+
+
+@router.get("/schedules", response=list[ScheduleOut], auth=JWTAuth())
+def list_schedules(request):
+    return [_sched_out(s) for s in ScheduledBill.objects.filter(user=request.auth).exclude(status="cancelled")[:100]]
+
+
+@router.post("/schedules", response={201: ScheduleOut}, auth=JWTAuth(), throttle=[user_throttle("bills_schedule", "30/h")])
+def create_schedule(request, payload: ScheduleIn):
+    """Authorise a future payment. Nothing is charged now. Needs the PIN like any payment."""
+    _guard()
+    key = request.headers.get("Idempotency-Key")
+    if not key or len(key) > 255:
+        raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
+    pay_security.require_confirmation(request)
+    from app.api import _profile  # ensures the wallet exists
+    _profile(request.auth)
+    s = _run(schedules.create, request.auth, biller_code=payload.biller_code, item_code=payload.item_code,
+             customer_id=payload.customer_id, amount=payload.amount, category=payload.category.upper(),
+             frequency=payload.frequency, first_run_at=payload.first_run_at, idempotency_key=key)
+    return 201, _sched_out(s)
+
+
+@router.post("/schedules/{schedule_id}/pause", response=ScheduleOut, auth=JWTAuth())
+def pause_schedule(request, schedule_id: int):
+    s = _own_schedule(request, schedule_id)
+    schedules.pause(s)
+    s.refresh_from_db()
+    return _sched_out(s)
+
+
+@router.post("/schedules/{schedule_id}/resume", response=ScheduleOut, auth=JWTAuth())
+def resume_schedule(request, schedule_id: int):
+    s = _own_schedule(request, schedule_id)
+    pay_security.require_confirmation(request)
+    _run(schedules.resume, s)
+    return _sched_out(s)
+
+
+@router.delete("/schedules/{schedule_id}", response={204: None}, auth=JWTAuth())
+def delete_schedule(request, schedule_id: int):
+    s = _own_schedule(request, schedule_id)
+    ScheduledBill.objects.filter(pk=s.pk).update(status="cancelled")
+    return 204, None
 
 
 @router.get("/{reference}", response=PaymentOut, auth=JWTAuth())

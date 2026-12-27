@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
-import { ActivityIndicator, Platform, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Keyboard, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import {
@@ -17,7 +17,9 @@ import {
   Montserrat_700Bold,
   Montserrat_800ExtraBold,
 } from '@expo-google-fonts/montserrat';
-import { getCurrentUser, isAuthenticated, restoreSession, subscribe } from '../state/session.js';
+import {
+  checkIdle, consumeIdleNotice, getCurrentUser, isAuthenticated, noteActivity, restoreSession, subscribe,
+} from '../state/session.js';
 import LegalGate from '../components/LegalGate.jsx';
 import PinPrompt from '../components/PinPrompt.jsx';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider.jsx';
@@ -84,6 +86,22 @@ function RootContent() {
   });
 
   useEffect(() => {
+    const timer = setInterval(checkIdle, 15000);
+    const appState = AppState.addEventListener('change', (next) => { if (next === 'active') checkIdle(); });
+    const keyboard = [Keyboard.addListener('keyboardDidShow', noteActivity), Keyboard.addListener('keyboardDidHide', noteActivity)];
+    const showNotice = () => {
+      if (consumeIdleNotice()) Alert.alert('Signed out', 'You were signed out after 10 minutes of inactivity.');
+    };
+    const unsubscribeNotice = subscribe(showNotice);
+    return () => {
+      clearInterval(timer);
+      appState.remove();
+      keyboard.forEach((k) => k.remove());
+      unsubscribeNotice();
+    };
+  }, []);
+
+  useEffect(() => {
     let mounted = true;
     const unsubscribe = subscribe(() => {
       if (mounted) {
@@ -124,7 +142,8 @@ function RootContent() {
   }
 
   return (
-    <>
+    // Sees every touch without claiming it, to reset the inactivity timer.
+    <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { noteActivity(); return false; }}>
     <StatusBar style={isDark ? 'light' : 'dark'} />
     {legal ? <LegalGate legal={legal} /> : null}
     {authenticated ? <PinPrompt /> : null}
@@ -139,7 +158,7 @@ function RootContent() {
       </Stack.Protected>
     </Stack>
     <NotificationRouter enabled={authenticated} />
-    </>
+    </View>
   );
 }
 

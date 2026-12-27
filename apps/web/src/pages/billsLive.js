@@ -280,12 +280,30 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
   const errorBox = h('div', { role: 'alert', style: 'color:#dc2626;font-size:13px;margin:8px 0;display:none' });
   const submitBtn = h('button', { type: 'submit', class: 'btn-primary w-full', id: 'btnSubmitBill', disabled: true }, selecting ? 'Continue' : cfg.submit);
 
+  const whenSel = h('select', { class: 'form-control', id: 'liveWhen' },
+    ...[['now', 'Pay now'], ['once', 'Once, on a later date'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month']]
+      .map(([value, label]) => h('option', { value }, label)));
+  if (defaults.schedule) whenSel.value = defaults.schedule;
+  const whenInput = h('input', { class: 'form-control', id: 'liveWhenAt', type: 'datetime-local' });
+  const whenAtGroup = field('First payment date and time (Nigerian time)', whenInput, 'liveWhenAt');
+  const whenGroup = field('When', whenSel, 'liveWhen');
+  if (selecting) whenGroup.style.display = 'none';
+  const buttonText = () => (selecting ? 'Continue' : whenSel.value === 'now' ? cfg.submit : 'Schedule Payment');
+  const syncWhen = () => {
+    const later = !selecting && whenSel.value !== 'now';
+    whenAtGroup.style.display = later ? '' : 'none';
+    whenInput.required = later;
+    whenInput.min = new Date(Date.now() + 3600000).toISOString().slice(0, 16); // now, in UTC+1
+    submitBtn.textContent = buttonText();
+    refreshSummary();
+  };
+
   const form = h('form', { novalidate: false },
     serviceSel && field('Service Type', serviceSel, 'liveService'),
     field('Provider', providerSel, 'liveProvider'),
     h('div', { class: 'form-group', id: 'livePlanGroup' }, h('label', { for: 'livePlan' }, 'Plan / Package'), planSel),
     h('div', { class: 'form-group' }, customerLabel, customerInput, verifyLine),
-    amountGroup, fixedPrice, saveBeneficiaryLabel, beneficiaryNameGroup, summary, errorBox, submitBtn,
+    amountGroup, fixedPrice, whenGroup, whenAtGroup, saveBeneficiaryLabel, beneficiaryNameGroup, summary, errorBox, submitBtn,
     hooks.onBack && h('button', { type: 'button', class: 'btn-secondary w-full', style: 'margin-top:8px;', onclick: hooks.onBack }, 'Back'),
   );
   els.content.replaceChildren(form);
@@ -307,7 +325,9 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     summary.textContent = amount > 0
       ? (selecting
         ? `Bill total ${naira(amount + item.fee)}${item.fee > 0 ? ` (includes a ${naira(item.fee)} fee)` : ''}, shared between everyone you add next.`
-        : `You will pay ${naira(amount + item.fee)}${item.fee > 0 ? ` (includes a ${naira(item.fee)} fee)` : ''} from your wallet.`)
+        : whenSel.value === 'now'
+          ? `You will pay ${naira(amount + item.fee)}${item.fee > 0 ? ` (includes a ${naira(item.fee)} fee)` : ''} from your wallet.`
+          : `Nothing is charged today. About ${naira(amount + item.fee)} will be taken from your wallet on each due date.`)
       : '';
     submitBtn.disabled = !(amount > 0 && customerInput.value.trim());
   }
@@ -394,6 +414,8 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
   }
 
   serviceSel?.addEventListener('change', loadProviders);
+  whenSel.addEventListener('change', syncWhen);
+  syncWhen();
   providerSel.addEventListener('change', loadItems);
   planSel.addEventListener('change', () => selectItem(planSel.value));
   customerInput.addEventListener('input', () => { verifyLine.textContent = ''; refreshSummary(); });
@@ -427,12 +449,14 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
     submitBtn.disabled = true;
     submitBtn.textContent = 'Processing…';
     try {
-      const payment = await withPin((pinHeaders) => authorizedRequest(ENDPOINTS.bills.pay, {
+      const later = whenSel.value !== 'now';
+      const details = {
+        biller_code: providerSel.value, item_code: ctx.item.item_code, customer_id: customerInput.value.trim(),
+        amount, category: categoryCode() || '',
+      };
+      const payment = await withPin((pinHeaders) => authorizedRequest(later ? ENDPOINTS.bills.schedules : ENDPOINTS.bills.pay, {
         method: 'POST', timeout: PAY_TIMEOUT_MS, headers: { 'Idempotency-Key': ctx.key, ...pinHeaders },
-        body: {
-          biller_code: providerSel.value, item_code: ctx.item.item_code, customer_id: customerInput.value.trim(),
-          amount, category: categoryCode() || '',
-        },
+        body: later ? { ...details, frequency: whenSel.value, first_run_at: `${whenInput.value}:00+01:00` } : details,
       }));
       if (saveBeneficiary.checked) {
         try {
@@ -452,12 +476,13 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
           hooks.onBeneficiarySaved?.();
         } catch (saveError) {
           const message = saveError instanceof ApiError ? saveError.message : 'Could not save this bill account.';
-          if (window.showToast) window.showToast(`Payment succeeded, but ${message}`, 'error');
-          else window.alert(`Payment succeeded, but ${message}`);
+          if (window.showToast) window.showToast(`${later ? 'Payment scheduled' : 'Payment succeeded'}, but ${message}`, 'error');
+          else window.alert(`${later ? 'Payment scheduled' : 'Payment succeeded'}, but ${message}`);
         }
       }
       els.modal.classList.remove('active');
-      hooks.onPaid(payment);
+      if (later) hooks.onScheduled?.(payment);
+      else hooks.onPaid(payment);
     } catch (err) {
       if (err instanceof ApiError) {
         ctx.key = newIdempotencyKey(); // the server answered: a corrected form is a new payment
@@ -467,7 +492,7 @@ export function openLiveBillModal(kind, defaults, els, hooks) {
         showError('We could not confirm whether this payment went through. Check your history before paying again — retrying now is safe and will not charge you twice.');
       }
       submitBtn.disabled = false;
-      submitBtn.textContent = cfg.submit;
+      submitBtn.textContent = buttonText();
       refreshSummary();
     }
   });

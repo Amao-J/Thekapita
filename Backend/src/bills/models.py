@@ -196,3 +196,53 @@ class SplitShare(models.Model):
     @property
     def ledger_reference(self):
         return f"{self.split.reference}-{self.pk}-{self.attempt}"
+
+
+class ScheduledBill(models.Model):
+    """A bill the user authorised (with their PIN) to be paid later, once or on repeat.
+
+    `manage.py run_scheduled_bills` pays it through the normal pay_bill path, with an Idempotency-Key derived from
+    the occurrence, so one due date can never be charged twice.
+    """
+
+    class Frequency(models.TextChoices):
+        ONCE = "once", "Once"
+        DAILY = "daily", "Every day"
+        WEEKLY = "weekly", "Every week"
+        MONTHLY = "monthly", "Every month"
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        PAUSED = "paused", "Paused"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Not paid"
+        CANCELLED = "cancelled", "Cancelled"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="scheduled_bills")
+    idempotency_key = models.CharField(max_length=255)
+    provider = models.CharField(max_length=12)
+    category = models.CharField(max_length=30, blank=True)
+    biller_code = models.CharField(max_length=80)
+    biller_name = models.CharField(max_length=120, blank=True)
+    item_code = models.CharField(max_length=80)
+    item_name = models.CharField(max_length=160, blank=True)
+    customer_id = models.CharField(max_length=60)
+    customer_name = models.CharField(max_length=160, blank=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    fee = models.DecimalField(max_digits=12, decimal_places=2, default=0)   # as quoted when set up
+    frequency = models.CharField(max_length=8, choices=Frequency.choices)
+    anchor_day = models.PositiveSmallIntegerField()   # day of month to aim for (31 -> last day of shorter months)
+    next_run_at = models.DateTimeField(db_index=True)
+    retry_after = models.DateTimeField(null=True, blank=True)   # also the runner's short claim on a row
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE, db_index=True)
+    failures = models.PositiveSmallIntegerField(default=0)      # in a row
+    last_error = models.CharField(max_length=255, blank=True)
+    last_run_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["next_run_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["user", "idempotency_key"], name="bills_sched_uniq_user_idem")]
+
+    def __str__(self):
+        return f"{self.pk} {self.item_name or self.item_code} {self.frequency} {self.status}"
