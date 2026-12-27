@@ -23,6 +23,8 @@ from django.utils import timezone
 from . import pricing, trackers
 from .models import Courier, Customer, LogisticsCompany, Shipment, ShipmentEvent, WebhookLog
 
+from app.queue import enqueue
+
 log = logging.getLogger(__name__)
 
 DEFAULT_COURIERS = [
@@ -236,8 +238,12 @@ def sync_tracking_later(shipment):
             close_old_connections()
             connection.close()
 
+    def dispatch():
+        if not enqueue("track_shipment", pk):
+            threading.Thread(target=run, daemon=True).start()
+
     if getattr(settings, "NOTIFICATIONS_ASYNC", False):
-        transaction.on_commit(lambda: threading.Thread(target=run, daemon=True).start())
+        transaction.on_commit(dispatch)
 
 
 def sync_company(company, *, older_than_minutes=10, limit=10):
@@ -325,37 +331,39 @@ def public_url_problem(url: str) -> str:
     return ""
 
 
-def _send_webhook(company, shipment, url, event):
-    def run():
-        body = json.dumps(payload(shipment, event)).encode()
-        sig = hmac.new(company.webhook_secret.encode(), body, hashlib.sha256).hexdigest()
-        status, error = None, ""
-        problem = public_url_problem(url)
-        if problem:
-            error = problem
-        else:
-            req = urllib.request.Request(url, data=body, method="POST", headers={
-                "Content-Type": "application/json", "User-Agent": "theKapita-Logistics/1",
-                "X-Kapita-Event": event, "X-Kapita-Signature": f"sha256={sig}"})
-            try:
-                with urllib.request.urlopen(req, timeout=6) as resp:  # noqa: S310 - https only, checked above
-                    status = resp.status
-            except urllib.error.HTTPError as exc:
-                status, error = exc.code, "receiver returned an error"
-            except Exception as exc:  # noqa: BLE001
-                error = str(exc)[:300]
-        WebhookLog.objects.create(company=company, shipment=shipment, event=event, url=url[:300], status_code=status,
-                                  error=error)
-
-    if getattr(settings, "NOTIFICATIONS_ASYNC", False):
-        def threaded():
-            try:
-                run()
-            except Exception:  # noqa: BLE001
-                log.exception("webhook failed")
-            finally:
-                close_old_connections()
-                connection.close()
-        threading.Thread(target=threaded, daemon=True).start()
+def _post_webhook(company, shipment, url, event):
+    body = json.dumps(payload(shipment, event)).encode()
+    sig = hmac.new(company.webhook_secret.encode(), body, hashlib.sha256).hexdigest()
+    status, error = None, ""
+    problem = public_url_problem(url)
+    if problem:
+        error = problem
     else:
-        run()
+        req = urllib.request.Request(url, data=body, method="POST", headers={
+            "Content-Type": "application/json", "User-Agent": "theKapita-Logistics/1",
+            "X-Kapita-Event": event, "X-Kapita-Signature": f"sha256={sig}"})
+        try:
+            with urllib.request.urlopen(req, timeout=6) as resp:  # noqa: S310 - https only, checked above
+                status = resp.status
+        except urllib.error.HTTPError as exc:
+            status, error = exc.code, "receiver returned an error"
+        except Exception as exc:  # noqa: BLE001
+            error = str(exc)[:300]
+    WebhookLog.objects.create(company=company, shipment=shipment, event=event, url=url[:300], status_code=status,
+                              error=error)
+
+
+def _send_webhook(company, shipment, url, event):
+    def threaded():
+        try:
+            _post_webhook(company, shipment, url, event)
+        except Exception:  # noqa: BLE001
+            log.exception("webhook failed")
+        finally:
+            close_old_connections()
+            connection.close()
+
+    if not getattr(settings, "NOTIFICATIONS_ASYNC", False):
+        _post_webhook(company, shipment, url, event)
+    elif not enqueue("send_logistics_webhook", company.pk, shipment.pk, url, event):
+        threading.Thread(target=threaded, daemon=True).start()

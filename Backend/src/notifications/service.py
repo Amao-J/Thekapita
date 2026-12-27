@@ -13,6 +13,8 @@ from . import mail, push
 from .models import Delivery, Notification, PushDevice
 from .templates import render
 
+from app.queue import enqueue
+
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 5
@@ -54,6 +56,8 @@ def notify(user, kind, title, body, *, data=None, dedupe_key=None, email=True, p
 
 def _dispatch(notification_id):
     if settings.NOTIFICATIONS_ASYNC:
+        if enqueue("deliver_notification", notification_id):
+            return
         threading.Thread(target=_run_in_thread, args=(notification_id,), daemon=True).start()
     else:
         _deliver_notification(notification_id)

@@ -24,6 +24,8 @@ from notifications.templates import render_code
 from .auth import _issue_token, decode_token
 from .models import PasswordResetCode
 
+from app.queue import enqueue
+
 log = logging.getLogger(__name__)
 User = get_user_model()
 
@@ -60,6 +62,8 @@ def request_code(user) -> None:
 
 def _dispatch(email: str, code: str, row_id: int) -> None:
     if settings.NOTIFICATIONS_ASYNC:   # same switch as notifications; async so SMTP latency can't leak account existence
+        if enqueue("send_reset_code", email, code, row_id):
+            return
         threading.Thread(target=_send, args=(email, code, row_id), daemon=True).start()
     else:
         _send(email, code, row_id)

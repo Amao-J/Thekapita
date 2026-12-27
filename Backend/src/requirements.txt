@@ -13,3 +13,4 @@ boto3
 django-storages[s3]
 pillow
 osmium
+celery[redis]>=5.5,<6

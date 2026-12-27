@@ -12,7 +12,7 @@ export default defineRailway(() => {
     replicas: { "europe-west4-drams3a": 1 },
     domains: ["api.thekapita.com"],
     networking: { privateNetworkEndpoint: "thekapita" },
-    env: { AWS_ACCESS_KEY_ID: preserve(), AWS_DEFAULT_REGION: preserve(), AWS_ENDPOINT_URL: preserve(), AWS_S3_BUCKET_NAME: preserve(), AWS_S3_ENDPOINT_URL: preserve(), AWS_S3_REGION_NAME: preserve(), AWS_SECRET_ACCESS_KEY: preserve(), AWS_STORAGE_BUCKET_NAME: preserve(), DATABASE_URL: preserve(), DJANGO_SECRET_KEY: preserve(), JWT_SIGNING_KEY: preserve(), PGDATA: preserve(), PGHOST: preserve() },
+    env: { AWS_ACCESS_KEY_ID: preserve(), AWS_DEFAULT_REGION: preserve(), AWS_ENDPOINT_URL: preserve(), AWS_S3_BUCKET_NAME: preserve(), AWS_S3_ENDPOINT_URL: preserve(), AWS_S3_REGION_NAME: preserve(), AWS_SECRET_ACCESS_KEY: preserve(), AWS_STORAGE_BUCKET_NAME: preserve(), DATABASE_URL: preserve(), DJANGO_SECRET_KEY: preserve(), JWT_SIGNING_KEY: preserve(), PGDATA: preserve(), PGHOST: preserve(), REDIS_URL: preserve() },
   });
 
   return project("profound-embrace", {

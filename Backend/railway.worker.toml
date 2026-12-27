@@ -1,0 +1,10 @@
+# Celery worker + scheduler. Point the worker service's "Config as Code" path at /Backend/railway.worker.toml.
+# Keep it at ONE replica: every copy of the scheduler would queue every job again.
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+watchPatterns = ["requirements.txt", "src/**", "railway.worker.toml", "Dockerfile"]
+
+[deploy]
+startCommand = "celery -A app worker -B --schedule /tmp/celerybeat-schedule --concurrency=2 --loglevel=info"
+restartPolicyType = "ALWAYS"

@@ -127,9 +127,37 @@ CSRF_TRUSTED_ORIGINS += [
     o.strip() for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()
 ]
 
-# django-ninja throttling uses the Django cache. LocMem is per-process, which is
-# fine for one Railway instance; switch to a Redis cache before scaling out.
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+# Redis is optional locally. With it, the cache is shared by web and worker and background work goes to Celery;
+# without it, the cache is per-process and background work runs in threads.
+REDIS_URL = os.environ.get("REDIS_URL", "")
+if REDIS_URL:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL,
+                          "KEY_PREFIX": "kapita", "OPTIONS": {"socket_connect_timeout": 2, "socket_timeout": 2}}}
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+_MINUTE = 60.0
+CELERY_BROKER_URL = REDIS_URL
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_SOFT_TIME_LIMIT = 9 * 60
+CELERY_TASK_TIME_LIMIT = 10 * 60
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_BROKER_CONNECTION_TIMEOUT = 2
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 2, "socket_timeout": 5}
+# A run that waited longer than its interval is dropped, so a stopped worker doesn't come back to a pile-up.
+CELERY_BEAT_SCHEDULE = {
+    name: {"task": f"periodic.{name}", "schedule": minutes * _MINUTE, "options": {"expires": minutes * _MINUTE}}
+    for name, minutes in {
+        "send_notifications": 1,
+        "run_scheduled_bills": 5,
+        "reconcile_bills": 5,
+        "reconcile_withdrawals": 5,
+        "reconcile_funding": 10,
+        "sync_logistics_tracking": 10,
+        "reconcile_splits": 15,
+    }.items()
+}
 
 ROOT_URLCONF = 'app.urls'
 
