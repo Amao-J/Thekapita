@@ -46,7 +46,7 @@ class FakeSafeHaven:
                                              {"_id": "S3", "name": "Data"}, {"_id": "S4", "name": "Cable TV"}]),
             ("GET", "/vas/service/S2/service-categories"): sh_ok([{"_id": "C2", "name": "Ikeja Electric"}]),
             ("GET", "/vas/service/S3/service-categories"): sh_ok([{"_id": "C3", "name": "MTN"}]),
-            ("GET", "/vas/service-category/C3/products"): sh_ok([{"bundleCode": "B1", "name": "1GB", "amount": 300}]),
+            ("GET", "/vas/service-category/C3/products"): sh_ok([{"bundleCode": "B1", "validity": "1GB 1-Day", "amount": 300, "isAmountFixed": True}]),
             ("POST", "/vas/verify"): sh_ok({"name": "JOHN DOE", "vendType": "PREPAID"}),
             ("POST", "/vas/pay/utility"): sh_ok({"status": "successful", "reference": "SH-1", "metadata": {"token": "1111-2222"}}),
             ("GET", "/transfers/banks"): sh_ok([{"bankCode": "100004", "name": "Opay"}, {"bankCode": "058", "name": "GTBank"}]),
@@ -124,7 +124,7 @@ class BillTests(Base):
                          {"AIRTIME", "UTILITYBILLS", "MOBILEDATA", "CABLEBILLS"})
         self.assertEqual(get("/api/bills/categories/MOBILEDATA/billers")[0]["biller_code"], "data~C3")
         item = get("/api/bills/billers/data~C3/items")[0]
-        self.assertEqual((item["item_code"], item["amount"]), ("data|C3|B1", 300.0))
+        self.assertEqual((item["item_code"], item["amount"], item["name"]), ("data|C3|B1", 300.0, "1GB 1-Day"))
 
     def test_electricity_purchase_sends_vend_type_and_returns_the_token(self):
         r = self.post("/api/bills/pay", {"biller_code": "utility~C2", "item_code": "utility|C2|", "customer_id": "45076454185",

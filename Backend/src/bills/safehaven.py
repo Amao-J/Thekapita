@@ -233,7 +233,15 @@ def billers(category_code):
 
 def _biller_name(biller_code):
     kind = biller_code.split("~", 1)[0]
-    return (cache.get("sh:biller-names:" + KIND_CODES.get(kind, "")) or {}).get(biller_code, "")
+    code = KIND_CODES.get(kind, "")
+    names = cache.get("sh:biller-names:" + code)
+    if names is None and code:       # another worker loaded the list: reload it once
+        try:
+            billers(code)
+        except FlutterwaveError:
+            pass
+        names = cache.get("sh:biller-names:" + code)
+    return (names or {}).get(biller_code, "")
 
 
 def bill_items(biller_code):
@@ -252,7 +260,7 @@ def bill_items(biller_code):
         if not bundle:
             continue
         out.append({"item_code": f"{kind}|{cid}|{bundle}", "biller_code": biller_code,
-                    "name": _first(row, "name", "description", "bundleName") or str(bundle), "biller_name": biller,
+                    "name": _first(row, "name", "validity", "description", "bundleName") or str(bundle), "biller_name": biller,
                     "label_name": "Phone number" if kind == "data" else "Smartcard number",
                     "amount": _first(row, "amount", "price") or 0, "fee": 0})
     return out

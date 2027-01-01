@@ -32,7 +32,17 @@ class Command(BaseCommand):
         parser.add_argument("--account")
         parser.add_argument("--virtual-account", action="store_true")
         parser.add_argument("--spend", action="store_true")
+        parser.add_argument("--verify", metavar="CATEGORY_ID:NUMBER",
+                            help="check a meter / smartcard number (read-only, works on live), e.g. 61efac35da92348f9dde5f77:45076454185")
         parser.add_argument("--phone", default="")
+
+    def mask(self, value):
+        """Hide identity numbers in the printout, so it can be shared."""
+        if isinstance(value, dict):
+            return {k: ("***" if k.lower() in ("bvn", "nin") and v else self.mask(v)) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self.mask(v) for v in value]
+        return value
 
     def show(self, title, fn):
         self.stdout.write(self.style.MIGRATE_HEADING(f"\n== {title}"))
@@ -41,7 +51,7 @@ class Command(BaseCommand):
         except Exception as exc:  # noqa: BLE001 (a probe must keep going)
             self.stdout.write(self.style.ERROR(f"FAILED: {exc}"))
             return None
-        out = shape(data) if self.opts["shape"] else (data[:3] if isinstance(data, list) else data)
+        out = shape(data) if self.opts["shape"] else self.mask(data[:6] if isinstance(data, list) else data)
         self.stdout.write(json.dumps(out, indent=2, default=str)[:6000])
         return data
 
@@ -66,10 +76,17 @@ class Command(BaseCommand):
                              lambda sid=sid: call("GET", f"/vas/service/{sid}/service-categories")) or []
             first = (safehaven._rows(cats) or [{}])[0]
             cid = first.get("_id") or first.get("id")
-            if cid:
+            text = f"{svc.get('name')} {svc.get('identifier')}".lower()
+            if cid and ("data" in text or "cable" in text):     # airtime and electricity have no product list
                 self.show(f"products of {first.get('name')}", lambda cid=cid: call("GET", f"/vas/service-category/{cid}/products"))
+        if opts["verify"]:
+            cat, _, number = opts["verify"].partition(":")
+            self.show("customer check (POST /vas/verify)", lambda: call("POST", "/vas/verify",
+                                                                        body={"serviceCategoryId": cat, "entityNumber": number}))
         self.stdout.write(self.style.MIGRATE_HEADING("\n== what the integration understands"))
         self.show("bill categories (parsed)", safehaven.bill_categories)
+        self.show("data plans of the first data network (parsed)", lambda: safehaven.bill_items(
+            (safehaven.billers("MOBILEDATA") or [{"biller_code": "data~"}])[0]["biller_code"]))
         if opts["virtual_account"]:
             self.show("virtual account (POST /virtual-accounts)", lambda: safehaven.create_virtual_account(reference="PROBE-VA", amount=100))
         if opts["spend"]:
