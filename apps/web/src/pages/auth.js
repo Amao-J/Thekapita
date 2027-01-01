@@ -352,11 +352,3 @@ document.addEventListener('DOMContentLoaded', initGoogleSignIn);
 window.switchAuthMode = switchAuthMode;
 window.togglePasswordVisibility = togglePasswordVisibility;
 window.handleSocialConnect = handleSocialConnect;
-
-if (new URLSearchParams(window.location.search).has('timeout')) {
-  const notice = document.createElement('p');
-  notice.setAttribute('role', 'status');
-  notice.style.cssText = 'margin:0;padding:12px 16px;text-align:center;background:#fef3c7;color:#92400e;font-size:14px';
-  notice.textContent = 'You were signed out after 10 minutes of inactivity. Sign in to continue.';
-  document.body.prepend(notice);
-}

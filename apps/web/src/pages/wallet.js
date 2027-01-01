@@ -720,7 +720,8 @@ async function executeFunding(event) {
 
   try {
     notify('Redirecting you to secure checkout…', 'info');
-    const { redirected } = await startTopup(amount, channelSelect?.value ?? 'bank_transfer');
+    const { redirected, bankTransfer } = await startTopup(amount, channelSelect?.value ?? 'bank_transfer');
+    if (bankTransfer) { closeWalletModal(); return; }
     if (redirected) return;
 
     notify('Funding request recorded. Funds will appear after provider confirmation.', 'info');

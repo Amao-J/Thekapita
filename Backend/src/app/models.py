@@ -40,6 +40,10 @@ class WalletFundingRequest(models.Model):
     reference = models.CharField(max_length=40, unique=True)
     idempotency_key = models.CharField(max_length=255)
     provider = models.CharField(max_length=12, default="flutterwave")
+    # Bank-transfer providers (Safe Haven) hand out a one-off account number per top-up.
+    provider_ref = models.CharField(max_length=80, blank=True, default="")
+    provider_account = models.CharField(max_length=20, blank=True, default="", db_index=True)
+    details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

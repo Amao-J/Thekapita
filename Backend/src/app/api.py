@@ -670,7 +670,8 @@ def fund_wallet(request, payload: FundWalletIn):
         from bills import flutterwave as flw, funding as flw_funding
         if providers.configured(funding.provider):
             try:
-                body["payment_link"] = flw_funding.start_checkout(request.auth, funding)
+                body.update(flw_funding.start(request.auth, funding))
+                body["provider"] = funding.provider
             except flw.FlutterwaveError:
                 funding.status = WalletFundingRequest.Status.FAILED
                 funding.save(update_fields=["status"])
@@ -853,6 +854,7 @@ from food.api import router as food_router  # noqa: E402
 from directory.api import router as directory_router  # noqa: E402
 from haven.api import router as haven_router  # noqa: E402
 from bills.api import router as bills_router, flw_router, monnify_router, split_router, withdraw_router  # noqa: E402
+from bills.safehaven_api import router as safehaven_router  # noqa: E402
 from notifications.api import router as notifications_router  # noqa: E402
 from paysecurity.api import router as security_router  # noqa: E402
 from notifications import events  # noqa: E402
@@ -870,6 +872,7 @@ api.add_router("/haven/", haven_router)
 api.add_router("/bills/", bills_router)
 api.add_router("/payments/flutterwave/", flw_router)
 api.add_router("/payments/monnify/", monnify_router)
+api.add_router("/payments/safehaven/", safehaven_router)
 api.add_router("/withdrawals/", withdraw_router)
 api.add_router("/splits/", split_router)
 api.add_router("/notifications/", notifications_router)

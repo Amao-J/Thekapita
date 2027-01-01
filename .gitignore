@@ -5,6 +5,8 @@ dist/
 .env
 .env.*
 !.env.example
+/privatekey.pem
+/privatekey.b64
 __pycache__/
 *.pyc
 .venv/

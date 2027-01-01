@@ -65,3 +65,16 @@ class ScheduledBillAdmin(admin.ModelAdmin):
     list_filter = ("status", "frequency")
     search_fields = ("user__email", "customer_id")
     readonly_fields = [f.name for f in ScheduledBill._meta.fields if f.name != "status"]
+
+
+from .models import VirtualAccount
+
+
+@admin.register(VirtualAccount)
+class VirtualAccountAdmin(admin.ModelAdmin):
+    list_display = ("account_number", "account_name", "user", "identity_type", "created_at")
+    search_fields = ("account_number", "account_name", "user__email")
+    readonly_fields = [f.name for f in VirtualAccount._meta.fields]
+
+    def has_add_permission(self, request):
+        return False

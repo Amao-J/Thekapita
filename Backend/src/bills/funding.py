@@ -17,7 +17,7 @@ from app.models import WalletFundingRequest
 from notifications import events
 
 from . import flutterwave as flw
-from . import providers
+from . import providers, safehaven
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +49,44 @@ def start_checkout(user, funding: WalletFundingRequest) -> str:
     if not link:
         raise flw.FlutterwaveError("Flutterwave did not return a payment link.", definitive=True)
     return link
+
+
+def start(user, funding: WalletFundingRequest) -> dict:
+    """Opens the top-up with the first provider that works, trying the priority list in order.
+    -> {"payment_link": url} (card/checkout) or {"bank_transfer": {...}} (pay into a one-off account number).
+    Raises FlutterwaveError only when every provider failed. Nothing has been charged at this point, so moving on
+    to the next provider is always safe."""
+    order = [funding.provider] + [n for n in providers.chain("funding") if n != funding.provider]
+    if funding.channel != "bank_transfer":     # Safe Haven only takes bank transfers: cards and USSD go to the next provider
+        order = [n for n in order if n != providers.SAFEHAVEN]
+    last = None
+    for name in order:
+        if name != funding.provider:
+            funding.provider = name
+            funding.save(update_fields=["provider"])
+        try:
+            if name == providers.SAFEHAVEN:
+                return {"bank_transfer": _open_virtual_account(funding)}
+            return {"payment_link": start_checkout(user, funding)}
+        except flw.FlutterwaveError as exc:
+            last = exc
+            log.warning("Top-up %s could not start with %s: %s", funding.reference, name, exc)
+            if name != providers.FLUTTERWAVE:
+                providers.block(name, "funding", 15 if exc.status in (401, 403, 406) else 2)
+    raise last or flw.FlutterwaveError("No payment provider is available.", definitive=True)
+
+
+def _open_virtual_account(funding) -> dict:
+    from datetime import timedelta
+    from django.utils import timezone
+    if funding.provider_account:      # a retry of the same request: same account number
+        return {**funding.details, "account_number": funding.provider_account, "amount": str(funding.amount)}
+    va = safehaven.create_virtual_account(reference=funding.reference, amount=funding.amount)
+    expires = timezone.now() + timedelta(seconds=settings.SAFEHAVEN_VA_VALID_SECONDS)
+    details = {"account_name": va["account_name"], "bank_name": va["bank_name"], "expires_at": expires.isoformat()}
+    funding.provider_ref, funding.provider_account, funding.details = va["id"], va["account_number"], details
+    funding.save(update_fields=["provider_ref", "provider_account", "details"])
+    return {**details, "account_number": va["account_number"], "amount": str(funding.amount)}
 
 
 def confirm_funding(tx_ref, transaction_id=None, user=None) -> str:

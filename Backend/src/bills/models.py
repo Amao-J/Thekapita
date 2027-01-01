@@ -246,3 +246,20 @@ class ScheduledBill(models.Model):
 
     def __str__(self):
         return f"{self.pk} {self.item_name or self.item_code} {self.frequency} {self.status}"
+
+
+class VirtualAccount(models.Model):
+    """A customer's own bank account number (Safe Haven sub-account), opened once their BVN or NIN is verified.
+    Money sent to it is credited to their wallet by the Safe Haven webhook. The BVN/NIN itself is never stored."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="virtual_account")
+    provider = models.CharField(max_length=12, default="safehaven")
+    account_number = models.CharField(max_length=20, unique=True)
+    account_name = models.CharField(max_length=160, blank=True)
+    bank_name = models.CharField(max_length=120, blank=True)
+    provider_ref = models.CharField(max_length=80, blank=True)
+    identity_type = models.CharField(max_length=8)          # BVN | NIN
+    identity_id = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.account_number} ({self.user_id})"

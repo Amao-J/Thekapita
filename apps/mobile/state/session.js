@@ -25,7 +25,6 @@ export const IDLE_LIMIT_MS = 10 * 60 * 1000;
 const ACTIVE_KEY = 'kapita.lastActive';
 let lastActive = 0;
 let lastSaved = 0;
-let signedOutForIdle = false;
 const listeners = new Set();
 
 const webSessionStorage = {
@@ -197,18 +196,10 @@ export function noteActivity() {
   if (state.accessToken && !checkIdle()) markActive();
 }
 
-/** True once after an automatic sign-out, so the UI can explain what happened. */
-export function consumeIdleNotice() {
-  const was = signedOutForIdle;
-  signedOutForIdle = false;
-  return was;
-}
-
 /** `idle` sign-outs hide the screens at once and keep push on, so scheduled-payment alerts still arrive. */
 export async function logout({ idle = false } = {}) {
   const { refreshToken } = state;
   if (idle) {
-    signedOutForIdle = true;
     state = { accessToken: null, refreshToken: null, user: null };
     notify();
   } else if (state.accessToken) {

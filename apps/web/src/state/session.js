@@ -262,9 +262,9 @@ export async function authorizedRequest(path, opts = {}) {
 
 function goToSignIn(timedOut) {
   const page = window.location.pathname.split('/').pop();
-  if (page === 'auth.html' && !timedOut) return;
-  const next = page && page !== 'auth.html' ? `&next=${encodeURIComponent(page)}` : '';
-  window.location.href = timedOut ? `auth.html?timeout=1${next}` : 'auth.html';
+  if (page === 'auth.html') return;
+  const next = timedOut && page ? `?next=${encodeURIComponent(page)}` : '';
+  window.location.href = `auth.html${next}`;
 }
 
 /** Signs out after 10 minutes without activity. Returns true when there is no longer a session to keep alive. */

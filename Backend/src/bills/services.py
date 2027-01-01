@@ -49,6 +49,13 @@ def _money(value, field="amount") -> Decimal:
     return d
 
 
+class ProviderBlocked(BillError):
+    """The provider said our account is not allowed to do this (e.g. Monnify 406: bills not enabled)."""
+
+
+NOT_ALLOWED = (401, 403, 406)
+
+
 def _cached(key, loader):
     hit = cache.get(key)
     if hit is not None:
@@ -56,6 +63,12 @@ def _cached(key, loader):
     try:
         value = loader()
     except FlutterwaveError as exc:
+        name = key.split(":", 1)[0]
+        if name != providers.FLUTTERWAVE:
+            # Any failure of the preferred provider's catalogue moves customers to the next provider for a while:
+            # 15 minutes when it says our account is not allowed, 2 minutes for an outage.
+            providers.block(name, "bills", 15 if exc.status in NOT_ALLOWED else 2)
+            raise ProviderBlocked("Switching bill provider.", 502)
         raise BillError(str(exc) if exc.definitive else "Bill provider is unavailable right now. Try again shortly.", 502)
     cache.set(key, value, CATALOGUE_TTL)
     return value
@@ -68,14 +81,29 @@ def _gateway():
     return name, providers.client(name)
 
 
+def _with_fallback(fn):
+    """If the chosen provider refuses our account, it is skipped for a while and the call is retried once on the
+    next provider in BILLS_PROVIDER / PAYMENT_PROVIDER (Flutterwave last)."""
+    for _ in range(3):
+        try:
+            return fn()
+        except ProviderBlocked:
+            continue
+    return fn()
+
+
 def categories():
-    name, gw = _gateway()
-    return _cached(f"{name}:cats", gw.bill_categories)
+    def load():
+        name, gw = _gateway()
+        return _cached(f"{name}:cats", gw.bill_categories)
+    return _with_fallback(load)
 
 
 def billers(category_code):
-    name, gw = _gateway()
-    return _cached(f"{name}:billers:{category_code}", lambda: gw.billers(category_code))
+    def load():
+        name, gw = _gateway()
+        return _cached(f"{name}:billers:{category_code}", lambda: gw.billers(category_code))
+    return _with_fallback(load)
 
 
 def items(biller_code, provider=None):
@@ -179,6 +207,9 @@ def submit_payment(payment):
     except FlutterwaveError as exc:
         if exc.definitive:
             _fail_and_refund(payment, str(exc))
+            if payment.provider != providers.FLUTTERWAVE and (
+                    exc.status in NOT_ALLOWED or "insufficient" in str(exc).lower()):
+                providers.block(payment.provider, "bills", 5)    # our own float or permission: next customers use the next provider
             raise BillError(f"The provider declined this payment: {exc}. You have not been charged.")
         # Timeout / 5xx: it may have gone through. Keep the money held and let reconciliation decide.
         log.warning("Bill %s outcome unknown: %s", payment.reference, exc)
@@ -186,7 +217,7 @@ def submit_payment(payment):
         payment.save(update_fields=["provider_message", "updated_at"])
         return payment
 
-    if payment.provider == providers.MONNIFY:
+    if payment.provider != providers.FLUTTERWAVE:
         # The purchase reply already carries the outcome and token.
         payment = _settle(payment, data)
         if payment.status == BillPayment.Status.FAILED:
@@ -199,6 +230,20 @@ def submit_payment(payment):
 
 def _buy(payment):
     gw = providers.client(payment.provider)
+    if payment.provider == providers.SAFEHAVEN:
+        ref = ""
+        if payment.item_code.startswith("utility|"):    # electricity needs the vend type from the meter check
+            key = _validation_key(payment.provider, payment.biller_code, payment.item_code, payment.customer_id)
+            checked = cache.get(key)
+            cache.delete(key)
+            if not checked:
+                try:
+                    checked = gw.validate_customer(payment.item_code, payment.biller_code, payment.customer_id)
+                except FlutterwaveError as exc:
+                    raise FlutterwaveError(str(exc), definitive=True)     # nothing was bought
+            ref = checked.get("validation_reference") or ""
+        return gw.vend(payment.item_code, customer_id=payment.customer_id, amount=payment.amount,
+                       reference=payment.reference, validation_reference=ref)
     if payment.provider != providers.MONNIFY:
         return gw.create_bill_payment(payment.biller_code, payment.item_code, customer_id=payment.customer_id,
                                       amount=payment.amount, reference=payment.reference,

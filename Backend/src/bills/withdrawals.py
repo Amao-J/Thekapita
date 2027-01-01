@@ -44,19 +44,43 @@ def _gateway():
     return name, providers.client(name)
 
 
-def banks():
-    name, gw = _gateway()     # bank codes can differ between providers
+def _bank_list(name):
     hit = cache.get(f"{name}:banks:NG")
     if hit:
         return hit
-    try:
-        rows = gw.banks()
-    except FlutterwaveError:
-        raise BillError("Bank list is unavailable right now. Try again shortly.", 502)
+    rows = providers.client(name).banks()
     out = sorted(({"code": str(b["code"]), "name": b["name"]} for b in rows if b.get("code") and b.get("name")),
                  key=lambda b: b["name"].lower())
     cache.set(f"{name}:banks:NG", out, BANKS_TTL)
     return out
+
+
+def banks():
+    for name in providers.chain("withdrawal"):     # bank codes can differ between providers
+        try:
+            return _bank_list(name)
+        except FlutterwaveError as exc:
+            log.warning("%s bank list failed: %s", name, exc)
+            if name == providers.FLUTTERWAVE:
+                break
+            providers.block(name, "withdrawal", 2)     # the next customer is served by the next provider
+    raise BillError("Bank list is unavailable right now. Try again shortly.", 502)
+
+
+def _norm_bank(name):
+    name = re.sub(r"\b(plc|bank|limited|ltd|nigeria|microfinance|mfb|of)\b", " ", (name or "").lower())
+    return "".join(re.findall(r"[a-z0-9]+", name))
+
+
+def _bank_code_on(provider, bank_name):
+    """The same bank's code on another provider, matched by name. "" when it can't be matched safely."""
+    try:
+        rows = _bank_list(provider)
+    except FlutterwaveError:
+        return ""
+    want = _norm_bank(bank_name)
+    hits = [b["code"] for b in rows if want and _norm_bank(b["name"]) == want]
+    return hits[0] if len(hits) == 1 else ""
 
 
 def _tokens(name):
@@ -199,22 +223,47 @@ def withdraw(user, *, bank_code, account_number, amount, idempotency_key, expect
     except IntegrityError:
         return _replay(Withdrawal.objects.get(user=user, idempotency_key=idempotency_key), bank_code, account_number, amount)
 
-    try:
-        extra = {"account_name": w.account_name} if w.provider == providers.MONNIFY else {}
-        data = providers.client(w.provider).create_transfer(
-            bank_code=w.bank_code, account_number=w.account_number, amount=w.amount, reference=reference,
-            narration="theKapita wallet withdrawal", **extra)
-    except FlutterwaveError as exc:
-        if exc.definitive:
-            _fail_and_refund(w, str(exc))
-            log.error("Withdrawal %s refused by %s: %s", reference, w.provider, exc)
-            raise BillError("The transfer could not be completed. You have not been charged.", 502)
-        log.warning("Withdrawal %s outcome unknown: %s", reference, exc)   # may have been sent: do NOT refund
-        w.provider_message = "Waiting for confirmation from the bank."
-        w.save(update_fields=["provider_message", "updated_at"])
-        return w
+    tried = set()
+    while True:
+        tried.add(w.provider)
+        try:
+            extra = {"account_name": w.account_name} if w.provider != providers.FLUTTERWAVE else {}
+            data = providers.client(w.provider).create_transfer(
+                bank_code=w.bank_code, account_number=w.account_number, amount=w.amount, reference=reference,
+                narration="theKapita wallet withdrawal", **extra)
+            break
+        except FlutterwaveError as exc:
+            if exc.definitive:
+                # Refused: no money moved. Try the next provider before giving up.
+                if w.provider != providers.FLUTTERWAVE and (exc.status in (401, 403, 406) or "insufficient" in str(exc).lower()):
+                    providers.block(w.provider, "withdrawal", 5)
+                log.error("Withdrawal %s refused by %s: %s", reference, w.provider, exc)
+                if _switch_provider(w, tried):
+                    continue
+                _fail_and_refund(w, str(exc))
+                raise BillError("The transfer could not be completed. You have not been charged.", 502)
+            log.warning("Withdrawal %s outcome unknown: %s", reference, exc)   # may have been sent: do NOT refund
+            w.provider_message = "Waiting for confirmation from the bank."
+            w.save(update_fields=["provider_message", "updated_at"])
+            return w
 
     return _apply(w, data)
+
+
+def _switch_provider(w, tried) -> bool:
+    """Point a refused withdrawal at the next provider that knows this bank. Only ever called after a *definitive*
+    refusal, so the money cannot leave twice."""
+    for name in providers.chain("withdrawal"):
+        if name in tried:
+            continue
+        code = _bank_code_on(name, w.bank_name)
+        if not code:
+            continue
+        log.warning("Withdrawal %s moves from %s to %s.", w.reference, w.provider, name)
+        w.provider, w.bank_code = name, code
+        w.save(update_fields=["provider", "bank_code", "updated_at"])
+        return True
+    return False
 
 
 def _replay(existing, bank_code, account_number, amount):

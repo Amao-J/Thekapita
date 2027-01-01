@@ -141,7 +141,8 @@ async function submitTopup(event) {
   submit.disabled = true;
   submit.textContent = 'Opening checkout\u2026';
   try {
-    const { redirected } = await startTopup(amount, channel);
+    const { redirected, bankTransfer } = await startTopup(amount, channel);
+    if (bankTransfer) { closeTopupModal(); submit.disabled = false; submit.textContent = 'Continue to pay'; return; }
     if (redirected) return; // off to Flutterwave; the wallet page confirms the payment when you come back
     toast('Top-up request recorded. Your balance updates once the payment is confirmed.', 'info');
     closeTopupModal();

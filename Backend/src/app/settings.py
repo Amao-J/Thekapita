@@ -360,8 +360,25 @@ MONNIFY_BASE_URL = _env("MONNIFY_BASE_URL", default=(
 MONNIFY_ALLOW_SANDBOX = _env("MONNIFY_ALLOW_SANDBOX", default="") == "1"   # test servers only
 MONNIFY_WALLET_ACCOUNT = _env("MONNIFY_WALLET_ACCOUNT", default="")        # account withdrawals are paid from
 MONNIFY_TRANSFER_FEE = _env("MONNIFY_TRANSFER_FEE", default="")            # naira per transfer, as agreed with Monnify
-# "monnify" or "flutterwave". The three per-service settings override PAYMENT_PROVIDER.
-PAYMENT_PROVIDER = _env("PAYMENT_PROVIDER", default="monnify")
+# ---- Safe Haven MFB (credential check only for now; see SAFEHAVEN_SETUP.md) --------------
+SAFEHAVEN_CLIENT_ID = _env("SAFEHAVEN_CLIENT_ID", default="")          # dashboard > Settings > OAuth Apps
+SAFEHAVEN_PRIVATE_KEY = _env("SAFEHAVEN_PRIVATE_KEY", default="")      # PEM text, newlines written as \n
+SAFEHAVEN_PRIVATE_KEY_B64 = _env("SAFEHAVEN_PRIVATE_KEY_B64", default="")  # or the same PEM, base64-encoded
+SAFEHAVEN_ISS = _env("SAFEHAVEN_ISS", default="https://thekapita.com")  # your company URL (JWT "iss")
+SAFEHAVEN_ENV = _env("SAFEHAVEN_ENV", default="sandbox")               # "sandbox" or "production"
+SAFEHAVEN_ACCOUNT_NUMBER = _env("SAFEHAVEN_ACCOUNT_NUMBER", default="")  # the account bills/transfers are paid from
+SAFEHAVEN_ALLOW_SANDBOX = _env("SAFEHAVEN_ALLOW_SANDBOX", default="") == "1"   # test servers only
+SAFEHAVEN_TRANSFER_FEE = _env("SAFEHAVEN_TRANSFER_FEE", default="")   # naira per payout, as agreed with Safe Haven
+SAFEHAVEN_WEBHOOK_URL = _env("SAFEHAVEN_WEBHOOK_URL", default="")     # https://<api host>/api/payments/safehaven/webhook
+SAFEHAVEN_WEBHOOK_TOKEN = _env("SAFEHAVEN_WEBHOOK_TOKEN", default="") # optional ?token= shared secret on that URL
+SAFEHAVEN_SETTLEMENT_BANK_CODE = _env("SAFEHAVEN_SETTLEMENT_BANK_CODE", default="")  # default: 999240 sandbox / 090286 live
+SAFEHAVEN_VA_VALID_SECONDS = int(_env("SAFEHAVEN_VA_VALID_SECONDS", default="3600"))  # how long a top-up account number lives
+SAFEHAVEN_SUBACCOUNT_AUTOSWEEP = _env("SAFEHAVEN_SUBACCOUNT_AUTOSWEEP", default="") == "1"
+SAFEHAVEN_BASE_URL = _env("SAFEHAVEN_BASE_URL", default=(
+    "https://api.safehavenmfb.com" if SAFEHAVEN_ENV == "production" else "https://api.sandbox.safehavenmfb.com"))
+# One name, or a priority list such as "monnify,flutterwave" (first one that is set up and not refusing us wins).
+# The three per-service settings override PAYMENT_PROVIDER.
+PAYMENT_PROVIDER = _env("PAYMENT_PROVIDER", default="safehaven,monnify,flutterwave")
 BILLS_PROVIDER = _env("BILLS_PROVIDER", default="")
 FUNDING_PROVIDER = _env("FUNDING_PROVIDER", default="")
 WITHDRAWAL_PROVIDER = _env("WITHDRAWAL_PROVIDER", default="")
