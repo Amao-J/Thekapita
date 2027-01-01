@@ -879,3 +879,65 @@ input:focus-visible,
     padding: 2px 6px;
   }
 }
+
+/* ==========================================
+   UPCOMING APPS POPUP
+   ========================================== */
+.apps-modal {
+  margin: auto; /* the global reset removes the default centring */
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 24px;
+}
+
+.apps-modal::backdrop {
+  background: rgba(18, 18, 18, 0.6);
+}
+
+/* padding sits on the children so that a click on the dialog itself means "outside" */
+.apps-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px 20px 16px;
+}
+
+.apps-modal-header h2 {
+  font-family: var(--font-heading);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.apps-modal-header p {
+  font-size: 12px;
+  opacity: 0.75;
+  margin-top: 2px;
+}
+
+.apps-modal-close {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.apps-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  padding: 0 20px 20px;
+}
+
+@media (max-width: 480px) {
+  .apps-modal-grid {
+    grid-template-columns: repeat(3, 1fr);
+    padding: 0 12px 16px;
+  }
+}
