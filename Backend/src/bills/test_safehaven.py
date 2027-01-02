@@ -100,6 +100,18 @@ class Base(TestCase):
                                 HTTP_IDEMPOTENCY_KEY=extra.pop("key", uuid.uuid4().hex), **self.h, **extra)
 
 
+class RetryTests(Base):
+    def test_a_read_that_says_try_again_is_repeated_but_a_write_is_not(self):
+        with mock.patch("bills.safehaven.time.sleep"):
+            self.net.routes[("GET", "/vas/services")] = [sh_refused("Unable to fetch services. Please try again."),
+                                                         sh_ok([{"_id": "S1", "name": "Airtime"}])]
+            self.assertEqual(len(safehaven.bill_categories()), 1)
+            self.net.routes[("POST", "/virtual-accounts")] = [sh_refused("Please try again."), sh_ok({"accountNumber": "1"})]
+            with self.assertRaises(safehaven.SafeHavenError):
+                safehaven.create_virtual_account(reference="R", amount=100)
+            self.assertEqual(len(self.net.sent("POST", "/virtual-accounts")), 1)
+
+
 class ChoiceTests(Base):
     def test_safehaven_is_first_for_all_three_jobs(self):
         for job in ("bills", "funding", "withdrawal"):

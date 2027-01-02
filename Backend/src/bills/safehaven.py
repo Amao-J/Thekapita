@@ -109,7 +109,20 @@ def sign_in():
 
 
 def call(method, path, *, params=None, body=None, retry_auth=True):
-    """Safe Haven answers HTTP 200 and puts the real outcome in `statusCode`, so both are checked."""
+    """Safe Haven answers HTTP 200 and puts the real outcome in `statusCode`, so both are checked.
+    Reads (GET) that fail with its own "... Please try again." message are retried twice: it says so itself, and a
+    read can never move money. Writes are never repeated here."""
+    attempts = 3 if method == "GET" else 1
+    for n in range(attempts):
+        try:
+            return _call_once(method, path, params=params, body=body, retry_auth=retry_auth)
+        except SafeHavenError as exc:
+            if n + 1 == attempts or "try again" not in str(exc).lower():
+                raise
+            time.sleep(0.6 * (n + 1))
+
+
+def _call_once(method, path, *, params=None, body=None, retry_auth=True):
     token, ibs = sign_in()
     url = settings.SAFEHAVEN_BASE_URL.rstrip("/") + path
     if params:
@@ -121,7 +134,7 @@ def call(method, path, *, params=None, body=None, retry_auth=True):
     inner = (payload or {}).get("statusCode", status)
     if (status == 401 or inner == 401) and retry_auth:
         cache.delete(TOKEN_KEY)
-        return call(method, path, params=params, body=body, retry_auth=False)
+        return _call_once(method, path, params=params, body=body, retry_auth=False)
     if status >= 400 or inner >= 400:
         message = (payload or {}).get("message") or f"Safe Haven returned HTTP {status}."
         log.warning("Safe Haven %s %s -> %s/%s %s", method, path, status, inner, message)
