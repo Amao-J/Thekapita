@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>theKapita Travel: Flights, Trains &amp; Buses</title>
+  <script src="src/pages/theme.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/travel.css">
+  <link rel="stylesheet" href="css/theme.css">
+</head>
+<body>
+  <header class="tv-hero">
+    <a href="index.html">← Home</a>
+    <h1>Where to next?</h1>
+    <p>Flights, trains and buses in one place.</p>
+  </header>
+  <main class="tv-main">
+    <div class="tv-tabs" role="tablist" aria-label="Travel type">
+      <button type="button" role="tab" data-mode="flight">✈ Flights</button>
+      <button type="button" role="tab" data-mode="train">🚆 Trains</button>
+      <button type="button" role="tab" data-mode="bus">🚌 Buses</button>
+    </div>
+    <form id="travelForm" class="tv-search" novalidate>
+      <div class="tv-trip">
+        <label><input type="radio" name="trip" value="oneway" checked> One way</label>
+        <label><input type="radio" name="trip" value="return"> Round trip</label>
+      </div>
+      <label>From<input name="from" list="cities" placeholder="City or airport"></label>
+      <button type="button" id="swapBtn" class="tv-ghost" aria-label="Swap departure and destination">⇄</button>
+      <label>To<input name="to" list="cities" placeholder="City or airport"></label>
+      <datalist id="cities"></datalist>
+      <label>Departing<input type="date" name="depart"></label>
+      <label id="backField" hidden>Returning<input type="date" name="back"></label>
+      <label>Adults (12+)<input type="number" name="adults" value="1" min="1" max="9"></label>
+      <label>Children (2–11)<input type="number" name="children" value="0" min="0" max="8"></label>
+      <label>Infants (under 2)<input type="number" name="infants" value="0" min="0" max="9"></label>
+      <label id="cabinField">Class<select name="cabin"><option>Economy</option><option>Premium Economy</option><option>Business</option><option>First</option></select></label>
+      <button type="submit" class="tv-primary">Search</button>
+    </form>
+    <section id="travelResults" aria-live="polite"></section>
+  </main>
+  <script type="module" src="src/pages/travel.js"></script>
+</body>
+</html>

@@ -24,6 +24,7 @@ export default defineConfig({
         seller: resolve(__dirname, 'seller-dashboard.html'),
         bills: resolve(__dirname, 'bills.html'),
         food: resolve(__dirname, 'food.html'),
+        travel: resolve(__dirname, 'travel.html'),
         foodVendor: resolve(__dirname, 'food-vendor-dashboard.html'),
         ride: resolve(__dirname, 'ride.html'),
         rideActive: resolve(__dirname, 'ride-active.html'),
