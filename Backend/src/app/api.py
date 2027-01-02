@@ -19,6 +19,7 @@ from ninja.errors import HttpError
 from .auth import JWTAuth, decode_token, issue_token_pair
 from .throttles import anon_throttle, user_throttle
 from .idempotency import IdempotencyConflict, get_or_create_idempotent_response
+from bills import kyc
 from . import ledger, legal, password_reset
 from .models import (
     LedgerEntry,
@@ -345,6 +346,7 @@ def _profile_out(user):
         "preferences": user.service_prefs,
         "settings": user.app_settings,
         "legal": legal.status(user),
+        "kyc": kyc.status(user),
         "security": {k: v for k, v in pay_security.status(user).items() if k in ("pin_set", "pin_required", "pin_length")},
     }
 
@@ -645,6 +647,7 @@ def fund_wallet(request, payload: FundWalletIn):
     if not idempotency_key:
         raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
     _profile(request.auth)
+    kyc.enforce(request.auth)
     lo, hi = settings.WALLET_TOPUP_MIN, settings.WALLET_TOPUP_MAX
     if payload.amount != payload.amount.quantize(Decimal("0.01")) or not (lo <= payload.amount <= hi):
         raise HttpError(422, f"Top-ups must be between \u20a6{lo:,} and \u20a6{hi:,}.")

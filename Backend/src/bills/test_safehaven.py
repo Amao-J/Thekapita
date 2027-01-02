@@ -336,3 +336,63 @@ class VerificationTests(Base):
         self.start()
         r = self.confirm()
         self.assertEqual((r.status_code, r.json()["kyc_tier"], r.json()["account"]), (200, 2, None))
+
+
+class KycRequirementTests(Base):
+    """Old users must verify too: reminders first, then (after the deadline) no money moves until they do."""
+
+    def setUp(self):
+        super().setUp()
+        Profile.objects.filter(user=self.user).update(kyc_tier=1)
+
+    def kyc(self):
+        return self.client.get("/api/profile/me", **self.h).json()["kyc"]
+
+    def fund(self):
+        return self.post("/api/wallet/fund", {"amount": "500", "channel": "bank_transfer"})
+
+    def withdraw(self):
+        return self.post("/api/withdrawals/new", {"bank_code": "058", "account_number": "0123456789", "amount": 1000})
+
+    def test_without_a_deadline_it_only_reminds(self):
+        info = self.kyc()
+        self.assertEqual((info["required"], info["blocked"], info["verified"]), (True, False, False))
+        self.assertEqual(self.fund().status_code, 202)
+
+    def test_after_the_deadline_money_stops_until_verified(self):
+        with self.settings(SAFEHAVEN_KYC_DEADLINE="2020-01-01"):
+            self.assertTrue(self.kyc()["blocked"])
+            for r in (self.fund(), self.withdraw(),
+                      self.post("/api/bills/pay", {"biller_code": "utility~C2", "item_code": "utility|C2|", "customer_id": "1",
+                                                   "amount": 2000, "category": "UTILITYBILLS"})):
+                self.assertEqual((r.status_code, r.json()["code"]), (403, "kyc_required"))
+            self.assertEqual(self.balance(), Decimal("10000"))
+            Profile.objects.filter(user=self.user).update(kyc_tier=2)
+            self.assertEqual(self.fund().status_code, 202)
+
+    def test_before_the_deadline_days_are_counted_and_nothing_is_blocked(self):
+        with self.settings(SAFEHAVEN_KYC_DEADLINE="2999-01-01"):
+            info = self.kyc()
+            self.assertEqual((info["blocked"], info["deadline"]), (False, "2999-01-01"))
+            self.assertGreater(info["days_left"], 1000)
+            self.assertEqual(self.fund().status_code, 202)
+
+    def test_staff_and_switched_off_setups_are_never_asked(self):
+        with self.settings(SAFEHAVEN_KYC_DEADLINE="2020-01-01"):
+            User.objects.filter(pk=self.user.pk).update(is_staff=True)
+            self.assertEqual((self.kyc()["required"], self.fund().status_code), (False, 202))
+            User.objects.filter(pk=self.user.pk).update(is_staff=False)
+            with self.settings(SAFEHAVEN_KYC_REQUIRED="0"):
+                self.assertFalse(self.kyc()["required"])
+            with self.settings(SAFEHAVEN_CLIENT_ID=""):     # Safe Haven not in use at all
+                self.assertFalse(self.kyc()["required"])
+            with self.settings(PAYMENT_PROVIDER="monnify,flutterwave"):
+                self.assertFalse(self.kyc()["required"])
+
+    def test_reminder_command_sends_one_per_week(self):
+        from django.core.management import call_command
+        from notifications.models import Notification
+        out = mock.MagicMock()
+        call_command("kyc_reminders", stdout=out)
+        call_command("kyc_reminders", stdout=out)
+        self.assertEqual(Notification.objects.filter(user=self.user, kind="kyc_required").count(), 1)

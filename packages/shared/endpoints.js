@@ -127,6 +127,11 @@ export const ENDPOINTS = Object.freeze({
     scheduleResume: (id) => `/bills/schedules/${id}/resume`,
     payment: (reference) => `/bills/${reference}`, // polling settles pending payments
   },
+  kyc: {
+    account: '/payments/safehaven/account', // GET -> {kyc_tier, account, required, verified, blocked, deadline, days_left}
+    start: '/payments/safehaven/verify/start', // POST {type: 'bvn'|'nin', number} -> sends an OTP to the phone on record
+    confirm: '/payments/safehaven/verify/confirm', // POST {type, number, otp} -> tier 2 + the customer's own account number
+  },
   withdrawals: {
     banks: '/withdrawals/banks',
     limits: '/withdrawals/limits',

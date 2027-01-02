@@ -126,6 +126,21 @@ class SecuritySummaryOut(Schema):
     pin_length: int
 
 
+class KycAccountOut(Schema):
+    account_number: str
+    account_name: str = ""
+    bank_name: str = ""
+
+
+class KycOut(Schema):
+    required: bool
+    verified: bool
+    blocked: bool
+    deadline: date | None = None
+    days_left: int | None = None
+    account: KycAccountOut | None = None
+
+
 class ProfileOut(Schema):
     full_name: str
     bio: str = ""
@@ -141,6 +156,7 @@ class ProfileOut(Schema):
     preferences: PreferencesOut
     settings: SettingsOut
     legal: LegalOut
+    kyc: KycOut
     security: SecuritySummaryOut
 
 

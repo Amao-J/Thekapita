@@ -28,11 +28,21 @@ function load() {
 
 let state = load();
 const listeners = new Set();
+// Pages that never refresh the profile still show the verification reminder from the cached user.
+queueMicrotask(() => promptKycIfNeeded());
 
 function persist() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   listeners.forEach((fn) => fn(state));
   promptLegalIfNeeded();
+  promptKycIfNeeded();
+}
+
+/** When Safe Haven is in use, everyone must verify a BVN or NIN: a banner first, then (after the server's deadline)
+ * a redirect to the verification page. The server makes the final call: see `user.kyc`. */
+function promptKycIfNeeded() {
+  if (typeof document === 'undefined' || !state.accessToken || !state.user?.kyc) return;
+  import('../ui/kycGate.js').then((m) => m.applyKycGate(state.user));
 }
 
 /** Existing users (and anyone whose accepted version is out of date) must accept the Terms of Service and
@@ -245,6 +255,11 @@ export async function authorizedRequest(path, opts = {}) {
   try {
     return await attempt();
   } catch (err) {
+    if (err instanceof ApiError && err.code === 'kyc_required' && typeof document !== 'undefined'
+        && !/(^|\/)kyc\.html$/.test(window.location.pathname)) {
+      import('../ui/kycGate.js').then((m) => m.goToKyc());
+      throw err;
+    }
     if (err instanceof ApiError && err.status === 401) {
       if (!state.refreshToken) {
         state = emptyState();

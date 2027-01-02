@@ -16,7 +16,7 @@ from app.auth import JWTAuth
 from app.throttles import user_throttle
 
 from . import flutterwave as flw
-from . import funding, providers, schedules, services, splits, withdrawals
+from . import funding, kyc, providers, schedules, services, splits, withdrawals
 from .flutterwave import FlutterwaveError
 from .models import BillBeneficiary, BillPayment, BillSplit, ScheduledBill, Withdrawal
 from .services import BillError
@@ -201,6 +201,7 @@ def pay(request, payload: PayIn):
     key = request.headers.get("Idempotency-Key")
     if not key or len(key) > 255:
         raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
+    kyc.enforce(request.auth)
     pay_security.require_confirmation(request)
     from app.api import _profile  # ensures the wallet exists for staff-created users
     _profile(request.auth)
@@ -584,6 +585,7 @@ def withdraw(request, payload: WithdrawIn):
     key = request.headers.get("Idempotency-Key")
     if not key:
         raise HttpError(400, "Idempotency-Key header is required for this endpoint.")
+    kyc.enforce(request.auth)
     pay_security.require_confirmation(request)
     w = _run(withdrawals.withdraw, request.auth, bank_code=payload.bank_code, account_number=payload.account_number,
              amount=payload.amount, idempotency_key=key[:255], expected_total=payload.expected_total)

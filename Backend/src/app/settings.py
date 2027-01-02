@@ -373,6 +373,8 @@ SAFEHAVEN_WEBHOOK_URL = _env("SAFEHAVEN_WEBHOOK_URL", default="")     # https://
 SAFEHAVEN_WEBHOOK_TOKEN = _env("SAFEHAVEN_WEBHOOK_TOKEN", default="") # optional ?token= shared secret on that URL
 SAFEHAVEN_SETTLEMENT_BANK_CODE = _env("SAFEHAVEN_SETTLEMENT_BANK_CODE", default="")  # default: 999240 sandbox / 090286 live
 SAFEHAVEN_VA_VALID_SECONDS = int(_env("SAFEHAVEN_VA_VALID_SECONDS", default="3600"))  # how long a top-up account number lives
+SAFEHAVEN_KYC_REQUIRED = _env("SAFEHAVEN_KYC_REQUIRED", default="")      # ""=auto, "0"=off, "1"=on
+SAFEHAVEN_KYC_DEADLINE = _env("SAFEHAVEN_KYC_DEADLINE", default="")      # YYYY-MM-DD; empty = reminders only
 SAFEHAVEN_SUBACCOUNT_AUTOSWEEP = _env("SAFEHAVEN_SUBACCOUNT_AUTOSWEEP", default="") == "1"
 SAFEHAVEN_BASE_URL = _env("SAFEHAVEN_BASE_URL", default=(
     "https://api.safehavenmfb.com" if SAFEHAVEN_ENV == "production" else "https://api.sandbox.safehavenmfb.com"))

@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import uuid
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
@@ -18,7 +19,7 @@ from app.models import LedgerEntry, Profile, Wallet, WalletFundingRequest
 from app.throttles import user_throttle
 from notifications import events
 
-from . import funding, providers, safehaven, withdrawals
+from . import funding, kyc, providers, safehaven, withdrawals
 from .flutterwave import FlutterwaveError
 from .models import VirtualAccount, Withdrawal
 
@@ -130,6 +131,11 @@ class AccountOut(Schema):
 class StatusOut(Schema):
     kyc_tier: int
     account: AccountOut | None = None
+    required: bool = False
+    verified: bool = False
+    blocked: bool = False
+    deadline: date | None = None
+    days_left: int | None = None
 
 
 def _check_id(kind, number):
@@ -164,7 +170,8 @@ def _raise(exc):
 
 @router.get("/account", response=StatusOut, auth=JWTAuth())
 def my_account(request):
-    return {"kyc_tier": _tier(request.auth), "account": _account_out(request.auth)}
+    info = kyc.status(request.auth)
+    return {**info, "kyc_tier": _tier(request.auth), "account": _account_out(request.auth)}
 
 
 @router.post("/verify/start", auth=JWTAuth(), throttle=[user_throttle("sh_verify_start", "6/h")])
@@ -246,4 +253,4 @@ def verify_confirm(request, payload: ConfirmIn):
     if (profile.kyc_tier or 0) < 2:
         profile.kyc_tier = 2
         profile.save(update_fields=["kyc_tier"])
-    return {"kyc_tier": _tier(user), "account": account}
+    return {**kyc.status(user), "kyc_tier": _tier(user), "account": account or _account_out(user)}

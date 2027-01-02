@@ -35,6 +35,7 @@ export default defineConfig({
         directories: resolve(__dirname, 'directories.html'),
         haven: resolve(__dirname, 'haven.html'),
         logistics: resolve(__dirname, 'logistics-dashboard.html'),
+        kyc: resolve(__dirname, 'kyc.html'),
       },
     },
   },
